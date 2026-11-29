@@ -42,10 +42,10 @@ def test_the_affine_survives_a_zarr_round_trip(name: str, tmp_path: Path):
     Dataset.from_array(
         np.arange(16, dtype="float32").reshape(4, 4),
         geo_ref=GeoReference(geo=geotransform, epsg=4326),
-    ).to_file(str(tmp_path / "src.tif"))
+    ).io.to_file(str(tmp_path / "src.tif"))
     source = Dataset.read_file(str(tmp_path / "src.tif"))
     store = tmp_path / f"{name}.zarr"
-    source.to_zarr(str(store))
+    source.io.to_zarr(str(store))
 
     restored = Dataset.from_zarr(str(store))
 

@@ -360,10 +360,10 @@ class TestLazyCellwiseComposition:
         [
             (
                 lambda v: v.chunk("auto").clip(200.0, 300.0),
-                lambda v: v.clip(200.0, 300.0),
+                lambda v: v.analysis.clip(200.0, 300.0),
             ),
-            (lambda v: v.chunk("auto").fillna(0.0), lambda v: v.fillna(0.0)),
-            (lambda v: v.chunk("auto").round(1), lambda v: v.round(1)),
+            (lambda v: v.chunk("auto").fillna(0.0), lambda v: v.analysis.fillna(0.0)),
+            (lambda v: v.chunk("auto").round(1), lambda v: v.analysis.round(1)),
         ],
         ids=["clip", "fillna", "round"],
     )
@@ -387,7 +387,9 @@ class TestLazyCellwiseComposition:
         assert isinstance(lazy, LazyNetCDF), "the chain must still be lazy"
         np.testing.assert_allclose(
             np.asarray(lazy.compute().read_array()),
-            np.asarray(var.clip(200.0, 300.0).reduce("time", "mean").read_array()),
+            np.asarray(
+                var.analysis.clip(200.0, 300.0).reduce("time", "mean").read_array()
+            ),
             equal_nan=True,
         )
 

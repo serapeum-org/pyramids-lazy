@@ -35,7 +35,7 @@ class TestZarrRoundTrip:
         pytest.importorskip("xarray")
         pytest.importorskip("zarr")
         store = str(tmp_path / "mesh.zarr")
-        mesh.to_zarr(store)
+        mesh.io.to_zarr(store)
         back = MeshDataset.from_zarr(store)
         assert (back.n_node, back.n_face) == (4, 2)
         assert back["depth"].data.tolist() == [2.0, 4.0]

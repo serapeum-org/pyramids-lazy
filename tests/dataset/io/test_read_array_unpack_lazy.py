@@ -21,9 +21,9 @@ def _make(array: np.ndarray, scale=None, offset=None, no_data=None) -> Dataset:
         geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
     )
     if scale is not None:
-        ds.scale = scale
+        ds.bands.scale = scale
     if offset is not None:
-        ds.offset = offset
+        ds.bands.offset = offset
     if no_data is not None:
         ds.no_data_value = no_data
     return ds
@@ -41,8 +41,8 @@ class TestReadArrayUnpack:
         """A lazy (chunks) read computes to the same values as the eager one."""
         # The chunked path reopens the source by path, so back it with a real file.
         path = tmp_path / "packed.tif"
-        packed_multi.to_file(str(path))
+        packed_multi.io.to_file(str(path))
         ds = Dataset.read_file(str(path))
-        lazy = ds.read_array(chunks="auto")
+        lazy = ds.io.read_array(chunks="auto")
         assert hasattr(lazy, "compute"), "chunks= must return a lazy array"
-        np.testing.assert_allclose(lazy.compute(), ds.read_array())
+        np.testing.assert_allclose(lazy.compute(), ds.io.read_array())

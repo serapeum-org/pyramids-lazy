@@ -94,7 +94,7 @@ class TestParityWithKerchunk:
         from pyramids_lazy._kerchunk_builder import build_single_manifest
         from pyramids_lazy._kerchunk_facade import to_kerchunk
 
-        kref = to_kerchunk(FIXTURE, tmp_path / "k.json", backend="kerchunk")["refs"]
+        kref = to_kerchunk(FIXTURE, tmp_path / "k.json", backend="legacy")["refs"]
         nref = build_single_manifest(FIXTURE)["refs"]
 
         assert set(nref) == set(kref), "ref key sets must match kerchunk"
@@ -117,7 +117,7 @@ class TestParityWithKerchunk:
 
         src = str(tmp_path / "chunked.nc")
         _make_chunked_file(src)
-        kref = to_kerchunk(src, tmp_path / "k.json", backend="kerchunk")["refs"]
+        kref = to_kerchunk(src, tmp_path / "k.json", backend="legacy")["refs"]
         nref = build_single_manifest(src)["refs"]
 
         k_arr = json.loads(kref["temp/.zarray"])

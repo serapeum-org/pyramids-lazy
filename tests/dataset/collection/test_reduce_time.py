@@ -43,7 +43,7 @@ def daily_files(tmp_path):
             geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
         )
         p = str(tmp_path / f"d{i}.tif")
-        ds.to_file(p)
+        ds.io.to_file(p)
         paths.append(p)
     return paths
 
@@ -70,7 +70,7 @@ class TestReduceTime:
         assert len(result) == 1, f"Jan-only data is one month, got {len(result)}"
         _, ds = result[0]
         assert isinstance(ds, Dataset), f"Expected a Dataset, got {type(ds)}"
-        assert float(ds.read_array()[0, 0]) == pytest.approx(1.5), (
+        assert float(ds.io.read_array()[0, 0]) == pytest.approx(1.5), (
             "mean(0,1,2,3) should be 1.5"
         )
 
@@ -101,7 +101,7 @@ class TestReduceTime:
         assert len(result) == 2, f"Expected 2 windows, got {len(result)}"
         labels = [label for label, _ in result]
         assert labels == sorted(labels), "windows must be sorted by label"
-        values = [float(ds.read_array()[0, 0]) for _, ds in result]
+        values = [float(ds.io.read_array()[0, 0]) for _, ds in result]
         assert values == pytest.approx([0.5, 2.5]), f"Unexpected window means: {values}"
 
     @requires_lazy
@@ -127,7 +127,7 @@ class TestReduceTime:
         """
         coll = DatasetCollection.from_files(daily_files)
         _, ds = coll.reduce_time(daily_times, freq="1MS", op="sum")[0]
-        assert float(ds.read_array()[0, 0]) == pytest.approx(6.0), (
+        assert float(ds.io.read_array()[0, 0]) == pytest.approx(6.0), (
             "sum(0,1,2,3) should be 6"
         )
 
@@ -145,7 +145,9 @@ class TestReduceTime:
         """
         coll = DatasetCollection.from_files(daily_files)
         _, ds = coll.reduce_time(daily_times, freq="1MS", op=op)[0]
-        assert float(ds.read_array()[0, 0]) == pytest.approx(expected), f"{op} mismatch"
+        assert float(ds.io.read_array()[0, 0]) == pytest.approx(expected), (
+            f"{op} mismatch"
+        )
 
     @requires_lazy
     def test_accepts_string_times(self, daily_files):
@@ -158,10 +160,10 @@ class TestReduceTime:
         times = ["2022-01-01", "2022-01-02", "2022-02-01", "2022-02-02"]
         result = coll.reduce_time(times, freq="1MS", op="mean")
         assert len(result) == 2, "two distinct months → two windows"
-        assert float(result[0][1].read_array()[0, 0]) == pytest.approx(0.5), (
+        assert float(result[0][1].io.read_array()[0, 0]) == pytest.approx(0.5), (
             "Jan mean of 0,1"
         )
-        assert float(result[1][1].read_array()[0, 0]) == pytest.approx(2.5), (
+        assert float(result[1][1].io.read_array()[0, 0]) == pytest.approx(2.5), (
             "Feb mean of 2,3"
         )
 
@@ -185,7 +187,7 @@ class TestReduceTime:
         ]
         result = coll.reduce_time(times, freq="1MS", op="mean")
         assert len(result) == 1, "all four are one January month → one window"
-        assert float(result[0][1].read_array()[0, 0]) == pytest.approx(1.5), (
+        assert float(result[0][1].io.read_array()[0, 0]) == pytest.approx(1.5), (
             "mean(0,1,2,3) should be 1.5"
         )
 
@@ -218,7 +220,7 @@ class TestReduceTime:
 
         anchored = coll.reduce_time(times, freq=freq, op="mean", origin="start")
         assert len(anchored) == 1, "origin='start' collapses the span to one window"
-        assert float(anchored[0][1].read_array()[0, 0]) == pytest.approx(1.5), (
+        assert float(anchored[0][1].io.read_array()[0, 0]) == pytest.approx(1.5), (
             "one window → mean(0,1,2,3) = 1.5"
         )
 
@@ -243,7 +245,7 @@ class TestReduceTime:
         assert len(result) == 1, "all four map to one January month in UTC"
         label, ds = result[0]
         assert label.tz is not None, "mixed-offset parse should yield a tz-aware label"
-        assert float(ds.read_array()[0, 0]) == pytest.approx(1.5), (
+        assert float(ds.io.read_array()[0, 0]) == pytest.approx(1.5), (
             "mean(0,1,2,3) should be 1.5"
         )
 
@@ -276,7 +278,7 @@ class TestReduceTime:
         assert len(anchored) == 1, "origin='start' collapses the span to one window"
         label, ds = anchored[0]
         assert label.tz is None, "a naive index keeps naive window labels"
-        assert float(ds.read_array()[0, 0]) == pytest.approx(1.5), (
+        assert float(ds.io.read_array()[0, 0]) == pytest.approx(1.5), (
             "one window → mean(0,1,2,3) = 1.5"
         )
 
@@ -308,7 +310,9 @@ class TestReduceTime:
         label, ds = result[0]
         assert label.tz is not None, "a tz-aware index keeps tz-aware window labels"
         assert label == times.min(), "the single window is anchored on times.min()"
-        assert float(ds.read_array()[0, 0]) == pytest.approx(1.5), "mean(0,1,2,3) = 1.5"
+        assert float(ds.io.read_array()[0, 0]) == pytest.approx(1.5), (
+            "mean(0,1,2,3) = 1.5"
+        )
 
     @requires_lazy
     def test_origin_timestamp_on_naive_index(self, daily_files):
@@ -335,7 +339,9 @@ class TestReduceTime:
         label, ds = result[0]
         assert label.tz is None, "a naive index keeps naive window labels"
         assert label == times.min(), "the single window is anchored on times.min()"
-        assert float(ds.read_array()[0, 0]) == pytest.approx(1.5), "mean(0,1,2,3) = 1.5"
+        assert float(ds.io.read_array()[0, 0]) == pytest.approx(1.5), (
+            "mean(0,1,2,3) = 1.5"
+        )
 
     @requires_lazy
     def test_naive_origin_timestamp_on_tz_aware_index(self, daily_files):
@@ -598,7 +604,7 @@ def varied_files(tmp_path):
             geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
         )
         p = str(tmp_path / f"v{i}.tif")
-        ds.to_file(p)
+        ds.io.to_file(p)
         paths.append(p)
     return paths
 
@@ -622,7 +628,7 @@ class TestReduceTimeOps:
             warnings.filterwarnings("ignore", "Mean of empty slice", RuntimeWarning)
             result = coll.reduce_time(times, freq="1MS", op=op, **kw)
         assert len(result) == 1, f"one January window expected, got {len(result)}"
-        return result[0][1].read_array().astype(float)
+        return result[0][1].io.read_array().astype(float)
 
     @requires_lazy
     def test_median_matches_numpy(self, varied_files, daily_times):
@@ -797,7 +803,7 @@ class TestReduceTimeNoData:
                 geo_ref=GeoReference(
                     top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326
                 ),
-            ).to_file(p)
+            ).io.to_file(p)
             paths.append(p)
         return paths
 
@@ -813,7 +819,7 @@ class TestReduceTimeNoData:
             -9999; the NaN-gap pixel (1,0) skips its gap (mean of 2/4/6 = 4).
         """
         coll = DatasetCollection.from_files(sentinel_gap_files)
-        got = coll.reduce_time(daily_times, freq="1MS", op="mean")[0][1].read_array()
+        got = coll.reduce_time(daily_times, freq="1MS", op="mean")[0][1].io.read_array()
         got = got.astype(float)
         assert got[0, 0] == pytest.approx((-9999 + 10 + 20 + 30) / 4), (
             "the -9999 sentinel must be reduced as data, not skipped"
@@ -850,7 +856,7 @@ class TestReduceTimeInMemory:
         col = self._in_memory(in_memory_scenes, daily_times)
         windows = col.reduce_time(daily_times, freq="1MS", op="median")
         assert len(windows) == 1, "the four January days collapse to one window"
-        assert float(windows[0][1].read_array()[0, 0]) == pytest.approx(1.5), (
+        assert float(windows[0][1].io.read_array()[0, 0]) == pytest.approx(1.5), (
             "median of 0,1,2,3 is 1.5"
         )
 
@@ -880,8 +886,12 @@ class TestReduceTimeInMemory:
         """Every op gives the same window as the equivalent file-backed collection."""
         mem = self._in_memory(in_memory_scenes, daily_times)
         disk = DatasetCollection.from_files(daily_files)
-        want = disk.reduce_time(daily_times, freq="1MS", op=op, **kw)[0][1].read_array()
-        got = mem.reduce_time(daily_times, freq="1MS", op=op, **kw)[0][1].read_array()
+        want = disk.reduce_time(daily_times, freq="1MS", op=op, **kw)[0][
+            1
+        ].io.read_array()
+        got = mem.reduce_time(daily_times, freq="1MS", op=op, **kw)[0][
+            1
+        ].io.read_array()
         np.testing.assert_allclose(
             np.asarray(got, dtype=float), np.asarray(want, dtype=float), equal_nan=True
         )
@@ -899,7 +909,7 @@ class TestReduceTimeInMemory:
             scenes[0], time_length=2, datasets=scenes, time=list(times)
         )
         assert col.data.shape == (2, 2, 3, 3), "band axis must be preserved"
-        mean = col.reduce_time(times, freq="1MS", op="mean")[0][1].read_array()
+        mean = col.reduce_time(times, freq="1MS", op="mean")[0][1].io.read_array()
         np.testing.assert_allclose(np.asarray(mean), np.full((2, 3, 3), 2.0))
 
     @requires_lazy
@@ -950,14 +960,14 @@ class TestReduceTimeInMemory:
         paths = []
         for i, a in enumerate(arrs):
             p = str(tmp_path / f"n{i}.tif")
-            Dataset.from_array(a, no_data_value=-9999.0, geo_ref=geo).to_file(p)
+            Dataset.from_array(a, no_data_value=-9999.0, geo_ref=geo).io.to_file(p)
             paths.append(p)
         mem = DatasetCollection(
             scenes[0], time_length=3, datasets=scenes, time=list(times)
         )
         disk = DatasetCollection.from_files(paths)
-        want = disk.reduce_time(times, freq="1MS", op="mean")[0][1].read_array()
-        got = mem.reduce_time(times, freq="1MS", op="mean")[0][1].read_array()
+        want = disk.reduce_time(times, freq="1MS", op="mean")[0][1].io.read_array()
+        got = mem.reduce_time(times, freq="1MS", op="mean")[0][1].io.read_array()
         np.testing.assert_allclose(
             np.asarray(got, dtype=float), np.asarray(want, dtype=float), equal_nan=True
         )
@@ -980,11 +990,11 @@ class TestReduceTimeInMemory:
             # The in-memory scene is truly memory-resident (from_array, no file);
             # the file-backed collection reads the same packed raster from disk.
             resident = Dataset.from_array(raw, geo_ref=geo)
-            resident.scale = [0.01]
+            resident.bands.scale = [0.01]
             scenes.append(resident)
             p = str(tmp_path / f"p{i}.tif")
             fds = Dataset.from_array(raw, geo_ref=geo, path=p)
-            fds.scale = [0.01]
+            fds.bands.scale = [0.01]
             fds.close()
             paths.append(p)
         mem = DatasetCollection(
@@ -1070,7 +1080,7 @@ class TestReduceTimeMinCount:
         """
         arr = sparse_scenes.reduce_time(jan_times, freq="1MS", op="mean", min_count=0)[
             0
-        ][1].read_array()
+        ][1].io.read_array()
         assert arr[0, 0] == pytest.approx(5.0), "one-sample pixel kept at min_count=0"
         assert arr[1, 1] == pytest.approx(2.0), "three-sample pixel is mean(1,2,3)"
 
@@ -1084,7 +1094,7 @@ class TestReduceTimeMinCount:
         """
         arr = sparse_scenes.reduce_time(jan_times, freq="1MS", op="mean", min_count=2)[
             0
-        ][1].read_array()
+        ][1].io.read_array()
         assert np.isnan(arr[0, 0]), "one-sample pixel gated to NaN at min_count=2"
         assert arr[1, 1] == pytest.approx(2.0), "three-sample pixel unaffected"
 
@@ -1097,7 +1107,7 @@ class TestReduceTimeMinCount:
         """
         arr = sparse_scenes.reduce_time(
             jan_times, freq="1MS", op="median", min_count=2
-        )[0][1].read_array()
+        )[0][1].io.read_array()
         assert np.isnan(arr[0, 0]), "median one-sample pixel gated at min_count=2"
         assert arr[1, 1] == pytest.approx(2.0), "median of 1,2,3 is 2"
 
@@ -1112,7 +1122,7 @@ class TestReduceTimeMinCount:
         """
         arr = sparse_scenes.reduce_time(
             jan_times, freq="1MS", op="mean", skipna=False, min_count=99
-        )[0][1].read_array()
+        )[0][1].io.read_array()
         assert arr[1, 1] == pytest.approx(2.0), "full pixel kept; min_count ignored"
 
     @requires_lazy
@@ -1132,7 +1142,7 @@ class TestReduceTimeMinCount:
         coll = DatasetCollection(scenes[0], time_length=3, datasets=scenes)
         arr = coll.reduce_time(jan_times, freq="1MS", op="mean", min_count=2)[0][
             1
-        ].read_array()
+        ].io.read_array()
         assert arr[0, 0] == pytest.approx(15.0), "exactly-at-threshold window kept"
 
     @requires_lazy
@@ -1157,13 +1167,13 @@ class TestReduceTimeMinCount:
         coll = DatasetCollection(scenes[0], time_length=3, datasets=scenes)
         kept = coll.reduce_time(jan_times, freq="1MS", op=op, min_count=2)[0][
             1
-        ].read_array()
+        ].io.read_array()
         assert not np.isnan(kept[0, 0]), (
             f"{op} min_count=2 kept (3>=2), got {kept[0, 0]}"
         )
         gated = coll.reduce_time(jan_times, freq="1MS", op=op, min_count=5)[0][
             1
-        ].read_array()
+        ].io.read_array()
         assert np.isnan(gated[0, 0]), f"{op} window of 3 < min_count 5 gated to NaN"
 
     @requires_lazy
@@ -1193,13 +1203,13 @@ class TestReduceTimeMinCount:
         sentinel = (
             _coll([10.0, -9999.0, -9999.0])
             .reduce_time(jan_times, freq="1MS", op="mean", min_count=2)[0][1]
-            .read_array()
+            .io.read_array()
         )
         assert not np.isnan(sentinel[0, 0]), "sentinel counts as data, so not gated"
         nan_gaps = (
             _coll([10.0, np.nan, np.nan])
             .reduce_time(jan_times, freq="1MS", op="mean", min_count=2)[0][1]
-            .read_array()
+            .io.read_array()
         )
         assert np.isnan(nan_gaps[0, 0]), "NaN gaps leave one sample, so gated"
 

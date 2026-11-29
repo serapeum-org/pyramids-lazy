@@ -25,7 +25,7 @@ implementation module, and each module has its own page.
 | `to_dask_dataframe` | `NetCDF.to_dask_dataframe()` | [Dask dataframe view](dask-dataframe.md) |
 | `open_mfdataset` | `NetCDF.open_mfdataset()` | [Multi-file reads](mfdataset.md) |
 | `to_kerchunk`, `combine_kerchunk` | `NetCDF.to_kerchunk()`, `DatasetCollection.to_kerchunk()` | [Kerchunk manifests](kerchunk.md) |
-| `write_dataset_to_zarr`, `read_dataset_from_zarr`, `classify_zarr_store` | `Dataset.to_zarr()` / `from_zarr()`, `read_file` GeoZarr routing | [Zarr (Dataset)](zarr.md) |
+| `write_dataset_to_zarr`, `read_dataset_from_zarr`, `classify_zarr_store` | `Dataset.io.to_zarr()` / `from_zarr()`, `read_file` GeoZarr routing | [Zarr (Dataset)](zarr.md) |
 | `write_collection_to_zarr`, `read_collection_from_zarr` | `DatasetCollection.to_zarr()` / `from_zarr()` | [Zarr (DatasetCollection)](collection-zarr.md) |
 | `read_vector_lazy`, `read_vector_parquet_lazy` | `FeatureCollection.read_file(backend="dask")` / `read_parquet(backend="dask")` | [Lazy vector reads](vector-read.md) |
 | `lazy_netcdf_type`, `lazy_feature_collection_type` | the classes core forwards its public names to | [Backend contract](backend.md) |

@@ -38,13 +38,13 @@ class TestEagerPathUnchanged:
     """`chunks=None` keeps the existing behavior."""
 
     def test_default_returns_dataset(self, square_dataset):
-        result = square_dataset.map_blocks(lambda a: a * 2, tile_size=5)
+        result = square_dataset.io.map_blocks(lambda a: a * 2, tile_size=5)
         assert isinstance(result, Dataset)
 
     def test_default_applies_function_eagerly(self, square_dataset):
-        result = square_dataset.map_blocks(lambda a: a + 100, tile_size=5)
-        arr = result.read_array()
-        expected = square_dataset.read_array() + 100
+        result = square_dataset.io.map_blocks(lambda a: a + 100, tile_size=5)
+        arr = result.io.read_array()
+        expected = square_dataset.io.read_array() + 100
         np.testing.assert_array_equal(arr, expected)
 
 
@@ -53,7 +53,7 @@ class TestLazyDispatch:
 
     @requires_lazy
     def test_chunks_auto_returns_dask(self, square_dataset):
-        result = square_dataset.map_blocks(
+        result = square_dataset.io.map_blocks(
             lambda a: a * 2,
             chunks="auto",
             band=0,
@@ -62,21 +62,21 @@ class TestLazyDispatch:
 
     @requires_lazy
     def test_lazy_compute_matches_eager(self, square_dataset):
-        lazy = square_dataset.map_blocks(
+        lazy = square_dataset.io.map_blocks(
             lambda a: a * 2,
             chunks=(5, 5),
             band=0,
         )
-        eager = square_dataset.map_blocks(
+        eager = square_dataset.io.map_blocks(
             lambda a: a * 2,
             tile_size=5,
             band=0,
         )
-        np.testing.assert_array_equal(lazy.compute(), eager.read_array())
+        np.testing.assert_array_equal(lazy.compute(), eager.io.read_array())
 
     @requires_lazy
     def test_lazy_dtype_kwarg_propagates(self, square_dataset):
-        result = square_dataset.map_blocks(
+        result = square_dataset.io.map_blocks(
             lambda a: a.astype(np.int32),
             chunks=(5, 5),
             band=0,
@@ -86,13 +86,13 @@ class TestLazyDispatch:
 
     @requires_lazy
     def test_lazy_chained_map_blocks(self, square_dataset):
-        step1 = square_dataset.map_blocks(lambda a: a + 1, chunks=(5, 5), band=0)
+        step1 = square_dataset.io.map_blocks(lambda a: a + 1, chunks=(5, 5), band=0)
         step2 = step1.map_blocks(lambda a: a * 2)  # dask.array.map_blocks
         result = step2.compute()
         expected = (
             (square_dataset.read_array()[0] + 1) * 2
             if (square_dataset.band_count > 1)
-            else (square_dataset.read_array() + 1) * 2
+            else (square_dataset.io.read_array() + 1) * 2
         )
         np.testing.assert_array_equal(result, expected)
 
@@ -106,7 +106,7 @@ class TestLazyDispatch:
             `drop_axis=0`. This covers the `kwargs["drop_axis"]=...`
             assignment in the lazy branch of :meth:`map_blocks`.
         """
-        result = square_dataset.map_blocks(
+        result = square_dataset.io.map_blocks(
             lambda a: a.sum(axis=0),
             chunks=(10, 10),
             band=0,
@@ -121,7 +121,7 @@ class TestLazyDispatch:
         )
         np.testing.assert_array_equal(
             result.compute(),
-            square_dataset.read_array().sum(axis=0),
+            square_dataset.io.read_array().sum(axis=0),
         )
 
     @requires_lazy
@@ -135,7 +135,7 @@ class TestLazyDispatch:
             extra dimension. This covers the `kwargs["new_axis"]=...`
             assignment.
         """
-        result = square_dataset.map_blocks(
+        result = square_dataset.io.map_blocks(
             lambda a: np.expand_dims(a, axis=0),
             chunks=(10, 10),
             band=0,
@@ -167,7 +167,7 @@ class TestImportErrorWithoutDask:
         # The lazy graph is now assembled by the pyramids-lazy backend, so a missing dask surfaces
         # the backend's branded pyramids-lazy error (install / upgrade / repair) depending on backend state, not core's old message.
         with pytest.raises(ImportError, match="pyramids-lazy"):
-            square_dataset.map_blocks(
+            square_dataset.io.map_blocks(
                 lambda a: a,
                 chunks="auto",
                 band=0,

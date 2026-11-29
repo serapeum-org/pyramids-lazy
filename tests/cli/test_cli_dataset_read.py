@@ -33,7 +33,7 @@ class TestFromZarr:
     def test_happy_path(self, tmp_path):
         """A pyramids-written Zarr store reads back into an openable raster."""
         store = str(tmp_path / "store.zarr")
-        Dataset.read_file(_band_tif(tmp_path, "src.tif", 7)).to_zarr(store)
+        Dataset.read_file(_band_tif(tmp_path, "src.tif", 7)).io.to_zarr(store)
         out = str(tmp_path / "o.tif")
         rc = main(["raster", "import", "zarr", store, out])
         assert rc == 0

@@ -25,10 +25,13 @@ classifiers = [
 # No GDAL here: the plugin inherits pyramids-core's vendored GDAL (constraint C2). Declaring GDAL
 # would risk a second, ABI-mismatched libgdal on the path.
 dependencies = [
-    # 0.81.0 is the release that routes the dataset lazy ops through the compute-backend seam and
-    # re-exports the reduce_axis / _SUPPORTED_OPS / _NAN_TABLE primitives this backend imports
-    # (serapeum-org/pyramids-core#1590); an older core resolves but is missing those symbols.
-    "pyramids-core>=0.81.0",
+    # 0.83.0 is the release whose engine-accessor rework (serapeum-org/pyramids-core#1626, #1647)
+    # made the engine collaborator classes private and the accessors the sole public API, and whose
+    # compute seam names the missing capability when a backend is too old (#1669). It also routes
+    # the dataset lazy ops through that seam and re-exports the reduce_axis / _SUPPORTED_OPS /
+    # _NAN_TABLE primitives this backend imports (#1590); an older core resolves but either misses
+    # those symbols or still exposes the pre-accessor layout this backend no longer calls.
+    "pyramids-core>=0.83.0",
     "dask>=2024.1.0",
     "distributed>=2024.1.0",
     "zarr>=3",
@@ -114,7 +117,7 @@ interop = ["xarray>=2023.1.0"]
 # AND plot via pyramids' `.plot()` (which routes through cleopatra). Kept in its OWN group so the
 # backend itself never declares a plotting stack; mapped to the same-named `viz` pixi feature and
 # added only to the envs that execute the `notebooks` task below.
-viz = ["pyramids-core[viz]>=0.81.0"]
+viz = ["pyramids-core[viz]>=0.83.0"]
 # The MkDocs + mike documentation stack. Resolved by the `docs` pixi environment and the
 # github-pages-mkdocs workflow; mirrors pyramids-mesh. The site lives at `mkdocs.yml` + `docs/`.
 docs = [

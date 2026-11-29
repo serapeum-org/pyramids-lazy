@@ -135,7 +135,7 @@ class TestTiledDataCube:
         """
         collection = DatasetCollection.from_files(three_files)
         expected = np.stack(
-            [Dataset.read_file(p).read_array() for p in three_files], axis=0
+            [Dataset.read_file(p).io.read_array() for p in three_files], axis=0
         )
         got = collection.data.compute()
         assert got.shape == (3, 1, 4, 5), f"expected (3, 1, 4, 5), got {got.shape}"
@@ -172,7 +172,7 @@ class TestTiledDataCube:
         """
         collection = DatasetCollection.from_files(three_files)
         expected = np.stack(
-            [Dataset.read_file(p).read_array() for p in three_files], axis=0
+            [Dataset.read_file(p).io.read_array() for p in three_files], axis=0
         ).mean(axis=0)
         got = collection.mean()
         assert got.shape == (1, 4, 5), f"expected (1, 4, 5), got {got.shape}"
@@ -200,7 +200,7 @@ class TestTiledDataCube:
             geo_ref=GeoReference(top_left_corner=(0.0, 8.0), cell_size=1.0, epsg=4326),
         )
         p = str(tmp_path / "big.tif")
-        ds.to_file(p)
+        ds.io.to_file(p)
         collection = DatasetCollection.from_files([p])
         with dask.config.set({"array.chunk-size": "256B"}):
             data = collection.data
@@ -238,7 +238,7 @@ class TestDuplicatePathSharedLock:
             geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326),
         )
         p = str(tmp_path / "dup.tif")
-        ds.to_file(p)
+        ds.io.to_file(p)
 
         captured: list[Any] = []
         real = coll_mod._lazy_timestep
@@ -282,7 +282,7 @@ class TestDuplicatePathSharedLock:
             geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326),
         )
         p = str(tmp_path / "shared.tif")
-        ds.to_file(p)
+        ds.io.to_file(p)
 
         captured: list[Any] = []
         real = coll_mod._lazy_timestep
