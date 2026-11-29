@@ -269,7 +269,19 @@ jobs:
       # with no re-bump. A plain workflow_dispatch of that workflow will NOT publish: its release job
       # requires `workflow_run` (or dry_run_release, which stops before uploading). Once the artifact
       # has expired, a fresh release dispatch is needed, which cuts the NEXT version.
+      # SKIPPED ON A DRAFT, and that is the whole mechanism. `draft` only sets the visibility of the
+      # GitHub Release PAGE -- the bump commit and the tag above are already pushed and this job
+      # still concludes `success`, so bundle-pypi-wheels (gated on exactly that success) would
+      # publish to PyPI, which is irreversible, for a release the maintainer asked to keep
+      # unpublished. The `draft` input cannot cross the workflow_run boundary, so WITHHOLDING the
+      # artifact is the signal: no artifact, nothing to publish.
+      #
+      # The consumer then fails loudly rather than skipping quietly -- its download-artifact step
+      # has no missing-artifact tolerance, and tests/ci/test_bundle_pr_arm.py asserts exactly that
+      # ("a release with no uploaded ref fails the step"). A red consumer run on a deliberate draft
+      # is the intended, tested outcome; it is not a publish.
       - name: Record the released commit for the downstream consumer
+        if: ${{ inputs.draft != true }}
         run: |
           set -euo pipefail
           REF="$(git rev-parse HEAD)"
@@ -284,6 +296,7 @@ jobs:
           echo "recorded release ref: $REF"
 
       - name: Upload the release ref for bundle-pypi-wheels
+        if: ${{ inputs.draft != true }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-ref
@@ -297,6 +310,16 @@ jobs:
       # unattended. The PR is opened here and MERGED MANUALLY at the end. Re-enable the merge loop
       # below once the release model is reworked (see #29 for the route decision).
       - name: Open the release PR into main (merge manually)
+        # Non-fatal by design: a `gh pr create` hiccup must NOT fail the release run. By this point
+        # the tag, the GitHub Release and the release-ref artifact all exist, and the publish
+        # consumer gates on THIS run's success -- so letting a failed PR-open go red would block an
+        # otherwise complete release from publishing.
+        #
+        # The trade-off, stated plainly: the release can then publish to PyPI with no PR open, which
+        # leaves main unbumped, and the next dispatch recomputes the same version and collides on
+        # the existing tag. Only a ::warning:: in the log says so. If this step is annotated, open
+        # the PR by hand before dispatching another release.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BRANCH: ${{ needs.prepare.outputs.branch }}
@@ -326,11 +349,16 @@ jobs:
               "NOTE: main allows squash merges only, and the squash rewrites the commit SHA, so the" \
               "tag will NOT be an ancestor of main once this lands. That is the known, expected" \
               "outcome today -- see #29 for the fix. Do not wait for a merge-commit option.")"
-            gh pr create \
+            if ! gh pr create \
               --base main \
               --head "$HEAD_BRANCH" \
               --title "$TITLE" \
-              --body "$BODY"
+              --body "$BODY"; then
+              echo "::warning::could not open the release PR for ${HEAD_BRANCH}; the publish still proceeds"
+              echo "::warning::open it by hand and merge it BEFORE the next release, or that release"
+              echo "::warning::recomputes this version and collides on the existing tag"
+              exit 0
+            fi
           fi
 
           echo "Release PR for ${HEAD_BRANCH} is open; merge it manually into main."
