@@ -280,8 +280,14 @@ jobs:
       # has no missing-artifact tolerance, and tests/ci/test_bundle_pr_arm.py asserts exactly that
       # ("a release with no uploaded ref fails the step"). A red consumer run on a deliberate draft
       # is the intended, tested outcome; it is not a publish.
+      #
+      # The condition tests BOTH the boolean and the string, deliberately. `github.event.inputs.*`
+      # is documented to deliver strings for a `type: boolean` dispatch input; the newer `inputs.*`
+      # context is widely said to be typed, but the docs do not state it plainly enough to bet an
+      # irreversible PyPI upload on. `!= true && != 'true'` is correct whichever arrives: a boolean
+      # true fails the first test, the string 'true' fails the second, and both false forms pass.
       - name: Record the released commit for the downstream consumer
-        if: ${{ inputs.draft != true }}
+        if: ${{ inputs.draft != true && inputs.draft != 'true' }}
         run: |
           set -euo pipefail
           REF="$(git rev-parse HEAD)"
@@ -296,7 +302,7 @@ jobs:
           echo "recorded release ref: $REF"
 
       - name: Upload the release ref for bundle-pypi-wheels
-        if: ${{ inputs.draft != true }}
+        if: ${{ inputs.draft != true && inputs.draft != 'true' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-ref
