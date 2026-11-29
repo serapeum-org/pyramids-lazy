@@ -25,10 +25,17 @@ name: github-release
 # deferred), Route B tags after the merge (upstream github-actions#51, shipped as
 # github-release/v1.6.0's `skip-tag`, plus github-actions#57).
 #
-# On ANY failure the job goes red and PyPI is not published (the consumer gates on this run's
-# success). `cleanup-on-failure` then deletes the throwaway `release/auto-*` branch. The tag and
-# GitHub Release, if the failure came after they were cut, are left in place for inspection —
-# removing those is a judgement call, not a cleanup.
+# A failure anywhere except the final PR-open step takes the job red, and the consumer gates on
+# this run's success, so nothing is published. The PR-open step is deliberately `continue-on-error`
+# (see its comment): the release can therefore publish with the PR unopened, annotated with a
+# ::warning:: and nothing else. `cleanup-on-failure` then deletes the throwaway `release/auto-*`
+# branch unless its tip is tagged. The tag and GitHub Release, if the failure came after they were
+# cut, are left in place for inspection — removing those is a judgement call, not a cleanup.
+#
+# A DRAFT dispatch is the other way PyPI stays unpublished on a green run: the release-ref artifact
+# is withheld, which is the only signal that crosses the workflow_run boundary. The bump, tag,
+# changelog and release PR all still land, so that version cannot later be published by re-running
+# anything — it is spent. Cut a draft only when that is what you want.
 
 permissions:
   contents: read
@@ -69,7 +76,7 @@ on:
           - rc
         default: "none"
       draft:
-        description: "Create as draft release"
+        description: "Draft release: bump/tag/changelog/PR still land, but PyPI is NOT published"
         required: false
         type: boolean
         default: false
@@ -276,10 +283,16 @@ jobs:
       # unpublished. The `draft` input cannot cross the workflow_run boundary, so WITHHOLDING the
       # artifact is the signal: no artifact, nothing to publish.
       #
-      # The consumer then fails loudly rather than skipping quietly -- its download-artifact step
-      # has no missing-artifact tolerance, and tests/ci/test_bundle_pr_arm.py asserts exactly that
-      # ("a release with no uploaded ref fails the step"). A red consumer run on a deliberate draft
-      # is the intended, tested outcome; it is not a publish.
+      # The consumer then fails loudly rather than skipping quietly: its download-artifact step has
+      # no missing-artifact tolerance, so `resolve-ref` dies there and every build/verify job that
+      # needs it -- and the publish job that needs those -- never runs. A red consumer run on a
+      # deliberate draft is the intended outcome; it is not a publish.
+      #
+      # Note this is the DOWNLOAD step's intolerance, which nothing tests. The resolve step's own
+      # "no uploaded ref fails the step" case in tests/ci/test_bundle_pr_arm.py is a different
+      # path and is never reached when the artifact is absent, so do not read that test as cover
+      # for this guard. Rehearse a draft dispatch instead, and confirm these two steps were
+      # skipped and the consumer run went red without publishing.
       #
       # The condition tests BOTH the boolean and the string, deliberately. `github.event.inputs.*`
       # is documented to deliver strings for a `type: boolean` dispatch input; the newer `inputs.*`
@@ -316,15 +329,21 @@ jobs:
       # unattended. The PR is opened here and MERGED MANUALLY at the end. Re-enable the merge loop
       # below once the release model is reworked (see #29 for the route decision).
       - name: Open the release PR into main (merge manually)
-        # Non-fatal by design: a `gh pr create` hiccup must NOT fail the release run. By this point
-        # the tag, the GitHub Release and the release-ref artifact all exist, and the publish
-        # consumer gates on THIS run's success -- so letting a failed PR-open go red would block an
-        # otherwise complete release from publishing.
+        # Non-fatal by design: a PR-open problem must NOT fail the release run. By this point the
+        # tag, the GitHub Release and the release-ref artifact all exist, and the publish consumer
+        # gates on THIS run's success -- so letting this step go red would block an otherwise
+        # complete release from publishing.
         #
-        # The trade-off, stated plainly: the release can then publish to PyPI with no PR open, which
-        # leaves main unbumped, and the next dispatch recomputes the same version and collides on
-        # the existing tag. Only a ::warning:: in the log says so. If this step is annotated, open
-        # the PR by hand before dispatching another release.
+        # Every failure path in the script below emits a ::warning:: and exits 0 itself.
+        # `continue-on-error` is only a backstop for something unhandled: on its own it SWALLOWS a
+        # failure silently, because under `set -e` the step aborts mid-script and the job still goes
+        # green with no annotation at all. That is why the handling is explicit rather than left to
+        # it -- an earlier revision relied on `continue-on-error` alone and a `gh pr list` failure
+        # would have published with no PR and no warning.
+        #
+        # The trade-off, stated plainly: the release can publish to PyPI with no PR open, which
+        # leaves main unbumped, so the next dispatch recomputes the same version and collides on the
+        # existing tag. If this step is annotated, open the PR by hand before dispatching again.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -333,6 +352,7 @@ jobs:
         run: |
           set -euo pipefail
           HEAD_BRANCH="$BRANCH"
+          WARN="open it by hand and merge BEFORE the next release, or that release collides on this tag"
 
           # The tag the action just created sits on HEAD; use it for the PR title when present.
           VERSION="$(git describe --tags --exact-match HEAD 2>/dev/null || true)"
@@ -346,7 +366,13 @@ jobs:
           # Open PRs only. `gh pr view <branch>` also resolves CLOSED and MERGED PRs, so a branch
           # that carried an earlier PR would be reported as already having one and the release PR
           # would never be opened -- the release would finish with nothing to merge.
-          OPEN_PRS="$(gh pr list --repo "$REPOSITORY" --head "$HEAD_BRANCH" --state open --json number --jq 'length')"
+          # Handled, not left to continue-on-error: under `set -e` a failure here aborts the step
+          # and the backstop would take the job green with no annotation.
+          if ! OPEN_PRS="$(gh pr list --repo "$REPOSITORY" --head "$HEAD_BRANCH" \
+                             --state open --json number --jq 'length')"; then
+            echo "::warning::could not list open PRs for ${HEAD_BRANCH}; publish proceeds. $WARN"
+            exit 0
+          fi
           if [ "$OPEN_PRS" -gt 0 ]; then
             echo "An open PR for ${HEAD_BRANCH} already exists."
           else
@@ -360,9 +386,7 @@ jobs:
               --head "$HEAD_BRANCH" \
               --title "$TITLE" \
               --body "$BODY"; then
-              echo "::warning::could not open the release PR for ${HEAD_BRANCH}; the publish still proceeds"
-              echo "::warning::open it by hand and merge it BEFORE the next release, or that release"
-              echo "::warning::recomputes this version and collides on the existing tag"
+              echo "::warning::could not open the release PR for ${HEAD_BRANCH}; publish proceeds. $WARN"
               exit 0
             fi
           fi
