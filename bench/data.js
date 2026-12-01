@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796051445748,
+  "lastUpdate": 1796164165792,
   "repoUrl": "https://github.com/serapeum-org/pyramids-lazy",
   "entries": {
     "Benchmark": [
@@ -497,6 +497,77 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0005940428551669059",
             "extra": "mean: 10.060573075471217 msec\nrounds: 53"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Mostafa Farrag",
+            "username": "MAfarrag",
+            "email": "moah.farag@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "74a61010e18d5d5d53f7eec7c48d203d9a51ad51",
+          "message": "fix(release): correct failed-release cleanup, input validation and draft handling (#56)\n\nReworks github-release.yml after a diff against Digital-Earth's mirror of                                          \n  it surfaced defects in both, then three review rounds found more in the                                            \n  fixes themselves. One file; no source or test changes.                                                             \n                                                                                                                     \n  Failed-release cleanup, which could destroy work it was meant to spare:                                            \n                                                                                                                     \n  - The \"an open PR exists, leave the branch\" guard never ran. The job has                                           \n    no checkout and `gh` resolves a repository from --repo, GH_REPO or a                                             \n    git remote, never GITHUB_REPOSITORY, so `gh pr view` exited 1 every                                              \n    time, the error was discarded by 2>&1, and the branch was deleted even                                           \n    under an open release PR. Now `gh pr list --repo --state open`, which                                            \n    also stops a long-closed PR blocking cleanup forever.                                                            \n  - Cleanup fired after the tag was cut, deleting the only branch holding                                            \n    the bump commit while deliberately keeping the tag, so the next                                                  \n    dispatch recomputed the same version and collided. It now asks origin                                            \n    whether the branch tip carries a tag and keeps the branch if so.                                                 \n  - Cancelled runs left the branch behind; `failure()` excludes them.                                                \n  - Branch ownership was inferred from the `release/auto-*` name, so an                                              \n    operator-supplied branch matching it was deleted. Now gated on a                                                 \n    prepare output recording whether this run created the branch.                                                    \n  - The ref delete reported 403/422/5xx as \"already gone\". Measured                                                  \n    against the API: a missing ref returns 422, an unreachable repo 404.                                             \n    Only 422 is benign now; anything else fails the job.                                                             \n                                                                                                                     \n  Release-branch input validation, which accepted what it meant to reject: \n                                                                                                                   \n  - `ls-remote --exit-code --heads origin <name>` tail-matches, so a name                                            \n    that does not exist validated against a prefixed ref and `*` matched                                             \n    everything. Now `check-ref-format` plus the full refs/heads refspec.                                             \n  - `main` and `refs/heads/main` are refused up front, instead of failing                                            \n    mid-release when the ruleset rejects the bump push.                                                              \n  - An unreachable origin is no longer reported as \"branch does not                                                  \n    exist\".                                                                                                          \n                                                                                                                     \n  Handoff integrity:                                                                                                 \n                                                                                                                     \n  - The handoff artifact records the released commit SHA, not the branch                                             \n    name, so it still resolves after the branch is deleted on merge, and                                             \n    is validated as a bare 40-hex SHA. Retention 1 day to 7.                                                         \n  - A new step refuses to record a ref unless HEAD is tagged and the tag                                             \n    matches the declared version. The shared action's `cz bump                                                       \n    --files-only` recovery path creates no commit and no tag yet exits 0,                                            \n    which would otherwise hand the publish the previous version.                                                     \n                                                                                                                     \n  A draft release no longer publishes to PyPI. `draft` only hid the                                                  \n  Release page; the bump and tag were pushed and this workflow still                                                 \n  concluded success, which the publish consumer gates on, so a draft went                                            \n  to PyPI irreversibly. The artifact is now withheld on a draft, tested                                              \n  against both the boolean and string forms of the input, and the                                                    \n  dispatch description says the version is spent.                                                                    \n                                                                                                                     \n  A failed `gh pr create` no longer fails an otherwise complete release,                                             \n  and every failure path in that step emits a warning rather than relying                                            \n  on continue-on-error, which goes green silently under set -e.                                                      \n                                                                                                                     \n  Also removes the merge-commit preflight: it read the repo-level                                                    \n  allow_merge_commit flag, true here, while the ruleset allows squash                                                \n  only, so it passed and the merge was refused anyway.                                                               \n                                                                                                                     \n  Comment corrections throughout, each verified by running the claim                                                 \n  rather than reading the code: the tag is not reachable through a merge                                             \n  commit, pypi-release.yml never reads the artifact, a dispatch of the                                               \n  consumer cannot publish, and admin ruleset bypass leaves the                                                       \n  merge-commit question untested rather than settled.                                                                \n                                                                                                                     \n  Refs: #29                                                                                                          \n  Refs: serapeum-org/Digital-Earth#571",
+          "timestamp": "2026-11-29T22:01:27Z",
+          "url": "https://github.com/serapeum-org/pyramids-lazy/commit/74a61010e18d5d5d53f7eec7c48d203d9a51ad51"
+        },
+        "date": 1796164164627,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_eager",
+            "value": 6948.010761879154,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000017952076662111108",
+            "extra": "mean: 143.92608679977644 usec\nrounds: 3053"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_build",
+            "value": 807.0609439159215,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00022713029872631582",
+            "extra": "mean: 1.2390637999999399 msec\nrounds: 5"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_compute",
+            "value": 393.48273408162163,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0001799575677914344",
+            "extra": "mean: 2.541407572390625 msec\nrounds: 297"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_chunk_lazy_cube",
+            "value": 182.41193978909808,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00018502635593284301",
+            "extra": "mean: 5.482097285715972 msec\nrounds: 119"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr",
+            "value": 15.49311842601533,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0017712817691089408",
+            "extra": "mean: 64.54478514285711 msec\nrounds: 14"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr_with_overviews",
+            "value": 10.439396604128229,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0028911014840411696",
+            "extra": "mean: 95.79097700000716 msec\nrounds: 10"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_read_dataset_from_zarr",
+            "value": 91.1884032812711,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00046581860405531586",
+            "extra": "mean: 10.96630672340533 msec\nrounds: 47"
           }
         ]
       }
