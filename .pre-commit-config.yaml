@@ -127,8 +127,11 @@ repos:
   # run-block findings appear in CI but not in a default local run. To reproduce CI exactly, put
   # the hook's own shellcheck on PATH first:
   #
-  #   SC=$(find ~/.cache/pre-commit -name 'shellcheck*' -type f | head -1)
+  #   SC=$(find "${PRE_COMMIT_HOME:-$HOME/.cache/pre-commit}" -name 'shellcheck*' -type f | head -1)
   #   PATH="$(dirname "$SC"):$PATH" pre-commit run actionlint --all-files
+  #
+  # PRE_COMMIT_HOME, not just the default cache: a machine that sets it keeps its hook envs there,
+  # and searching the default would find nothing (or a stale binary) and silently skip the audit.
   #
   # This is the dedicated tool a hand-rolled YAML-parsing pytest only approximated.
   - repo: https://github.com/rhysd/actionlint

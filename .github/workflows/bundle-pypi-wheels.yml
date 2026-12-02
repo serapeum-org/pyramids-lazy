@@ -156,9 +156,18 @@ jobs:
         id: ref
         # Every event-payload value reaches the script through `env:`, never through `${{ }}`
         # inside `run:`. A `${{ }}` there is textual substitution performed before bash sees the
-        # script, so a ref name carrying shell metacharacters would execute as code -- and a
-        # branch name is attacker-controllable on a fork. `${INPUT_BRANCH:-$REF_NAME}` reproduces
-        # the old `inputs.branch || github.ref_name` exactly: an empty input falls back.
+        # script, so a value carrying shell metacharacters would execute as code.
+        #
+        # Nothing interpolated here is fork-controlled TODAY: on a pull_request both the number
+        # and `github.ref_name` (`<n>/merge`) derive from the PR number, and `inputs.branch` needs
+        # write access to dispatch -- which is why zizmor reported nothing here before the move.
+        # This is defence in depth: it removes the class of bug, so a later arm reaching for
+        # `github.head_ref` (the fork's own branch name, free text) cannot turn into one. The
+        # guard on that is `test_only_trusted_contexts_are_interpolated_into_the_shell` in
+        # tests/ci/test_bundle_pr_arm.py, which reads this `env:` block as well as the script.
+        #
+        # `${INPUT_BRANCH:-$REF_NAME}` reproduces the old `inputs.branch || github.ref_name`
+        # exactly: an empty input falls back.
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_BRANCH: ${{ inputs.branch }}
@@ -546,9 +555,10 @@ jobs:
         id: release-tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          TAG=$(gh release view --repo '${{ github.repository }}' --json tagName --jq '.tagName')
+          TAG=$(gh release view --repo "$REPO" --json tagName --jq '.tagName')
           echo "Resolved release tag: $TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 

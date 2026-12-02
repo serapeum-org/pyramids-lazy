@@ -183,8 +183,10 @@ jobs:
   pure-wheel-test:
     needs: prepare
     # `./` is the documented path for a local reusable workflow and resolves correctly;
-    # zizmor prefers the newer `$/` form. Left as `./` to stay byte-identical to
-    # Digital-Earth's github-release.yml, which the two repos keep in parity.
+    # zizmor prefers the newer `$/` form. Left as `./` because Digital-Earth resolves this audit
+    # the same way -- its github-release.yml:126 carries this line verbatim, ignore comment
+    # included -- so the two repos answer `self-repository` identically. (The files themselves are
+    # not identical: this one is 534 lines against its 256.)
     uses: ./.github/workflows/pure-wheel-test.yml  # zizmor: ignore[self-repository]
     with:
       branch: ${{ needs.prepare.outputs.branch }}
