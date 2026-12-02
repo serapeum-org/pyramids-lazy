@@ -1061,9 +1061,7 @@ class TestTheModelsRefuseWhatTheyCannotRepresent:
             "payload, or this guard is scanning the wrong place and has gone vacuous"
         )
 
-        read = {
-            operand.strip() for body in bodies for operand in body.split("||")
-        }
+        read = {operand.strip() for body in bodies for operand in body.split("||")}
 
         assert read <= trusted, (
             f"untrusted context(s) interpolated into the step: {sorted(read - trusted)}"
