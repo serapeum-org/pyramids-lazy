@@ -51,8 +51,8 @@ def plugin_dll_search_dirs(plugin_dir: Path, core_init_file: str | None) -> list
             that); it is always the first entry of the result.
         core_init_file: The filesystem path of the installed ``pyramids`` package's ``__init__.py``
             (e.g. from ``importlib.util.find_spec("pyramids").origin``), or ``None`` when no
-            ``pyramids`` spec can be located. Core's ``pyramids_core.libs`` is resolved as a sibling
-            of the package directory that file lives in.
+            ``pyramids`` spec can be located. Core's ``pyramids_core.libs`` is located lexically as a
+            sibling of the package directory that file lives in (the path is not canonicalised).
 
     Returns:
         The directories to place on the Windows DLL search path, ``plugin_dir`` first, core's lib
