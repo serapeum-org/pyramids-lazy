@@ -46,13 +46,16 @@ on:
       #   invoke these very build scripts, the `repair-wheel-command`s, the manylinux images,
       #   `build`/`skip`/`archs` -- plus [tool.setuptools.package-data], the one line that puts
       #   the compiled driver into the wheel at all.
-      # - src/pyramids_lazy/__init__.py, which is NOT just library code: on Windows it prepends
-      #   the installed gdalplugins/ directory to PATH (and calls add_dll_directory), and that is
-      #   the only thing that lets GDAL resolve the plugin's self-vendored Arrow DLLs, since
-      #   Windows has no $ORIGIN. Break that block and the wheel installs and then fails to load
-      #   the driver; `verify windows AMD64` is the only check that catches it, and it is one of
-      #   the legs that went red on main in run 44936415149. Linux and macOS bake the directory
-      #   into the plugin via rpath, so they would not notice.
+      # - src/pyramids_lazy/_win_dll.py and src/pyramids_lazy/__init__.py, which are NOT just
+      #   library code: on Windows, _win_dll prepends the installed gdalplugins/ directory AND
+      #   pyramids-core's vendored pyramids_core.libs directory to PATH (and calls
+      #   add_dll_directory), the only thing that lets GDAL resolve the plugin's self-vendored
+      #   Arrow DLLs and core's GDAL core DLL, since Windows has no $ORIGIN. __init__ imports
+      #   _win_dll before _seam so that bootstrap runs before GDAL's driver scan -- the import
+      #   order there is load-bearing too, so both files are tracked. Break either and the wheel
+      #   installs and then fails to load the driver; `verify windows AMD64` is the only check
+      #   that catches it, and it is one of the legs that went red on main in run 44936415149.
+      #   Linux and macOS bake the directory into the plugin via rpath, so they would not notice.
       #
       # Cost, measured rather than assumed: 19 of the 40 commits before this change touched
       # pyproject.toml and 7 touched __init__.py, so roughly half of human PRs now pay a 15-job
@@ -62,6 +65,7 @@ on:
       # all). The release wheels are built by the workflow_run arm after github-release instead.
       - "pyproject.toml"
       - "src/pyramids_lazy/__init__.py"
+      - "src/pyramids_lazy/_win_dll.py"
       - "ci/parquet-plugin/**"
       - "setup.py"
       - ".github/workflows/bundle-pypi-wheels.yml"

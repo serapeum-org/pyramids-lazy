@@ -552,6 +552,13 @@ def _paths_filter_selects(path: str) -> bool:
             False
 
             ```
+        - The Windows DLL-bootstrap module is listed by name, because breaking it makes the
+          driver fail to load and only `verify windows AMD64` catches it:
+            ```python
+            >>> _paths_filter_selects("src/pyramids_lazy/_win_dll.py")
+            True
+
+            ```
     """
     selected = False
     for pattern in _triggers()["pull_request"]["paths"]:
@@ -590,6 +597,7 @@ class TestThePullRequestArmIsLive:
         assert _triggers()["pull_request"]["paths"] == [
             "pyproject.toml",
             "src/pyramids_lazy/__init__.py",
+            "src/pyramids_lazy/_win_dll.py",
             "ci/parquet-plugin/**",
             "setup.py",
             ".github/workflows/bundle-pypi-wheels.yml",
