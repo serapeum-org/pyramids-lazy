@@ -138,6 +138,38 @@ class TestGatewayClusterLifecycle:
                 pass
         fake_gateway.cluster.shutdown.assert_called_once_with()
 
+    def test_cluster_is_shut_down_if_get_client_raises(self, fake_gateway):
+        """A failure provisioning the client still shuts the already-built cluster down.
+
+        Test scenario:
+            `new_cluster()` has provisioned the billed cluster by the time
+            `get_client()` runs, so a `get_client()` failure (a realistic connect/auth
+            error against a remote gateway) must not leak it. `shutdown()` still runs and
+            the original error propagates.
+        """
+        from pyramids_lazy import gateway_cluster
+
+        fake_gateway.cluster.get_client.side_effect = RuntimeError("auth failed")
+        with pytest.raises(RuntimeError, match="auth failed"):
+            with gateway_cluster():
+                pass
+        fake_gateway.cluster.shutdown.assert_called_once_with()
+
+    def test_cluster_is_shut_down_if_adapt_raises(self, fake_gateway):
+        """A failure in adaptive scaling still shuts the already-built cluster down.
+
+        Test scenario:
+            `adapt()` runs after `new_cluster()` has provisioned the cluster, so an
+            `adapt()` failure must not leak it either. `shutdown()` still runs.
+        """
+        from pyramids_lazy import gateway_cluster
+
+        fake_gateway.cluster.adapt.side_effect = RuntimeError("adapt failed")
+        with pytest.raises(RuntimeError, match="adapt failed"):
+            with gateway_cluster(minimum=1, maximum=2):
+                pass
+        fake_gateway.cluster.shutdown.assert_called_once_with()
+
 
 class TestGatewayClusterArguments:
     """`address`, `minimum`/`maximum`, and `**cluster_options` are forwarded correctly."""

@@ -102,17 +102,20 @@ def gateway_cluster(
 
     gateway = Gateway(address) if address else Gateway()
     cluster = gateway.new_cluster(**cluster_options)
-    if minimum is not None or maximum is not None:
-        cluster.adapt(minimum=minimum or 0, maximum=maximum)
-    # set_as_default=True makes this the client dask.compute() picks up with no scheduler arg.
-    client = cluster.get_client(set_as_default=True)
+    # new_cluster() has already provisioned the billed cluster, so everything from here is
+    # wrapped: cluster.shutdown() must run on every exit or the leak-safety promise above is
+    # false. adapt() and get_client() run *inside* the try because either can fail (e.g. a
+    # connect/auth error against a remote gateway) after the cluster exists but before the
+    # body runs -- without this, that error would leak the cluster.
     try:
-        yield client
-    finally:
-        # shutdown() frees the billed cluster, so it must run even if close() raises --
-        # otherwise the leak-safety promise above is false on that path. The inner finally
-        # guarantees that; the close() error still propagates (it is not swallowed).
+        if minimum is not None or maximum is not None:
+            cluster.adapt(minimum=minimum or 0, maximum=maximum)
+        # set_as_default=True makes this the client dask.compute() picks up with no
+        # scheduler argument.
+        client = cluster.get_client(set_as_default=True)
         try:
-            client.close()
+            yield client
         finally:
-            cluster.shutdown()
+            client.close()
+    finally:
+        cluster.shutdown()
