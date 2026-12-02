@@ -529,7 +529,7 @@ jobs:
             echo "::warning::could not list tags to check if $BRANCH is tagged; keeping the branch to be safe"
             exit 0
           fi
-          if grep -qx "$TIP" <<< "$TAG_SHAS"; then
+          if grep -qxF "$TIP" <<< "$TAG_SHAS"; then
             echo "$BRANCH tip ($TIP) is tagged; keeping the branch so the tag stays reachable."
             exit 0
           fi
