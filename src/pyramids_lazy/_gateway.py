@@ -109,5 +109,10 @@ def gateway_cluster(
     try:
         yield client
     finally:
-        client.close()
-        cluster.shutdown()
+        # shutdown() frees the billed cluster, so it must run even if close() raises --
+        # otherwise the leak-safety promise above is false on that path. The inner finally
+        # guarantees that; the close() error still propagates (it is not swallowed).
+        try:
+            client.close()
+        finally:
+            cluster.shutdown()

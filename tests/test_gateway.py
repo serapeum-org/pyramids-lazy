@@ -122,6 +122,22 @@ class TestGatewayClusterLifecycle:
             "teardown must run on the error path"
         )
 
+    def test_cluster_is_shut_down_even_if_client_close_raises(self, fake_gateway):
+        """If `client.close()` raises, `cluster.shutdown()` still runs (no leaked cluster).
+
+        Test scenario:
+            The module promises a failed run never leaks a billed cluster. The *cluster*,
+            not the client, is the billed resource, so `shutdown()` must run even when
+            `close()` blows up. The close error still propagates (it is not swallowed).
+        """
+        from pyramids_lazy import gateway_cluster
+
+        fake_gateway.client.close.side_effect = RuntimeError("close failed")
+        with pytest.raises(RuntimeError, match="close failed"):
+            with gateway_cluster():
+                pass
+        fake_gateway.cluster.shutdown.assert_called_once_with()
+
 
 class TestGatewayClusterArguments:
     """`address`, `minimum`/`maximum`, and `**cluster_options` are forwarded correctly."""
@@ -163,6 +179,19 @@ class TestGatewayClusterArguments:
         with gateway_cluster(minimum=2, maximum=50):
             pass
         fake_gateway.cluster.adapt.assert_called_once_with(minimum=2, maximum=50)
+
+    def test_only_minimum_leaves_maximum_none(self, fake_gateway):
+        """Giving only `minimum` adapts with `maximum=None` (no upper cap).
+
+        Test scenario:
+            A caller guarantees a floor of workers but lets the cluster grow unbounded;
+            the `None` maximum is forwarded verbatim to `adapt`.
+        """
+        from pyramids_lazy import gateway_cluster
+
+        with gateway_cluster(minimum=3):
+            pass
+        fake_gateway.cluster.adapt.assert_called_once_with(minimum=3, maximum=None)
 
     def test_only_maximum_defaults_minimum_to_zero(self, fake_gateway):
         """Giving only `maximum` adapts from a floor of 0.
