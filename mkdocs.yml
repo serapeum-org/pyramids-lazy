@@ -130,6 +130,7 @@ nav:
     - Zarr (DatasetCollection): reference/collection-zarr.md
     - Lazy vector reads: reference/vector-read.md
     - Lazy feature collection: reference/lazy-feature-collection.md
+    - Gateway clusters: reference/gateway.md
   - Development:
     - Testing & benchmarks: how-to/testing.md
   - About:
