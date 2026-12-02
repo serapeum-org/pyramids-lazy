@@ -151,18 +151,28 @@ jobs:
           path: .release-ref
       - name: Resolve the ref to build
         id: ref
+        # Every event-payload value reaches the script through `env:`, never through `${{ }}`
+        # inside `run:`. A `${{ }}` there is textual substitution performed before bash sees the
+        # script, so a ref name carrying shell metacharacters would execute as code -- and a
+        # branch name is attacker-controllable on a fork. `${INPUT_BRANCH:-$REF_NAME}` reproduces
+        # the old `inputs.branch || github.ref_name` exactly: an empty input falls back.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_BRANCH: ${{ inputs.branch }}
+          REF_NAME: ${{ github.ref_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          case "${{ github.event_name }}" in
+          case "$EVENT_NAME" in
             workflow_run) REF="$(cat .release-ref/release-ref.txt)" ;;
-            workflow_dispatch) REF="${{ inputs.branch || github.ref_name }}" ;;
+            workflow_dispatch) REF="${INPUT_BRANCH:-$REF_NAME}" ;;
             # On a PR, github.ref_name is the UNQUALIFIED "<pr_number>/merge". actions/checkout
             # treats an unqualified ref as branch-or-tag (getCheckoutInfo in src/ref-helper.ts):
             # neither refs/heads/<n>/merge nor a tag of that name exists, so it fails with
             # "A branch or tag with the name '<n>/merge' could not be found" -- every build job
             # dies at step one. Qualify it to the merge ref the PR event actually points at.
-            pull_request) REF="refs/pull/${{ github.event.pull_request.number }}/merge" ;;
-            *) REF="${{ github.ref_name }}" ;;
+            pull_request) REF="refs/pull/${PR_NUMBER}/merge" ;;
+            *) REF="$REF_NAME" ;;
           esac
           echo "resolved ref: ${REF}"
           echo "ref=${REF}" >> "$GITHUB_OUTPUT"
@@ -531,11 +541,13 @@ jobs:
         if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.release-tag.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release upload '${{ steps.release-tag.outputs.tag }}' \
+          gh release upload "$RELEASE_TAG" \
               dist/*.whl dist/*.tar.gz \
-              --repo '${{ github.repository }}' \
+              --repo "$REPO" \
               --clobber
 
       - name: Publish to PyPI
