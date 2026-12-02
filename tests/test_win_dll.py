@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from pyramids_lazy._win_dll import plugin_dll_search_dirs
 
 
@@ -57,3 +59,28 @@ def test_tolerates_unlocatable_core(tmp_path: Path) -> None:
     dirs = plugin_dll_search_dirs(plugin_dir, None)
 
     assert dirs == [plugin_dir]
+
+
+def test_core_dir_is_derived_lexically_not_resolved(tmp_path: Path) -> None:
+    """The core dir keeps the caller's (possibly symlinked) prefix; it is not canonicalised.
+
+    Models the macOS CI runner, where pytest's temp dir sits under a symlinked ``/var`` ->
+    ``/private/var``: a ``.resolve()`` on the core path would return the ``/private/var`` form,
+    which no longer equals the symlink-based path the caller passed, so membership checks (and the
+    other tests here) would fail for a reason unrelated to the bug being fixed.
+    """
+    real = tmp_path / "real_site"
+    (real / "pyramids").mkdir(parents=True)
+    (real / "pyramids" / "__init__.py").write_text("", encoding="utf-8")
+    (real / "pyramids_core.libs").mkdir()
+    link = tmp_path / "link_site"
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"symlink creation unavailable here: {exc}")
+    plugin_dir = link / "pyramids_lazy" / "gdalplugins"
+    plugin_dir.mkdir(parents=True)
+
+    dirs = plugin_dll_search_dirs(plugin_dir, str(link / "pyramids" / "__init__.py"))
+
+    assert link / "pyramids_core.libs" in dirs

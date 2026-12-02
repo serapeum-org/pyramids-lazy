@@ -60,7 +60,10 @@ def plugin_dll_search_dirs(plugin_dir: Path, core_init_file: str | None) -> list
     """
     dirs = [plugin_dir]
     if core_init_file is not None:
-        core_libs = Path(core_init_file).resolve().parent.parent / _CORE_LIBS_DIRNAME
+        # Derived lexically (no .resolve()): the path only has to be found by the OS loader, which
+        # follows symlinks itself, and canonicalising it here would return a different prefix from
+        # plugin_dir on a symlinked layout (e.g. macOS /var -> /private/var).
+        core_libs = Path(core_init_file).parent.parent / _CORE_LIBS_DIRNAME
         if core_libs.is_dir():
             dirs.append(core_libs)
     return dirs
