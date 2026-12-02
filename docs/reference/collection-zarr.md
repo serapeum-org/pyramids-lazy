@@ -12,7 +12,7 @@ Backs `DatasetCollection.to_zarr()` and `DatasetCollection.from_zarr()`. The 4-D
 ```python
 from pyramids.dataset import DatasetCollection
 
-cube = DatasetCollection.read_multiple_files("rasters", with_order=False)
+cube = DatasetCollection.from_files("rasters")
 cube.to_zarr("cube.zarr")
 back = DatasetCollection.from_zarr("cube.zarr")
 ```

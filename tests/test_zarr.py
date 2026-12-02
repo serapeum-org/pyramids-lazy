@@ -49,7 +49,7 @@ def test_dataset_zarr_round_trip(source_tif, tmp_path):
     assert (recovered.rows, recovered.columns) == (4, 4)
     assert recovered.epsg == 4326
     assert np.array_equal(
-        np.asarray(recovered.read_array()),
+        np.asarray(recovered.io.read_array()),
         np.arange(16, dtype="float32").reshape(4, 4),
     )
 

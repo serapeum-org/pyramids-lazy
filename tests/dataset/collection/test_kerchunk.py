@@ -56,7 +56,7 @@ class TestGeoTiffGuard:
             geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
         )
         tif = str(tmp_path / "x.tif")
-        ds.to_file(tif)
+        ds.io.to_file(tif)
         collection = DatasetCollection.from_files([tif])
         with pytest.raises(NotImplementedError, match="GeoTIFF"):
             collection.to_kerchunk(tmp_path / "refs.json")

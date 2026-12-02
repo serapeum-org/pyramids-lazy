@@ -81,7 +81,9 @@ def _on_disk(array: np.ndarray, no_data, tmp_path: Path) -> Dataset:
         Dataset: The reopened, file-backed raster.
     """
     geotiff = tmp_path / "source.tif"
-    Dataset.from_array(array, geo_ref=GEO, no_data_value=no_data).to_file(str(geotiff))
+    Dataset.from_array(array, geo_ref=GEO, no_data_value=no_data).io.to_file(
+        str(geotiff)
+    )
     return Dataset.read_file(str(geotiff))
 
 
@@ -290,7 +292,7 @@ class TestEndToEndThroughAWrittenStore:
             np.ones((4, 5), dtype="int64"), int(np.iinfo(np.int64).max), tmp_path
         )
 
-        source.to_zarr(str(tmp_path / "limit.zarr"))
+        source.io.to_zarr(str(tmp_path / "limit.zarr"))
 
         assert (tmp_path / "limit.zarr").exists(), "the store was not written"
 
@@ -310,7 +312,7 @@ class TestEndToEndThroughAWrittenStore:
         source = _on_disk(np.ones((4, 5), dtype="int64"), _UNROUNDABLE, tmp_path)
         store = tmp_path / "wide.zarr"
 
-        source.to_zarr(str(store))
+        source.io.to_zarr(str(store))
 
         metadata = json.loads((store / "data" / "zarr.json").read_text())
         assert metadata["fill_value"] == _UNROUNDABLE, (
@@ -344,7 +346,7 @@ class TestEndToEndThroughAWrittenStore:
         source = _on_disk(np.ones((4, 5), dtype="float32"), -9999.0, tmp_path)
         store = tmp_path / "ordinary.zarr"
 
-        source.to_zarr(str(store))
+        source.io.to_zarr(str(store))
 
         metadata = json.loads((store / "data" / "zarr.json").read_text())
         assert metadata["fill_value"] == -9999.0

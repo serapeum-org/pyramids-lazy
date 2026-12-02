@@ -39,13 +39,13 @@ class TestComputeTrueUnchanged:
 
     def test_compute_true_writes_file(self, tiny_dataset, tmp_path):
         out = tmp_path / "out.tif"
-        result = tiny_dataset.to_file(str(out))
+        result = tiny_dataset.io.to_file(str(out))
         assert result is None
         assert out.exists()
 
     def test_default_compute_is_true(self, tiny_dataset, tmp_path):
         out = tmp_path / "default.tif"
-        result = tiny_dataset.to_file(str(out))
+        result = tiny_dataset.io.to_file(str(out))
         assert result is None
         assert out.exists()
 
@@ -56,7 +56,7 @@ class TestComputeFalseReturnsDelayed:
     @requires_lazy
     def test_returns_delayed(self, tiny_dataset, tmp_path):
         out = tmp_path / "delayed.tif"
-        delayed = tiny_dataset.to_file(str(out), compute=False)
+        delayed = tiny_dataset.io.to_file(str(out), compute=False)
         from dask.delayed import Delayed
 
         assert isinstance(delayed, Delayed)
@@ -65,17 +65,17 @@ class TestComputeFalseReturnsDelayed:
     @requires_lazy
     def test_delayed_compute_writes_file(self, tiny_dataset, tmp_path):
         out = tmp_path / "after_compute.tif"
-        delayed = tiny_dataset.to_file(str(out), compute=False)
+        delayed = tiny_dataset.io.to_file(str(out), compute=False)
         delayed.compute()
         assert out.exists()
 
     @requires_lazy
     def test_delayed_output_readable(self, tiny_dataset, tmp_path):
         out = tmp_path / "readable.tif"
-        tiny_dataset.to_file(str(out), compute=False).compute()
+        tiny_dataset.io.to_file(str(out), compute=False).compute()
         re_read = Dataset.read_file(str(out))
-        arr = re_read.read_array()
-        np.testing.assert_array_equal(arr, tiny_dataset.read_array())
+        arr = re_read.io.read_array()
+        np.testing.assert_array_equal(arr, tiny_dataset.io.read_array())
 
 
 class TestToFileWrites:
@@ -83,13 +83,13 @@ class TestToFileWrites:
 
     def test_writes_file(self, tiny_dataset, tmp_path):
         out = tmp_path / "written.tif"
-        tiny_dataset.to_file(str(out))
+        tiny_dataset.io.to_file(str(out))
         assert out.exists()
 
     @requires_lazy
     def test_compute_false_returns_delayed(self, tiny_dataset, tmp_path):
         out = tmp_path / "delayed.tif"
-        delayed = tiny_dataset.to_file(str(out), compute=False)
+        delayed = tiny_dataset.io.to_file(str(out), compute=False)
         from dask.delayed import Delayed
 
         assert isinstance(delayed, Delayed)
@@ -113,7 +113,7 @@ class TestEarlyPicklingError:
         )
         out_path = str(tmp_path / "nope.tif")
         with pytest.raises(pickle.PicklingError, match="on-disk"):
-            mem_ds.to_file(out_path, compute=False)
+            mem_ds.io.to_file(out_path, compute=False)
 
 
 class TestImportError:
@@ -136,4 +136,4 @@ class TestImportError:
         # core's old bare-dask message. Match the common ``pyramids-lazy`` token so the assertion
         # holds in every env.
         with pytest.raises(ImportError, match="pyramids-lazy"):
-            tiny_dataset.to_file(out_path, compute=False)
+            tiny_dataset.io.to_file(out_path, compute=False)

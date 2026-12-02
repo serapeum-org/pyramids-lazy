@@ -129,7 +129,7 @@ class TestReadRasterArrayLazy:
         """Dataset.read_array(chunks=) routes here and computes the exact pixels."""
         arr = np.arange(20, dtype="float32").reshape(4, 5)
         ds = Dataset.from_array(arr, geo_ref=GEO, path=str(tmp_path / "r.tif"))
-        lazy = ds.read_array(chunks=2)
+        lazy = ds.io.read_array(chunks=2)
         assert hasattr(lazy, "chunks"), "read_array(chunks=) must return a dask array"
         np.testing.assert_array_equal(np.asarray(lazy.compute()), arr)
 

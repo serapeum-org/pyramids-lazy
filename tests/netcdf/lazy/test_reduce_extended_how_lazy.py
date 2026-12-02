@@ -203,7 +203,7 @@ class TestWhichVariablesStream:
     def test_a_variable_changed_in_place_is_read_eagerly(self):
         """An in-place `fill` replaces the raster's values, so the store no longer describes it."""
         variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
-        variable.fill(1.0, inplace=True)
+        variable.analysis.fill_domain(1.0, inplace=True)
         array = NetCDF._materialize_variable_array(variable, lazy=True)
         assert isinstance(array, np.ndarray), type(array)
         assert float(np.nanmax(array)) == 1.0

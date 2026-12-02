@@ -48,7 +48,7 @@ class TestReadFileOpenOptions:
             return real(*args, **kwargs)
 
         mocker.patch.object(io_engine, "gdal_raster_open", side_effect=spy)
-        lazy = dataset.read_array(chunks=4)
+        lazy = dataset.io.read_array(chunks=4)
         assert hasattr(lazy, "dask"), "expected a lazy dask array"
         result = np.asarray(lazy.compute())
         assert result.shape == (8, 8), f"unexpected shape {result.shape}"

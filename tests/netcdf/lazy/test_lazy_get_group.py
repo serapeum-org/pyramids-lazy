@@ -102,7 +102,7 @@ class TestZeroCopyView:
         nc = _build_grouped_mem()
         view = nc.get_group("forecast")
         before = list(view.variable_names)
-        _ = view.meta_data  # cache metadata first (keyed by full store path)
+        _ = view.metadata  # cache metadata first (keyed by full store path)
 
         assert view.variable_names == ["temperature", "surface/t2m"], (
             f"the cache rewrote the view's listing, got {view.variable_names}"
@@ -143,7 +143,7 @@ class TestZeroCopyView:
         nc = _build_grouped_mem()
         view = nc.get_group("analysis")
         # Metadata keys variables by full path (e.g. "analysis/wind_speed"); compare leaf names.
-        leaves = {name.split("/")[-1] for name in view.meta_data.variables}
+        leaves = {name.split("/")[-1] for name in view.metadata.variables}
         assert "wind_speed" in leaves, (
             "group metadata must include the group's variable"
         )
@@ -252,7 +252,7 @@ class TestFileBackedMutation:
             variable_name="precip",
         ).get_variable("precip")
 
-        view.set_variable("precip", source)
+        view.variables.set("precip", source)
 
         assert "precip" in view.variable_names, (
             "written variable must be visible in the group view"
@@ -285,7 +285,7 @@ class TestInMemoryViewMutation:
             variable_name="precip",
         ).get_variable("precip")
 
-        view.set_variable("precip", source, copy=False)
+        view.variables.set("precip", source, copy=False)
 
         forecast = parent_raster.GetRootGroup().OpenGroup("forecast")
         assert "precip" not in (forecast.GetMDArrayNames() or []), (
@@ -314,7 +314,7 @@ class TestInMemoryViewMutation:
             variable_name="precip",
         )
 
-        view.add_variable(source, variable_name="precip", copy=False)
+        view.variables.add(source, variable_name="precip", copy=False)
 
         forecast = parent_raster.GetRootGroup().OpenGroup("forecast")
         assert "precip" not in (forecast.GetMDArrayNames() or []), (

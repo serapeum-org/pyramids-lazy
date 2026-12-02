@@ -184,7 +184,7 @@ class TestAlignCompute:
             deferred arm is ``dask.delayed(ds.align)(ref, method=method)``. Computing
             the ``Delayed`` must yield a collection on the reference (EPSG-less) CRS.
         """
-        ref = align_ref.to_crs(
+        ref = align_ref.spatial.to_crs(
             "+proj=ortho +lat_0=0 +lon_0=0 +datum=WGS84 +units=m +no_defs"
         )
         assert ref.epsg is None, "reference must be EPSG-less for this path"

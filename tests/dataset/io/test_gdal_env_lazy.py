@@ -41,7 +41,7 @@ class TestGdalEnvOnLazyReads:
             return original(block_info, gdal_env=gdal_env, **kwargs)
 
         monkeypatch.setattr(ops_io, "_read_chunk", spy)
-        Dataset.read_file(tif, gdal_env=ENV).read_array(chunks=-1).compute()
+        Dataset.read_file(tif, gdal_env=ENV).io.read_array(chunks=-1).compute()
         assert seen["gdal_env"] == ENV, f"env not shipped to the chunk task: {seen}"
 
     def test_unsigned_chunk_tasks_receive_none(self, tif, monkeypatch):
@@ -56,5 +56,5 @@ class TestGdalEnvOnLazyReads:
             return original(block_info, gdal_env=gdal_env, **kwargs)
 
         monkeypatch.setattr(ops_io, "_read_chunk", spy)
-        Dataset.read_file(tif).read_array(chunks=-1).compute()
+        Dataset.read_file(tif).io.read_array(chunks=-1).compute()
         assert seen["gdal_env"] is None, f"unexpected env on an unsigned read: {seen}"

@@ -32,6 +32,11 @@ from pyramids.lazy_support import _is_in_memory, _public_spatial_names, import_d
 
 from pyramids_lazy._optional import lazy_hint
 
+#: The cell-wise ops core moved onto the ``analysis`` accessor in 0.83.0 (pyramids-core#1647).
+#: ``_compose_cellwise`` also receives operator dunders from :meth:`LazyNetCDF._binary_op` /
+#: :meth:`LazyNetCDF._unary_op`, and those stay on the ``Dataset`` itself -- hence the split.
+_ANALYSIS_CELLWISE_OPS = frozenset({"clip", "fillna", "round"})
+
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pyramids.netcdf import NetCDF
 
@@ -726,7 +731,7 @@ class LazyNetCDF:
         """
         if len(self._current_records()) != 1:
             self._warn_materialize("clip")
-            return self.compute().clip(min=min, max=max)
+            return self.compute().analysis.clip(min=min, max=max)
         return self._compose_cellwise("clip", min, max)
 
     def fillna(self, value: float | int) -> Any:
@@ -737,7 +742,7 @@ class LazyNetCDF:
         """
         if len(self._current_records()) != 1:
             self._warn_materialize("fillna")
-            return self.compute().fillna(value)
+            return self.compute().analysis.fillna(value)
         return self._compose_cellwise("fillna", value)
 
     def round(self, decimals: int = 0) -> Any:
@@ -760,7 +765,7 @@ class LazyNetCDF:
         )
         if len(records) != 1 or integer_widen:
             self._warn_materialize("round")
-            return self.compute().round(decimals)
+            return self.compute().analysis.round(decimals)
         return self._compose_cellwise("round", decimals)
 
     def _binary_op(self, other: Any, op_name: str) -> Any:
@@ -1058,8 +1063,9 @@ class LazyNetCDF:
                 ),
                 no_data_value=ndv,
             )
-            out = getattr(ds, method)(*args, **kwargs)
-            values = np.asarray(out.read_array(squeeze=True)).reshape(shape)
+            owner = ds.analysis if method in _ANALYSIS_CELLWISE_OPS else ds
+            out = getattr(owner, method)(*args, **kwargs)
+            values = np.asarray(out.io.read_array(squeeze=True)).reshape(shape)
             return values, out.no_data_value[0]
 
         probe, out_ndv = _block(np.asarray(rec.array[..., :1, :1].compute()))
