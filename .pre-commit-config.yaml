@@ -122,9 +122,15 @@ repos:
 
   # actionlint: correctness of the GitHub Actions workflows — syntax, expression types, action
   # inputs, the `needs:` graph. It also lints the shell in every `run:` block, but only when it
-  # finds shellcheck on PATH itself (the shellcheck-py hook above installs into its own isolated
-  # env, so it does not supply it); the ubuntu CI runner has shellcheck system-wide, so that part
-  # happens in CI. This is the dedicated tool a hand-rolled YAML-parsing pytest only approximated.
+  # finds shellcheck on PATH *itself*: the shellcheck-py hook above installs into its own isolated
+  # env and does not supply it, while the ubuntu CI runner has shellcheck system-wide. So the
+  # run-block findings appear in CI but not in a default local run. To reproduce CI exactly, put
+  # the hook's own shellcheck on PATH first:
+  #
+  #   SC=$(find ~/.cache/pre-commit -name 'shellcheck*' -type f | head -1)
+  #   PATH="$(dirname "$SC"):$PATH" pre-commit run actionlint --all-files
+  #
+  # This is the dedicated tool a hand-rolled YAML-parsing pytest only approximated.
   - repo: https://github.com/rhysd/actionlint
     rev: v1.7.12
     hooks:
