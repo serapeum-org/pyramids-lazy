@@ -69,12 +69,21 @@ __all__ = [
     "get_compute_backend",
 ]
 
+def _resolve_version() -> str:
+    """Return the installed distribution version, or ``"0.0.0"`` on a source checkout without metadata.
+
+    Reading the version from ``importlib.metadata`` makes `__version__` track the release tag /
+    commitizen bump automatically, so it cannot drift from the published distribution.
+    """
+    try:
+        return _get_version("pyramids-lazy")
+    except PackageNotFoundError:  # editable/source checkout with no installed distribution metadata
+        return "0.0.0"
+
+
 #: Installed distribution version, read from package metadata so it tracks the release tag /
 #: commitizen bump automatically; ``"0.0.0"`` on a source checkout with no installed metadata.
-try:
-    __version__ = _get_version("pyramids-lazy")
-except PackageNotFoundError:  # editable/source checkout with no installed distribution metadata
-    __version__ = "0.0.0"
+__version__ = _resolve_version()
 
 
 def get_compute_backend() -> LazyComputeBackend:
