@@ -182,7 +182,10 @@ jobs:
   # so a wheel that cannot install or import on a supported target blocks the tag/release/PyPI chain.
   pure-wheel-test:
     needs: prepare
-    uses: ./.github/workflows/pure-wheel-test.yml
+    # `./` is the documented path for a local reusable workflow and resolves correctly;
+    # zizmor prefers the newer `$/` form. Left as `./` to stay byte-identical to
+    # Digital-Earth's github-release.yml, which the two repos keep in parity.
+    uses: ./.github/workflows/pure-wheel-test.yml  # zizmor: ignore[self-repository]
     with:
       branch: ${{ needs.prepare.outputs.branch }}
 

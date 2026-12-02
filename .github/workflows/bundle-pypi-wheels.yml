@@ -65,7 +65,10 @@ on:
       - "ci/parquet-plugin/**"
       - "setup.py"
       - ".github/workflows/bundle-pypi-wheels.yml"
-  workflow_run:
+  # workflow_run is privileged by design (it runs from the default branch with secrets). This arm
+  # exists because a GITHUB_TOKEN-created release PR starts no workflow runs; the jobs it feeds
+  # build from the `release-ref` artifact github-release uploaded, never from fork-supplied code.
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
     workflows: ["github-release"]
     types: [completed]
   workflow_dispatch:
@@ -561,9 +564,14 @@ jobs:
 
       - name: Publish to PyPI
         if: github.event_name == 'workflow_run'
+        # DEFERRED, not dismissed: zizmor is right that Trusted Publishing (OIDC) beats a
+        # long-lived API token. Switching needs a publisher registered on PyPI for this project
+        # first -- flipping the workflow alone would break every release -- and that is a
+        # release-infrastructure change for pypi-release.yml to make at the same time. Tracked as
+        # a follow-up rather than silently accepted.
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
-          password: ${{ secrets.PYPI_PUBLISH }}
+          password: ${{ secrets.PYPI_PUBLISH }}  # zizmor: ignore[use-trusted-publishing]
           packages-dir: dist/
           skip-existing: true
           verbose: true
