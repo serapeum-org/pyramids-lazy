@@ -1,0 +1,92 @@
+"""Windows DLL-search-path resolution for the bundled OGR-Parquet plugin.
+
+The native (platform) wheel ships ``gdalplugins/ogr_Parquet.dll`` plus the Arrow DLLs it links as
+siblings. On Windows that plugin has two dependency sets GDAL must be able to find when it
+``LoadLibrary``s it during its driver auto-scan:
+
+1. the self-vendored Arrow runtime (``arrow.dll``, ``parquet.dll``, …) that sits beside the plugin; and
+2. pyramids-core's vendored GDAL core DLL, which lives in core's ``pyramids_core.libs`` directory —
+   a sibling of the installed ``pyramids`` package, not of the plugin.
+
+Windows has no ``$ORIGIN`` / ``@loader_path``, and GDAL loads the plugin with a plain ``LoadLibrary``
+whose standard search consults ``%PATH%`` but **not** the directories ``os.add_dll_directory``
+registers (those need the ``LOAD_LIBRARY_SEARCH_USER_DIRS`` flag GDAL does not pass). Core exposes
+its own GDAL only through ``add_dll_directory`` (its delvewheel bootstrap), so that directory is
+invisible to the plugin's load unless it is *also* placed on ``%PATH%``. Yielding both directories
+here — and prepending each to ``%PATH%`` in ``pyramids_lazy.__init__`` — is what resolves
+serapeum-org/pyramids-lazy#61, where the plugin failed with ``WinError 126`` because only its own
+directory had been added.
+
+:func:`plugin_dll_search_dirs` holds the pure path arithmetic (testable on every OS, no DLL loading);
+:func:`configure_windows_dll_search` performs the import-time side effects (``add_dll_directory`` and
+the ``%PATH%`` prepend) and is invoked once when this module is imported. ``pyramids_lazy.__init__``
+imports this module **before** ``_seam`` precisely so the search path is configured before
+``pyramids.lazy_support`` triggers GDAL's driver auto-scan.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+from pathlib import Path
+
+#: delvewheel names core's vendored-library directory ``<distribution>.libs``; core's distribution
+#: is ``pyramids_core``. The directory is a sibling of the installed ``pyramids`` package.
+_CORE_LIBS_DIRNAME = "pyramids_core.libs"
+
+
+def plugin_dll_search_dirs(plugin_dir: Path, core_init_file: str | None) -> list[Path]:
+    """Return the directories whose DLLs GDAL must find to load the bundled OGR-Parquet plugin.
+
+    Always yields ``plugin_dir`` itself (the plugin and its sibling Arrow DLLs). When
+    ``core_init_file`` locates an installation whose ``pyramids_core.libs`` directory exists — i.e.
+    a delvewheel-vendored PyPI ``pyramids-core`` — that directory is appended too, because it holds
+    the GDAL core DLL the plugin links. A conda or source install of core has no such directory
+    (its GDAL comes from the environment), so only the plugin dir is returned and the ``%PATH%``
+    additions downstream are a harmless no-op.
+
+    Args:
+        plugin_dir: The installed ``gdalplugins`` directory. Assumed to exist (the caller gates on
+            that); it is always the first entry of the result.
+        core_init_file: The filesystem path of the installed ``pyramids`` package's ``__init__.py``
+            (e.g. from ``importlib.util.find_spec("pyramids").origin``), or ``None`` when no
+            ``pyramids`` spec can be located. Core's ``pyramids_core.libs`` is resolved as a sibling
+            of the package directory that file lives in.
+
+    Returns:
+        The directories to place on the Windows DLL search path, ``plugin_dir`` first, core's lib
+        directory second when it is present.
+    """
+    dirs = [plugin_dir]
+    if core_init_file is not None:
+        core_libs = Path(core_init_file).resolve().parent.parent / _CORE_LIBS_DIRNAME
+        if core_libs.is_dir():
+            dirs.append(core_libs)
+    return dirs
+
+
+def configure_windows_dll_search() -> None:  # pragma: no cover - windows wheel only
+    """Put the bundled plugin's dependency directories on the Windows DLL search path.
+
+    A no-op unless this is the native Windows wheel: it returns immediately off Windows, and off the
+    native wheel the ``gdalplugins`` directory is absent so there is nothing to configure. When the
+    directory is present, each entry :func:`plugin_dll_search_dirs` yields is both registered with
+    :func:`os.add_dll_directory` (for ctypes-style loads) and prepended to ``%PATH%`` (the lever
+    GDAL's own plain ``LoadLibrary`` actually consults). Core's ``pyramids`` package is located with
+    :func:`importlib.util.find_spec`, which does not import it — the search path must be ready before
+    anything imports ``pyramids.lazy_support`` and triggers GDAL's plugin scan.
+    """
+    if sys.platform != "win32":
+        return
+    plugin_dir = Path(__file__).parent / "gdalplugins"
+    if not plugin_dir.is_dir():
+        return
+    core_spec = importlib.util.find_spec("pyramids")
+    core_init = core_spec.origin if core_spec is not None else None
+    for dll_dir in plugin_dll_search_dirs(plugin_dir, core_init):
+        os.add_dll_directory(str(dll_dir))
+        os.environ["PATH"] = str(dll_dir) + os.pathsep + os.environ.get("PATH", "")
+
+
+configure_windows_dll_search()
