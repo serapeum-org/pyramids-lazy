@@ -25,6 +25,8 @@ is resolved lazily via module ``__getattr__`` because its module hard-imports ``
 
 import os
 import sys
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _get_version
 from pathlib import Path
 from typing import Any
 
@@ -67,7 +69,10 @@ __all__ = [
     "get_compute_backend",
 ]
 
-__version__ = "0.1.0"
+try:
+    __version__ = _get_version("pyramids-lazy")
+except PackageNotFoundError:  # editable/source checkout with no installed distribution metadata
+    __version__ = "0.0.0"
 
 
 def get_compute_backend() -> LazyComputeBackend:
