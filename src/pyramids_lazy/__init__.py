@@ -69,6 +69,7 @@ __all__ = [
     "get_compute_backend",
 ]
 
+
 def _resolve_version() -> str:
     """Return the installed distribution version, or ``"0.0.0"`` on a source checkout without metadata.
 
@@ -77,7 +78,8 @@ def _resolve_version() -> str:
     """
     try:
         return _get_version("pyramids-lazy")
-    except PackageNotFoundError:  # editable/source checkout with no installed distribution metadata
+    except PackageNotFoundError:
+        # editable / source checkout with no installed distribution metadata
         return "0.0.0"
 
 
