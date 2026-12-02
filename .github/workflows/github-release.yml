@@ -116,7 +116,8 @@ jobs:
           ACTOR: ${{ github.actor }}
 
       - name: Checkout main
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # pushes the release/auto-* branch, so the token must survive checkout.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1  # zizmor: ignore[artipacked]
         with:
           fetch-depth: 0
           ref: main
@@ -193,7 +194,8 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout the release branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # cz bump pushes the version bump and the tag, so the token must survive checkout.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1  # zizmor: ignore[artipacked]
         with:
           fetch-depth: 0
           ref: ${{ needs.prepare.outputs.branch }}
