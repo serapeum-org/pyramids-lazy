@@ -312,11 +312,11 @@ def test_real_gateway_round_trip():
     """One real reduction round-trips through a gateway-provisioned cluster.
 
     Test scenario:
-        `live`/`slow`-gated and needs both `dask-gateway` installed and a reachable
-        gateway server (`PYRAMIDS_LAZY_GATEWAY_ADDRESS`), so it is skipped everywhere a
-        gateway is absent. Where one exists it provisions a small cluster, runs a dask
-        reduction on it, and asserts the numeric result — proving the default-client wiring
-        actually routes `dask.compute` to the gateway workers.
+        Whether this runs is decided by the `live` marker alone (`-m live`), per the
+        repo's marker-only convention — never by an env var. `importorskip` skips it when
+        `dask-gateway` is absent. Where it does run it provisions a small cluster, runs a
+        dask reduction on it, and asserts the numeric result — proving the default-client
+        wiring actually routes `dask.compute` to the gateway workers.
     """
     pytest.importorskip("dask_gateway")
     import os
@@ -325,9 +325,11 @@ def test_real_gateway_round_trip():
 
     from pyramids_lazy import gateway_cluster
 
+    # The `live` marker gates execution; the env var is only an OPTIONAL endpoint override.
+    # Reading an endpoint from the environment is allowed; gating whether the test *runs* on
+    # it is not. When unset, address is None and Gateway() resolves it from dask config (the
+    # usual JupyterHub/Pangeo case), so there is no env-based skip here.
     address = os.environ.get("PYRAMIDS_LAZY_GATEWAY_ADDRESS")
-    if not address:
-        pytest.skip("no PYRAMIDS_LAZY_GATEWAY_ADDRESS set")
     with gateway_cluster(address=address, minimum=1, maximum=2):
         result = da.ones((100, 100), chunks=(10, 10)).sum().compute()
     assert result == 10000.0, f"reduction on the gateway cluster was wrong: {result}"
