@@ -69,6 +69,8 @@ __all__ = [
     "get_compute_backend",
 ]
 
+#: Installed distribution version, read from package metadata so it tracks the release tag /
+#: commitizen bump automatically; ``"0.0.0"`` on a source checkout with no installed metadata.
 try:
     __version__ = _get_version("pyramids-lazy")
 except PackageNotFoundError:  # editable/source checkout with no installed distribution metadata
