@@ -21,6 +21,11 @@ released yet, so no shipped core forwards this one today. :class:`LazyNetCDF` an
 :class:`LazyMeshDataset` import eagerly (they need only dask at call time); ``LazyFeatureCollection``
 is resolved lazily via module ``__getattr__`` because its module hard-imports ``dask_geopandas`` (the
 ``[parquet]`` extra).
+
+:func:`gateway_cluster` is also public here: a thin context manager that provisions a dask-gateway
+cluster and makes its client the default scheduler for the (scheduler-agnostic) compute path. It
+imports eagerly because its module defers the optional ``dask-gateway`` import (the ``[gateway]``
+extra) to call time.
 """
 
 import os
@@ -32,6 +37,7 @@ from typing import Any
 # `from` imports below — so the check happens before any submodule reaches
 # `pyramids.lazy_support`, with no statement between the imports and nothing to silence.
 import pyramids_lazy._seam as _seam
+from pyramids_lazy._gateway import gateway_cluster
 from pyramids_lazy._lazy_cube import LazyNetCDF
 from pyramids_lazy._mesh_mfdataset import LazyMeshDataset
 from pyramids_lazy.backend import LazyComputeBackend, backend
@@ -64,6 +70,7 @@ __all__ = [
     "LazyMeshDataset",
     "LazyNetCDF",
     "backend",
+    "gateway_cluster",
     "get_compute_backend",
 ]
 
