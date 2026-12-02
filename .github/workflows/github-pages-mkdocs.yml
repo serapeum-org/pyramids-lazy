@@ -9,9 +9,12 @@ name: Deploy MkDocs
 # The site it deploys is `mkdocs.yml` + `docs/`. The deploy also needs the `ACTIONS_DEPLOY_TOKEN`
 # secret and writes to a `gh-pages` branch that mike creates on the first successful run.
 
+# Least privilege by default, as in core: a pull request now triggers this workflow, so the
+# top-level grant is read-only and the two jobs that actually push to `gh-pages` ask for write
+# themselves. Before this, `build-strict` -- the one job a pull request reaches -- inherited
+# `contents: write` + `pages: write` it never needed.
 permissions:
-  contents: write
-  pages: write
+  contents: read
 
 on:
   push:
@@ -31,6 +34,14 @@ on:
   workflow_run:
     workflows: ['github-release']
     types: [completed]
+
+# Same idiom as bundle-pypi-wheels.yml: a push, a release and a workflow_run each get the unique
+# `run_id` group so a merge or a release is always built to completion, while pull_request runs
+# share a per-branch group and cancel. Without this, every push to a PR left its predecessor's
+# gate running -- five overlapping runs were observed on this PR before it was added.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Gate every deploy on a warnings-as-errors build. The mkdocs-deploy action builds NON-STRICT
@@ -85,11 +96,18 @@ jobs:
           name: site-pr-${{ github.event.pull_request.number }}
           path: /tmp/site
           retention-days: 7
+          # Without this, a build that wrote somewhere else uploads nothing and the step still
+          # goes green -- a reviewer downloads an empty artifact and concludes the docs render.
+          if-no-files-found: error
 
   deploy-main:
     needs: build-strict
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # mike commits the built site to `gh-pages`; pages write is for the Pages deployment itself.
+    permissions:
+      contents: write
+      pages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,6 +130,10 @@ jobs:
        && github.event.workflow_run.conclusion == 'success'
        && github.event.workflow_run.head_repository.fork == false)
     runs-on: ubuntu-latest
+    # Same reason as deploy-main: mike pushes to `gh-pages`.
+    permissions:
+      contents: write
+      pages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
