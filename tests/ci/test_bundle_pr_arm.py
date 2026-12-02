@@ -198,6 +198,32 @@ def _triggers() -> dict:
     return _workflow()[_ON_KEY]
 
 
+def _resolve_step() -> dict:
+    """Return the whole `resolve-ref` "Resolve the ref to build" step mapping.
+
+    The step is read as a mapping rather than just its `run:` string because the event payload
+    reaches the script through the step's `env:` block, not through `${{ }}` inside `run:`. A
+    harness that reads only `run:` sets none of those variables, and the script's own
+    `set -euo pipefail` then dies on the first reference -- which is exactly what happened when
+    the expressions were moved out of the shell for the template-injection fix.
+
+    Returns:
+        dict: The step mapping, expressions still unsubstituted.
+
+    Raises:
+        AssertionError: If the step is renamed or removed, which would silently void this guard.
+
+    See Also:
+        _resolve_script: The step's `run:` script alone.
+        _resolve_env: The step's `env:` mapping, rendered for a simulated event.
+    """
+    steps = _workflow()["jobs"]["resolve-ref"]["steps"]
+    for step in steps:
+        if step.get("id") == "ref":
+            return step
+    raise AssertionError("resolve-ref has no step with id 'ref'")
+
+
 def _resolve_script() -> str:
     """Return the shell of `resolve-ref`'s "Resolve the ref to build" step.
 
@@ -207,11 +233,41 @@ def _resolve_script() -> str:
     Raises:
         AssertionError: If the step is renamed or removed, which would silently void this guard.
     """
-    steps = _workflow()["jobs"]["resolve-ref"]["steps"]
-    for step in steps:
-        if step.get("id") == "ref":
-            return step["run"]
-    raise AssertionError("resolve-ref has no step with id 'ref'")
+    return _resolve_step()["run"]
+
+
+def _resolve_env(context: dict[str, str]) -> dict[str, str]:
+    """Render the step's `env:` mapping for a simulated event.
+
+    Each value goes through `_substitute`, so an expression the model cannot represent fails
+    loudly here just as it would in `run:` -- moving an expression into `env:` cannot smuggle it
+    past the grammar guard.
+
+    Args:
+        context: The expression context for the event (see `_substitute`).
+
+    Returns:
+        dict: Variable name to rendered value, ready to merge into a subprocess environment.
+
+    Raises:
+        AssertionError: If the step is renamed or removed.
+    """
+    env = _resolve_step().get("env", {})
+    return {name: _substitute(str(value), context) for name, value in env.items()}
+
+
+def _resolve_expressions() -> list[str]:
+    """Return every `${{ }}` body the step carries, in `run:` and in its `env:` values alike.
+
+    Returns:
+        list: The expression bodies, unstripped, `run:` first then each `env:` value.
+
+    Raises:
+        AssertionError: If the step is renamed or removed.
+    """
+    step = _resolve_step()
+    sources = [step["run"], *(str(value) for value in step.get("env", {}).values())]
+    return [body for source in sources for body in _EXPRESSION.findall(source)]
 
 
 def _substitute(script: str, context: dict[str, str]) -> str:
@@ -339,7 +395,12 @@ def _run_resolve(
     assert _BASH is not None
     output = cwd / "github_output.txt"
     output.touch()
-    env = {**os.environ, "GITHUB_OUTPUT": output.as_posix(), "LC_ALL": "C"}
+    env = {
+        **os.environ,
+        **_resolve_env(context),
+        "GITHUB_OUTPUT": output.as_posix(),
+        "LC_ALL": "C",
+    }
     result = subprocess.run(
         [_BASH, "-c", _substitute(_resolve_script(), context)],
         capture_output=True,
@@ -982,6 +1043,10 @@ class TestTheModelsRefuseWhatTheyCannotRepresent:
             dispatch. `github.head_ref` -- the fork's own branch name, free text chosen by the PR
             author -- is deliberately not used, and this test is what fails if an arm added later
             reaches for it.
+
+            The expressions now live in the step's `env:` block rather than in `run:`, so the
+            scan covers both. Reading only `run:` made this guard pass on an empty set -- a
+            vacuous green that hid the trust list no longer covering anything.
         """
         trusted = {
             "github.event_name",
@@ -990,10 +1055,14 @@ class TestTheModelsRefuseWhatTheyCannotRepresent:
             "github.event.pull_request.number",
         }
 
+        bodies = _resolve_expressions()
+        assert bodies, (
+            "the step carries no ${{ }} expressions at all -- either it stopped reading the event "
+            "payload, or this guard is scanning the wrong place and has gone vacuous"
+        )
+
         read = {
-            operand.strip()
-            for body in _EXPRESSION.findall(_resolve_script())
-            for operand in body.split("||")
+            operand.strip() for body in bodies for operand in body.split("||")
         }
 
         assert read <= trusted, (
@@ -1004,13 +1073,17 @@ class TestTheModelsRefuseWhatTheyCannotRepresent:
         """The guard above is only useful if the step itself stays inside the modelled grammar.
 
         Test scenario:
-            The step currently carries four expressions -- `github.event_name`,
-            `inputs.branch || github.ref_name`, `github.event.pull_request.number` and
-            `github.ref_name` -- one `||` chain and three bare lookups, all inside the grammar.
-            An expression added outside it fails here rather than being silently approximated by
-            every test that runs the step.
+            The step currently carries four expressions -- `github.event_name`, `inputs.branch`,
+            `github.ref_name` and `github.event.pull_request.number` -- four bare lookups, all
+            inside the grammar. They arrive through the step's `env:` block rather than `${{ }}`
+            inside `run:`, which is why the scan reads both; `_substitute` still refuses anything
+            richer, so `env:` is not a way around the model. An expression added outside the
+            grammar fails here rather than being silently approximated by every test that runs
+            the step.
         """
-        for body in _EXPRESSION.findall(_resolve_script()):
+        bodies = _resolve_expressions()
+        assert bodies, "no expressions found -- this guard would pass vacuously"
+        for body in bodies:
             assert _MODELLED_EXPRESSION.fullmatch(body.strip()), body
 
     def test_a_negated_paths_pattern_is_rejected(self, monkeypatch):
@@ -1175,11 +1248,29 @@ class TestTheTrustedContextAllowlistCatchesAnUntrustedContext:
 
     _GUARD = TestTheModelsRefuseWhatTheyCannotRepresent
 
-    def test_an_arm_reaching_for_the_fork_branch_name_is_reported(self, monkeypatch):
+    @pytest.mark.parametrize(
+        ("placement", "step"),
+        [
+            ("run", {"id": "ref", "run": 'REF="${{ github.head_ref }}"\n'}),
+            (
+                "env",
+                {
+                    "id": "ref",
+                    "run": 'REF="$HEAD_REF"\n',
+                    "env": {"HEAD_REF": "${{ github.head_ref }}"},
+                },
+            ),
+        ],
+    )
+    def test_an_arm_reaching_for_the_fork_branch_name_is_reported(
+        self, monkeypatch, placement, step
+    ):
         """`github.head_ref` is free text chosen by the PR author, and must never be interpolated.
 
         Args:
             monkeypatch: Replaces the step with one interpolating the fork's branch name.
+            placement: Whether the offending expression sits in `run:` or in `env:`.
+            step: The mutated step mapping carrying it.
 
         Test scenario:
             A branch named `$(curl ...)` or ``;id;`` reaches the step's shell verbatim through
@@ -1187,16 +1278,36 @@ class TestTheTrustedContextAllowlistCatchesAnUntrustedContext:
             token. The guard's job is to fail on the context, not on the value, so the branch
             name here is ordinary -- an attacker-shaped one would pass or fail for the wrong
             reason.
+
+            Both placements are driven because moving the real expressions into `env:` is what
+            made this guard stop looking at them. An `env:`-only mutation that passes means the
+            scan is reading `run:` alone again.
         """
-        monkeypatch.setattr(
-            sys.modules[__name__],
-            "_resolve_script",
-            lambda: 'REF="${{ github.head_ref }}"\n',
-        )
+        monkeypatch.setattr(sys.modules[__name__], "_resolve_step", lambda: step)
 
         with pytest.raises(
             AssertionError, match=r"untrusted context\(s\).*github\.head_ref"
         ):
+            self._GUARD().test_only_trusted_contexts_are_interpolated_into_the_shell()
+
+    def test_a_step_carrying_no_expressions_is_reported_as_vacuous(self, monkeypatch):
+        """A guard that scans the wrong place finds nothing, and must say so rather than pass.
+
+        Args:
+            monkeypatch: Replaces the step with one carrying no `${{ }}` at all.
+
+        Test scenario:
+            This is the failure the `env:` move actually caused: the scan read `run:` only, found
+            zero expressions, and `set() <= trusted` held -- so the guard reported success while
+            policing nothing. An empty expression set is now itself a failure.
+        """
+        monkeypatch.setattr(
+            sys.modules[__name__],
+            "_resolve_step",
+            lambda: {"id": "ref", "run": 'REF="$REF_NAME"\n'},
+        )
+
+        with pytest.raises(AssertionError, match="no .* expressions at all"):
             self._GUARD().test_only_trusted_contexts_are_interpolated_into_the_shell()
 
     def test_a_step_reading_only_trusted_contexts_still_passes(self, monkeypatch):
@@ -1213,8 +1324,12 @@ class TestTheTrustedContextAllowlistCatchesAnUntrustedContext:
         """
         monkeypatch.setattr(
             sys.modules[__name__],
-            "_resolve_script",
-            lambda: 'REF="${{ inputs.branch || github.ref_name }}"\n',
+            "_resolve_step",
+            lambda: {
+                "id": "ref",
+                "run": 'REF="$BRANCH"\n',
+                "env": {"BRANCH": "${{ inputs.branch || github.ref_name }}"},
+            },
         )
 
         self._GUARD().test_only_trusted_contexts_are_interpolated_into_the_shell()
