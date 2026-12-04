@@ -460,8 +460,9 @@ jobs:
     # (actions/setup-python + `pip --only-binary=:all:`, NOT the conda/pixi dev env). The verify-*
     # jobs only smoke-test that the OGR-Parquet driver loads; this exercises the whole suite against
     # the real artifact, across the supported Python range (Linux) and all three OS wheels. 3.15 is
-    # deliberately absent: pyramids-core / h5py / numcodecs ship no cp315 wheels on PyPI yet, so the
-    # stack cannot be installed there -- that path is probed non-gating in pypi-install-test.yml.
+    # deliberately absent: h5py and numcodecs ship no cp315 wheels on PyPI yet (pyramids-core does, as
+    # of 0.84.0), so pip cannot resolve the full stack there -- that path is probed non-gating in
+    # pypi-install-test.yml.
     name: suite native wheel ${{ matrix.os }} py${{ matrix.python-version }}
     needs: [resolve-ref, build-linux-wheels, build-macos-wheels, build-windows-wheels]
     runs-on: ${{ matrix.os }}

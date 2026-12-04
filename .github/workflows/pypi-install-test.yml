@@ -4,9 +4,10 @@ name: PyPI Install Test
 # end user does, across the OS/Python matrix. This is the only job that exercises the real published
 # artifact + its real published dependency closure as resolved by a plain `pip install`; every other
 # wheel job installs a locally-built wheel. It is scheduled (not a release gate) so it also serves as
-# a standing tripwire for Python 3.15: that leg is expected to FAIL today because pyramids-core / h5py /
-# numcodecs ship no cp315 wheels on PyPI yet, so pip cannot resolve the stack. The leg is non-gating and
-# will flip green on its own the week those upstream cp315 wheels exist. Not a release gate: it runs
+# a standing tripwire for Python 3.15: that leg is expected to FAIL today because h5py and numcodecs ship
+# no cp315 wheels on PyPI yet (pyramids-core does, as of 0.84.0), so pip cannot resolve the full stack.
+# The leg is non-gating and will flip green on its own the week those upstream cp315 wheels exist. Not a
+# release gate: it runs
 # after the fact, so it can never block a release, and a failure means the live PyPI package is broken
 # for users.
 
@@ -39,8 +40,8 @@ jobs:
           - { os: ubuntu-latest, python-version: "3.12", experimental: false }
           - { os: ubuntu-latest, python-version: "3.13", experimental: false }
           - { os: ubuntu-latest, python-version: "3.14", experimental: false }
-          # Expected-red tripwire: pip cannot resolve the stack here because upstream ships no cp315
-          # wheels yet. Flips green on its own once those wheels exist. Non-gating via `experimental`.
+          # Expected-red tripwire: pip cannot resolve the full stack here because h5py and numcodecs
+          # ship no cp315 wheels yet. Flips green on its own once those exist. Non-gating via `experimental`.
           - { os: ubuntu-latest, python-version: "3.15", experimental: true }
           - { os: macos-15, python-version: "3.12", experimental: false }
           - { os: windows-2022, python-version: "3.12", experimental: false }
