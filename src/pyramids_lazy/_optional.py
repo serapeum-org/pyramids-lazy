@@ -50,6 +50,43 @@ def parquet_hint(lead: str) -> str:
     return f"{lead} {_PARQUET_INSTALL}"
 
 
+_GATEWAY_INSTALL = (
+    "Install the gateway dependency with:\n"
+    # pyramids-lazy is not on conda-forge, and dask-gateway is reached only through this
+    # distribution's own [gateway] extra, so the one actionable remedy is the extra.
+    "  - PyPI: pip install 'pyramids-lazy[gateway]'"
+)
+
+
+def gateway_hint(lead: str) -> str:
+    """Compose the install hint for this distribution's ``[gateway]`` extra.
+
+    The dask-gateway helper is reached only through ``pyramids-lazy[gateway]``; that extra
+    is the sole remedy named, with no conda-forge line (pyramids-lazy is not published
+    there).
+
+    Args:
+        lead: The sentence naming the operation that needed the dependency, ending in a
+            period.
+
+    Returns:
+        The lead followed by the install block naming ``pyramids-lazy[gateway]``.
+
+    Examples:
+        - The lead is kept verbatim and the gateway extra is the named remedy:
+            ```python
+            >>> from pyramids_lazy._optional import gateway_hint
+            >>> hint = gateway_hint("The gateway helper needs 'dask-gateway'.")
+            >>> hint.startswith("The gateway helper needs 'dask-gateway'.")
+            True
+            >>> "pip install 'pyramids-lazy[gateway]'" in hint
+            True
+
+            ```
+    """
+    return f"{lead} {_GATEWAY_INSTALL}"
+
+
 def lazy_hint(lead: str, package: str) -> str:
     """Compose an install hint for one of this distribution's own runtime deps.
 

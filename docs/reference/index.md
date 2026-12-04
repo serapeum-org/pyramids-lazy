@@ -52,5 +52,11 @@ Two public view classes are re-exported from the package root, because core forw
         show_source: false
         members:
             - get_compute_backend
+            - gateway_cluster
             - REQUIRED_LAZY_SUPPORT_API_VERSION
         heading_level: 3
+
+Besides the backend object, the package root exposes
+[`gateway_cluster`](gateway.md) — a context manager that provisions a dask-gateway cluster and makes
+its client the default scheduler for the (scheduler-agnostic) compute path. It needs the
+`pip install 'pyramids-lazy[gateway]'` extra.
