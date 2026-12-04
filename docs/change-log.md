@@ -1,3 +1,15 @@
+## 0.4.0 (2026-12-04)
+
+### Feat
+
+- **gateway**: add gateway_cluster for dask-gateway elastic scale-out (#73)
+
+### Fix
+
+- **windows**: load bundled OGR-Parquet plugin by configuring the DLL search path before the GDAL scan (#71)
+- **release**: make cleanup-on-failure tag guard fail-safe (#72)
+- **version**: derive __version__ from installed metadata (#69)
+
 ## 0.3.1 (2026-12-02)
 
 ### Fix
