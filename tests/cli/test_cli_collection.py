@@ -35,7 +35,7 @@ def _stack_with(tmp_path, *, epsg: int, no_data: float) -> str:
             np.full((3, 3), float(index), dtype="float32"),
             no_data_value=no_data,
             geo_ref=GeoReference(top_left_corner=(0, 3), cell_size=1.0, epsg=epsg),
-        ).to_file(str(tmp_path / f"s{index}.tif"))
+        ).io.to_file(str(tmp_path / f"s{index}.tif"))
     return str(tmp_path / "s*.tif")
 
 
@@ -52,7 +52,7 @@ def _dated_stack(tmp_path) -> str:
         Dataset.from_array(
             np.full((4, 4), float(day), dtype="float32"),
             geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
-        ).to_file(str(tmp_path / f"2022.01.0{day}.tif"))
+        ).io.to_file(str(tmp_path / f"2022.01.0{day}.tif"))
     return str(tmp_path / "2022.01.0*.tif")
 
 
@@ -107,7 +107,7 @@ class TestCollectionStats:
         out = str(tmp_path / "mean.tif")
         assert main(["collection", "reduce", cli_stack, out, "--reduce", "mean"]) == 0
         # mean of constant rasters 0, 1, 2 is 1.0 everywhere.
-        assert np.allclose(np.asarray(Dataset.read_file(out).read_array()), 1.0)
+        assert np.allclose(np.asarray(Dataset.read_file(out).io.read_array()), 1.0)
 
     def test_refuses_existing(self, cli_stack, tmp_path):
         """A second stats write without --overwrite is refused."""
@@ -306,7 +306,7 @@ class TestCollectionMerge:
         """--method mean mosaics the aligned stack into one raster."""
         out = str(tmp_path / "mosaic.tif")
         assert main(["collection", "merge", cli_stack, out, "--method", "mean"]) == 0
-        assert np.allclose(np.asarray(Dataset.read_file(out).read_array()), 1.0)
+        assert np.allclose(np.asarray(Dataset.read_file(out).io.read_array()), 1.0)
 
     def test_merge_bbox_and_nodata(self, cli_stack, tmp_path):
         """--bbox and --nodata are forwarded to the mosaic."""

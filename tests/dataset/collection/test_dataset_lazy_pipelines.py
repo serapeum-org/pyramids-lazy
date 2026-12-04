@@ -80,7 +80,7 @@ class TestDatasetLazyPipelines:
         delayed write.
         """
         src = Dataset.read_file(source_tif)
-        lazy = src.map_blocks(
+        lazy = src.io.map_blocks(
             lambda a: a * 2.0,
             chunks=(5, 6),
             band=0,
@@ -94,22 +94,22 @@ class TestDatasetLazyPipelines:
                 epsg=src.epsg,
             ),
         )
-        scratch.to_file(scratch_path)
+        scratch.io.to_file(scratch_path)
 
         out_path = str(tmp_path / "doubled.tif")
         disk_scratch = Dataset.read_file(scratch_path)
-        delayed = disk_scratch.to_file(out_path, compute=False)
+        delayed = disk_scratch.io.to_file(out_path, compute=False)
         delayed.compute()
 
-        roundtrip = Dataset.read_file(out_path).read_array()
-        np.testing.assert_allclose(roundtrip, src.read_array() * 2.0)
+        roundtrip = Dataset.read_file(out_path).io.read_array()
+        np.testing.assert_allclose(roundtrip, src.io.read_array() * 2.0)
 
     def test_reprojector_on_lazy_backed_dataset(self, source_tif):
         """Reprojector consumes a Dataset whose read_array returns lazy."""
         from pyramids.dataset.ops.reproject import Reprojector
 
         src = Dataset.read_file(source_tif)
-        _ = src.read_array(chunks="auto")  # flip backend flag
+        _ = src.io.read_array(chunks="auto")  # flip backend flag
         op = Reprojector(target_epsg=3857)
         out = op(src)
         assert out.epsg == 3857
@@ -117,7 +117,7 @@ class TestDatasetLazyPipelines:
     def test_to_zarr_preserves_map_blocks_values(self, source_tif, tmp_path):
         """Materialise map_blocks then to_zarr preserves element values."""
         src = Dataset.read_file(source_tif)
-        doubled_arr = src.map_blocks(
+        doubled_arr = src.io.map_blocks(
             lambda a: a * 2.0,
             chunks=(5, 6),
             band=0,
@@ -132,13 +132,13 @@ class TestDatasetLazyPipelines:
         )
         # Save to disk so to_zarr's lazy reader has a path.
         tif_path = str(tmp_path / "scratch.tif")
-        scratch.to_file(tif_path)
+        scratch.io.to_file(tif_path)
         disk_scratch = Dataset.read_file(tif_path)
         store = str(tmp_path / "doubled.zarr")
-        disk_scratch.to_zarr(store)
+        disk_scratch.io.to_zarr(store)
         reloaded = Dataset.from_zarr(store)
         np.testing.assert_array_equal(
-            np.atleast_3d(reloaded.read_array()).squeeze(),
+            np.atleast_3d(reloaded.io.read_array()).squeeze(),
             doubled_arr,
         )
 
@@ -146,14 +146,14 @@ class TestDatasetLazyPipelines:
         """Round-trip: source → to_zarr → from_zarr → to_file → re-read."""
         src = Dataset.read_file(source_tif)
         store = str(tmp_path / "rt.zarr")
-        src.to_zarr(store)
+        src.io.to_zarr(store)
         via_zarr = Dataset.from_zarr(store)
         out_tif = str(tmp_path / "roundtripped.tif")
-        via_zarr.to_file(out_tif)
+        via_zarr.io.to_file(out_tif)
         reloaded = Dataset.read_file(out_tif)
         np.testing.assert_array_equal(
-            reloaded.read_array(),
-            src.read_array(),
+            reloaded.io.read_array(),
+            src.io.read_array(),
         )
 
     def test_reprojector_pickle_across_subprocess(self, source_tif):

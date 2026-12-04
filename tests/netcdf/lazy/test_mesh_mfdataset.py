@@ -58,7 +58,7 @@ def _write_run(directory, *, dated: bool) -> list:
                 TIME_CALENDAR_ATTR: "standard",
             }
         path = directory / f"run_{label}.nc"
-        ds.to_file(str(path))
+        ds.io.to_file(str(path))
         paths.append(path)
     return paths
 
@@ -86,7 +86,7 @@ def _write_static_and_temporal(directory) -> list:
             TIME_CALENDAR_ATTR: "standard",
         }
         path = directory / f"run_{label}.nc"
-        ds.to_file(str(path))
+        ds.io.to_file(str(path))
         paths.append(path)
     return paths
 
@@ -318,7 +318,7 @@ class TestRefusals:
         )
         other["d"].dimensions = ("time", "mesh2d_nFaces")
         other_path = tmp_path / "other.nc"
-        other.to_file(str(other_path))
+        other.io.to_file(str(other_path))
         with pytest.raises(AlignmentError):
             open_mesh_mfdataset([str(good), str(other_path)], sort=False)
 
@@ -365,7 +365,7 @@ def _write_one(path, *, data, dims, dated_day=None) -> None:
             TIME_UNITS_ATTR: "days since 2001-01-01",
             TIME_CALENDAR_ATTR: "standard",
         }
-    ds.to_file(str(path))
+    ds.io.to_file(str(path))
 
 
 class TestAccessors:
@@ -380,11 +380,21 @@ class TestAccessors:
         lazy = open_mesh_mfdataset(str(tmp_path / "run_*.nc"))
         assert lazy.mesh is not None
         assert lazy.crs == head.crs
-        assert sorted(lazy.data_variable_names) == ["d", "z"]
+        assert sorted(lazy.variable_names) == ["d", "z"]
         assert set(lazy.temporal_variables) == {"d"}
         assert lazy.chunks == {"d": lazy["d"].chunks}
         assert "d" in lazy and "z" in lazy
         assert "absent" not in lazy
+
+    def test_data_variable_names_alias_warns_and_matches(self, tmp_path):
+        """The pre-0.82 ``data_variable_names`` name still works, deprecated."""
+        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+
+        _write_static_and_temporal(tmp_path)
+        lazy = open_mesh_mfdataset(str(tmp_path / "run_*.nc"))
+        with pytest.warns(DeprecationWarning, match="use variable_names"):
+            legacy = lazy.data_variable_names
+        assert sorted(legacy) == sorted(lazy.variable_names)
 
     @requires_dask
     def test_getitem_unknown_variable_raises_plain_keyerror(self, tmp_path):

@@ -38,23 +38,25 @@ class TestToDaskDataframe:
 
     def test_it_returns_a_dask_dataframe(self):
         dd = pytest.importorskip("dask.dataframe")
-        frame = _mesh([1.0, 2.0]).to_dask_dataframe()
+        frame = _mesh([1.0, 2.0]).interop.to_dask_dataframe()
         assert isinstance(frame, dd.DataFrame)
 
     def test_it_computes_to_the_same_rows_as_to_dataframe(self):
         """The lazy and eager paths must agree, or one of them is wrong."""
         pytest.importorskip("dask.dataframe")
         ds = _mesh([1.0, 2.0])
-        eager = ds.to_dataframe()
-        lazy = ds.to_dask_dataframe().compute()
+        eager = ds.interop.to_dataframe()
+        lazy = ds.interop.to_dask_dataframe().compute()
         assert list(lazy.columns) == list(eager.columns)
         assert len(lazy) == len(eager)
 
     def test_partitions_are_honoured(self):
         pytest.importorskip("dask.dataframe")
-        assert _mesh([1.0, 2.0]).to_dask_dataframe(npartitions=2).npartitions == 2
+        assert (
+            _mesh([1.0, 2.0]).interop.to_dask_dataframe(npartitions=2).npartitions == 2
+        )
 
     def test_zero_partitions_is_refused(self):
         subject = _mesh([1.0, 2.0])
         with pytest.raises(ValueError, match="at least 1"):
-            subject.to_dask_dataframe(npartitions=0)
+            subject.interop.to_dask_dataframe(npartitions=0)

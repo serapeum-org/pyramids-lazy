@@ -1,6 +1,6 @@
 [project]
 name = "pyramids-lazy"
-version = "0.3.0"
+version = "0.3.1"
 description = "Lazy / dask compute backend for pyramids (the pyramids.compute_backend plugin)"
 readme = "README.md"
 requires-python = ">=3.11,<4"
@@ -25,10 +25,13 @@ classifiers = [
 # No GDAL here: the plugin inherits pyramids-core's vendored GDAL (constraint C2). Declaring GDAL
 # would risk a second, ABI-mismatched libgdal on the path.
 dependencies = [
-    # 0.81.0 is the release that routes the dataset lazy ops through the compute-backend seam and
-    # re-exports the reduce_axis / _SUPPORTED_OPS / _NAN_TABLE primitives this backend imports
-    # (serapeum-org/pyramids-core#1590); an older core resolves but is missing those symbols.
-    "pyramids-core>=0.81.0",
+    # 0.83.0 is the release whose engine-accessor rework (serapeum-org/pyramids-core#1626, #1647)
+    # made the engine collaborator classes private and the accessors the sole public API, and whose
+    # compute seam names the missing capability when a backend is too old (#1669). It also routes
+    # the dataset lazy ops through that seam and re-exports the reduce_axis / _SUPPORTED_OPS /
+    # _NAN_TABLE primitives this backend imports (#1590); an older core resolves but either misses
+    # those symbols or still exposes the pre-accessor layout this backend no longer calls.
+    "pyramids-core>=0.83.0",
     "dask>=2024.1.0",
     "distributed>=2024.1.0",
     "zarr>=3",
@@ -42,6 +45,13 @@ dependencies = [
 [project.optional-dependencies]
 # The OGR-Parquet vector-lazy subset. pixi's `parquet` feature maps to this same-named extra.
 parquet = ["pyarrow>=10.0.0", "dask-geopandas>=0.5.0"]
+
+# dask-gateway for `pyramids_lazy.gateway_cluster` — provisioning a gateway-managed cluster for
+# elastic scale-out in shared cloud/HPC/Kubernetes deployments. Deliberately NOT mapped to a pixi
+# test env: the mock-based unit tests and the "extra absent" guard test require dask-gateway to be
+# ABSENT, and the one real round-trip is `live`/`slow`-gated (it needs a running gateway server no
+# CI leg has). So this extra serves `pip install 'pyramids-lazy[gateway]'` users only.
+gateway = ["dask-gateway>=2024.1.0"]
 
 # How pyramids-core discovers this backend. core's require_compute_backend() resolves the
 # pyramids.compute_backend group and routes every lazy/dask operation to the object below.
@@ -114,7 +124,7 @@ interop = ["xarray>=2023.1.0"]
 # AND plot via pyramids' `.plot()` (which routes through cleopatra). Kept in its OWN group so the
 # backend itself never declares a plotting stack; mapped to the same-named `viz` pixi feature and
 # added only to the envs that execute the `notebooks` task below.
-viz = ["pyramids-core[viz]>=0.81.0"]
+viz = ["pyramids-core[viz]>=0.83.0"]
 # The MkDocs + mike documentation stack. Resolved by the `docs` pixi environment and the
 # github-pages-mkdocs workflow; mirrors pyramids-mesh. The site lives at `mkdocs.yml` + `docs/`.
 docs = [

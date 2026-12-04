@@ -43,6 +43,7 @@ tests (whose fixtures stamp files with core's own ``TIME_UNITS_ATTR``) would fai
 from __future__ import annotations
 
 import glob
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -363,9 +364,9 @@ class LazyMeshDataset:
             ... )
             >>> step["d"].dimensions = ("time", "mesh2d_nFaces")
             >>> path = os.path.join(tempfile.mkdtemp(), "step.nc")
-            >>> step.to_file(path)
+            >>> step.io.to_file(path)
             >>> lazy = open_mesh_mfdataset([path, path], sort=False)
-            >>> lazy.data_variable_names
+            >>> lazy.variable_names
             ['d']
             >>> lazy["d"].chunks[0]
             (1, 1)
@@ -404,9 +405,30 @@ class LazyMeshDataset:
         return self._head.crs
 
     @property
+    def variable_names(self) -> list[str]:
+        """Every data-variable name, temporal and static alike.
+
+        Named to match :attr:`pyramids.netcdf.ugrid.MeshDataset.variable_names`, which this
+        forwards to (core renamed it from ``data_variable_names`` in 0.82.0, #1597).
+        """
+        return self._head.variable_names
+
+    @property
     def data_variable_names(self) -> list[str]:
-        """Every data-variable name, temporal and static alike."""
-        return self._head.data_variable_names
+        """Deprecated alias for :attr:`variable_names`.
+
+        Deprecated: Renamed to ``variable_names`` for parity with core's
+        :attr:`pyramids.netcdf.ugrid.MeshDataset.variable_names`.
+
+        Returns:
+            list[str]: The names of all data variables.
+        """
+        warnings.warn(
+            "LazyMeshDataset.data_variable_names is deprecated; use variable_names.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.variable_names
 
     @property
     def temporal_variable_names(self) -> list[str]:
@@ -418,7 +440,7 @@ class LazyMeshDataset:
         """The lazy time-stacked dask array of each temporal variable, keyed by name.
 
         Only temporal variables appear here -- static ones are not stacked (see
-        :attr:`temporal_variable_names`); :attr:`data_variable_names` lists both.
+        :attr:`temporal_variable_names`); :attr:`variable_names` lists both.
         """
         return dict(self._var_arrays)
 
@@ -557,7 +579,7 @@ def open_mesh_mfdataset(
             ... )
             >>> step["d"].dimensions = ("time", "mesh2d_nFaces")
             >>> path = os.path.join(tempfile.mkdtemp(), "step.nc")
-            >>> step.to_file(path)
+            >>> step.io.to_file(path)
             >>> lazy = open_mesh_mfdataset([path, path], sort=False)
             >>> lazy.temporal_variable_names
             ['d']

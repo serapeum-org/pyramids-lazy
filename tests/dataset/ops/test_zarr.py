@@ -36,7 +36,7 @@ def small_dataset(tmp_path):
         geo_ref=GeoReference(top_left_corner=(0.0, 5.0), cell_size=1.0, epsg=4326),
     )
     src_path = str(tmp_path / "src.tif")
-    ds.to_file(src_path)
+    ds.io.to_file(src_path)
     return Dataset.read_file(src_path)
 
 
@@ -46,10 +46,10 @@ class TestRoundtripEager:
     @pytest.mark.lazy
     def test_values_roundtrip(self, small_dataset, tmp_path):
         store = str(tmp_path / "roundtrip.zarr")
-        small_dataset.to_zarr(store)
+        small_dataset.io.to_zarr(store)
         reloaded = Dataset.from_zarr(store)
-        original = small_dataset.read_array()
-        roundtrip = reloaded.read_array()
+        original = small_dataset.io.read_array()
+        roundtrip = reloaded.io.read_array()
         if original.ndim != roundtrip.ndim:
             original = np.atleast_3d(original)
             roundtrip = np.atleast_3d(roundtrip)
@@ -58,14 +58,14 @@ class TestRoundtripEager:
     @pytest.mark.lazy
     def test_epsg_roundtrip(self, small_dataset, tmp_path):
         store = str(tmp_path / "epsg.zarr")
-        small_dataset.to_zarr(store)
+        small_dataset.io.to_zarr(store)
         reloaded = Dataset.from_zarr(store)
         assert reloaded.epsg == small_dataset.epsg
 
     @pytest.mark.lazy
     def test_geotransform_roundtrip(self, small_dataset, tmp_path):
         store = str(tmp_path / "gt.zarr")
-        small_dataset.to_zarr(store)
+        small_dataset.io.to_zarr(store)
         reloaded = Dataset.from_zarr(store)
         assert reloaded.geotransform == small_dataset.geotransform
 
@@ -85,8 +85,8 @@ class TestRoundtripEager:
             geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
         )
         src_path = str(tmp_path / "nd_src.tif")
-        ds.to_file(src_path)
-        Dataset.read_file(src_path).to_zarr(str(tmp_path / "nd.zarr"))
+        ds.io.to_file(src_path)
+        Dataset.read_file(src_path).io.to_zarr(str(tmp_path / "nd.zarr"))
         reloaded = Dataset.from_zarr(str(tmp_path / "nd.zarr"))
         assert tuple(reloaded.no_data_value) == (
             5.0,
@@ -108,8 +108,8 @@ class TestRoundtripEager:
             geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
         )
         src_path = str(tmp_path / "none_src.tif")
-        ds.to_file(src_path)
-        Dataset.read_file(src_path).to_zarr(str(tmp_path / "none.zarr"))
+        ds.io.to_file(src_path)
+        Dataset.read_file(src_path).io.to_zarr(str(tmp_path / "none.zarr"))
         reloaded = Dataset.from_zarr(str(tmp_path / "none.zarr"))
         assert tuple(reloaded.no_data_value) == (None,), (
             f"absent no-data not preserved: {reloaded.no_data_value}"
@@ -131,8 +131,8 @@ class TestRoundtripEager:
             geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=32636),
         )
         src_path = str(tmp_path / "utm.tif")
-        ds.to_file(src_path)
-        Dataset.read_file(src_path).to_zarr(str(tmp_path / "utm.zarr"))
+        ds.io.to_file(src_path)
+        Dataset.read_file(src_path).io.to_zarr(str(tmp_path / "utm.zarr"))
         reloaded = Dataset.from_zarr(str(tmp_path / "utm.zarr"))
         assert reloaded.epsg == 32636, f"projected CRS not recovered: {reloaded.epsg}"
 
@@ -153,8 +153,8 @@ class TestRoundtripEager:
         )
         ds.band_names = ["alpha", "beta"]
         src_path = str(tmp_path / "bn_src.tif")
-        ds.to_file(src_path)
-        Dataset.read_file(src_path).to_zarr(str(tmp_path / "bn.zarr"))
+        ds.io.to_file(src_path)
+        Dataset.read_file(src_path).io.to_zarr(str(tmp_path / "bn.zarr"))
         reloaded = Dataset.from_zarr(str(tmp_path / "bn.zarr"))
         assert reloaded.band_names == [
             "alpha",
@@ -187,13 +187,13 @@ class TestRoundtripEager:
             geo_ref=GeoReference(top_left_corner=(0.0, 32.0), cell_size=1.0, epsg=4326),
         )
         src = str(tmp_path / "mb_src.tif")
-        ds.to_file(src)
-        Dataset.read_file(src).to_zarr(str(tmp_path / "mb.zarr"))
+        ds.io.to_file(src)
+        Dataset.read_file(src).io.to_zarr(str(tmp_path / "mb.zarr"))
         rt = Dataset.from_zarr(str(tmp_path / "mb.zarr"))
         # The full (all-band) read must recover the source (with the bug the whole
         # store was all-nodata); then isolate the per-band read Dataset.plot uses.
-        np.testing.assert_array_equal(np.asarray(rt.read_array()), arr)
-        band0 = np.asarray(rt.read_array(band=0))
+        np.testing.assert_array_equal(np.asarray(rt.io.read_array()), arr)
+        band0 = np.asarray(rt.io.read_array(band=0))
         assert np.isfinite(band0).all(), (
             "band-0 read from a from_zarr multi-band store is non-finite"
         )
@@ -208,18 +208,18 @@ class TestComputeFalseDefers:
         from dask.delayed import Delayed
 
         store = str(tmp_path / "deferred.zarr")
-        result = small_dataset.to_zarr(store, compute=False)
+        result = small_dataset.io.to_zarr(store, compute=False)
         assert isinstance(result, Delayed)
 
     @pytest.mark.lazy
     def test_delayed_compute_writes_data(self, small_dataset, tmp_path):
         store = str(tmp_path / "compute.zarr")
-        delayed = small_dataset.to_zarr(store, compute=False)
+        delayed = small_dataset.io.to_zarr(store, compute=False)
         delayed.compute()
         reloaded = Dataset.from_zarr(store)
         np.testing.assert_array_equal(
-            np.atleast_3d(reloaded.read_array()).squeeze(),
-            np.atleast_3d(small_dataset.read_array()).squeeze(),
+            np.atleast_3d(reloaded.io.read_array()).squeeze(),
+            np.atleast_3d(small_dataset.io.read_array()).squeeze(),
         )
 
     @pytest.mark.lazy
@@ -234,7 +234,7 @@ class TestComputeFalseDefers:
             ``GeoTransform``), proving the finalize step ran.
         """
         store = str(tmp_path / "compute_meta.zarr")
-        small_dataset.to_zarr(store, compute=False).compute()
+        small_dataset.io.to_zarr(store, compute=False).compute()
         attrs = dict(zarr.open_group(store, mode="r")["data"].attrs)
         assert int(attrs["epsg"]) == 4326, (
             f"epsg attr not finalized: {attrs.get('epsg')}"
@@ -248,7 +248,7 @@ class TestChunksParameter:
     @pytest.mark.lazy
     def test_custom_chunks_respected(self, small_dataset, tmp_path):
         store = str(tmp_path / "chunked.zarr")
-        small_dataset.to_zarr(store, chunks=(1, 3, 3))
+        small_dataset.io.to_zarr(store, chunks=(1, 3, 3))
         root = zarr.open_group(store, mode="r")
         assert root["data"].chunks == (1, 3, 3)
 
@@ -263,7 +263,7 @@ class TestChunksParameter:
             (no leftover ``_backend`` flag — the old cosmetic marker, Z-2).
         """
         store = str(tmp_path / "readchunks.zarr")
-        small_dataset.to_zarr(store)
+        small_dataset.io.to_zarr(store)
         chunked = Dataset.from_zarr(store, chunks=(1, 2, 2))
         assert getattr(chunked, "_backend", None) != "dask", (
             "from_zarr must not pre-mark a materialised dataset as dask-backed "
@@ -271,8 +271,8 @@ class TestChunksParameter:
         )
         eager = Dataset.from_zarr(store)
         np.testing.assert_array_equal(
-            np.atleast_3d(eager.read_array()).squeeze(),
-            np.atleast_3d(chunked.read_array()).squeeze(),
+            np.atleast_3d(eager.io.read_array()).squeeze(),
+            np.atleast_3d(chunked.io.read_array()).squeeze(),
         )
 
 
@@ -301,7 +301,7 @@ class TestImportErrorPath:
         monkeypatch.setattr(builtins, "__import__", fake_import)
         out_path = str(tmp_path / "nope.zarr")
         with pytest.raises(OptionalPackageDoesNotExist) as exc_info:
-            small_dataset.to_zarr(out_path)
+            small_dataset.io.to_zarr(out_path)
         message = str(exc_info.value)
         assert "pip install zarr" in message, (
             f"PyPI install hint missing from message: {message!r}"
@@ -328,7 +328,7 @@ class TestGeoZarrLayout:
             ``grid_mapping="spatial_ref"`` and ``_ARRAY_DIMENSIONS`` on ``data``.
         """
         store = str(tmp_path / "geozarr.zarr")
-        small_dataset.to_zarr(store)
+        small_dataset.io.to_zarr(store)
         group = zarr.open_group(store, mode="r")
         keys = set(group.array_keys())
         assert {"data", "spatial_ref", "x", "y"} <= keys, f"missing arrays: {keys}"
@@ -399,14 +399,14 @@ class TestCompressor:
         from zarr.codecs import BloscCodec
 
         store = str(tmp_path / "zstd.zarr")
-        small_dataset.to_zarr(store, compressor=BloscCodec(cname="zstd"))
+        small_dataset.io.to_zarr(store, compressor=BloscCodec(cname="zstd"))
         compressors = zarr.open_group(store, mode="r")["data"].compressors
         assert any("zstd" in str(getattr(c, "cname", "")) for c in compressors), (
             f"zstd codec not applied: {compressors}"
         )
         np.testing.assert_array_equal(
-            np.atleast_3d(Dataset.from_zarr(store).read_array()).squeeze(),
-            np.atleast_3d(small_dataset.read_array()).squeeze(),
+            np.atleast_3d(Dataset.from_zarr(store).io.read_array()).squeeze(),
+            np.atleast_3d(small_dataset.io.read_array()).squeeze(),
         )
 
     @pytest.mark.lazy
@@ -418,7 +418,7 @@ class TestCompressor:
             compressors.
         """
         store = str(tmp_path / "raw.zarr")
-        small_dataset.to_zarr(store, compressor=None)
+        small_dataset.io.to_zarr(store, compressor=None)
         assert zarr.open_group(store, mode="r")["data"].compressors == (), (
             "expected no compressors"
         )
@@ -435,7 +435,7 @@ class TestMultiscalePyramid:
             geo_ref=GeoReference(top_left_corner=(0.0, 16.0), cell_size=1.0, epsg=4326),
         )
         src = str(tmp_path / "big.tif")
-        ds.to_file(src)
+        ds.io.to_file(src)
         return Dataset.read_file(src)
 
     @pytest.mark.lazy
@@ -448,7 +448,7 @@ class TestMultiscalePyramid:
             paths and factors.
         """
         store = str(tmp_path / "ms.zarr")
-        big_dataset.to_zarr(store, overview_factors=[2, 4])
+        big_dataset.io.to_zarr(store, overview_factors=[2, 4])
         root = zarr.open_group(store, mode="r")
         assert {"data", "data_2", "data_4"} <= set(root.array_keys()), "levels missing"
         assert root["data_2"].shape == (1, 8, 8), f"data_2 {root['data_2'].shape}"
@@ -474,7 +474,7 @@ class TestMultiscalePyramid:
             and the same EPSG/origin; level 1 is the full-res 16x16.
         """
         store = str(tmp_path / "ms2.zarr")
-        big_dataset.to_zarr(store, overview_factors=[2, 4])
+        big_dataset.io.to_zarr(store, overview_factors=[2, 4])
         lvl2 = Dataset.from_zarr(store, level=2)
         assert (lvl2.rows, lvl2.columns) == (
             8,
@@ -495,7 +495,7 @@ class TestMultiscalePyramid:
             ``from_zarr(level=8)`` raises KeyError naming the missing array.
         """
         store = str(tmp_path / "ms3.zarr")
-        big_dataset.to_zarr(store)
+        big_dataset.io.to_zarr(store)
         with pytest.raises(KeyError, match="data_8|overview level 8"):
             Dataset.from_zarr(store, level=8)
 
@@ -509,7 +509,7 @@ class TestMultiscalePyramid:
         """
         store = str(tmp_path / "ms4.zarr")
         with pytest.raises(ValueError, match="compute=True"):
-            big_dataset.to_zarr(store, overview_factors=[2], compute=False)
+            big_dataset.io.to_zarr(store, overview_factors=[2], compute=False)
 
     @pytest.mark.lazy
     def test_level_read_preserves_nodata_and_band_names(self, tmp_path):
@@ -528,8 +528,8 @@ class TestMultiscalePyramid:
         )
         ds.band_names = ["red", "nir"]
         src = str(tmp_path / "ms_meta.tif")
-        ds.to_file(src)
-        Dataset.read_file(src).to_zarr(
+        ds.io.to_file(src)
+        Dataset.read_file(src).io.to_zarr(
             str(tmp_path / "ms_meta.zarr"), overview_factors=[2]
         )
         lvl2 = Dataset.from_zarr(str(tmp_path / "ms_meta.zarr"), level=2)

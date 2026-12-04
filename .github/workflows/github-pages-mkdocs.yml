@@ -7,9 +7,11 @@ name: Deploy MkDocs
 # The site it deploys is `mkdocs.yml` + `docs/`. The deploy also needs the `ACTIONS_DEPLOY_TOKEN`
 # secret and writes to a `gh-pages` branch that mike creates on the first successful run.
 
+# Least privilege by default: the top-level grant is read-only and the two jobs that actually push
+# to `gh-pages` ask for write themselves. Before this, every job in the workflow inherited
+# `contents: write` + `pages: write` whether it needed them or not.
 permissions:
-  contents: write
-  pages: write
+  contents: read
 
 on:
   push:
@@ -18,7 +20,10 @@ on:
   release:
     types:
       - published
-  workflow_run:
+  # workflow_run is privileged by design (it runs from the default branch with secrets). The
+  # consumer job below is fork-guarded -- it requires head_repository.fork == false -- so the
+  # trigger never reaches code from a fork.
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
     workflows: ['github-release']
     types: [completed]
 
@@ -26,8 +31,14 @@ jobs:
   deploy-main:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # mike commits the built site to `gh-pages`; pages write is for the Pages
+    # deployment itself.
+    permissions:
+      contents: write
+      pages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # mike commits the built site to `gh-pages`, so the token must survive checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1  # zizmor: ignore[artipacked]
         with:
           fetch-depth: 0
 
@@ -47,8 +58,14 @@ jobs:
        && github.event.workflow_run.conclusion == 'success'
        && github.event.workflow_run.head_repository.fork == false)
     runs-on: ubuntu-latest
+    # mike commits the built site to `gh-pages`; pages write is for the Pages
+    # deployment itself.
+    permissions:
+      contents: write
+      pages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # mike commits the built site to `gh-pages`, so the token must survive checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1  # zizmor: ignore[artipacked]
         with:
           fetch-depth: 0
           # head_branch (not head_sha): github-release pushes the version-bump + pixi.lock commits
@@ -63,7 +80,7 @@ jobs:
         # [tool.commitizen]; same fix as pypi-release.yml.
         run: |
           VERSION=$(grep -m1 '^version[[:space:]]*=' pyproject.toml | sed 's/.*"\(.*\)"/\1/')
-          echo "tag=$VERSION" >> $GITHUB_OUTPUT
+          echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
 
       - uses: serapeum-org/github-actions/actions/mkdocs-deploy@38c111084f99d5ff5f4a1e63bedce48fe33a10c0 # mkdocs/v1.3.1
         with:

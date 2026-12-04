@@ -24,9 +24,9 @@ class TestLoadZarrAsset:
             geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
         )
         tif = str(tmp_path / "r.tif")
-        ds.to_file(tif)
+        ds.io.to_file(tif)
         store = str(tmp_path / "r.zarr")
-        Dataset.read_file(tif).to_zarr(store)
+        Dataset.read_file(tif).io.to_zarr(store)
         return store
 
     def _cube_zarr(self, tmp_path):
@@ -38,7 +38,7 @@ class TestLoadZarrAsset:
                 geo_ref=GeoReference(
                     top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326
                 ),
-            ).to_file(p)
+            ).io.to_file(p)
             paths.append(p)
         store = str(tmp_path / "c.zarr")
         DatasetCollection.from_files(paths).to_zarr(store)

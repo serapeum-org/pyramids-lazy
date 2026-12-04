@@ -53,7 +53,7 @@ class TestReprojectorLazy:
         lazy = op(wgs84_dataset, compute=False).compute()
         assert lazy.epsg == eager.epsg
         assert lazy.rows == eager.rows
-        np.testing.assert_array_equal(lazy.read_array(), eager.read_array())
+        np.testing.assert_array_equal(lazy.io.read_array(), eager.io.read_array())
 
 
 class TestAlignerLazy:
@@ -69,4 +69,4 @@ class TestAlignerLazy:
         eager = aligner(wgs84_dataset_fine)
         lazy = aligner(wgs84_dataset_fine, compute=False).compute()
         assert lazy.rows == eager.rows
-        np.testing.assert_array_equal(lazy.read_array(), eager.read_array())
+        np.testing.assert_array_equal(lazy.io.read_array(), eager.io.read_array())

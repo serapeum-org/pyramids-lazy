@@ -25,7 +25,7 @@ implementation module, and each module has its own page.
 | `to_dask_dataframe` | `NetCDF.to_dask_dataframe()` | [Dask dataframe view](dask-dataframe.md) |
 | `open_mfdataset` | `NetCDF.open_mfdataset()` | [Multi-file reads](mfdataset.md) |
 | `to_kerchunk`, `combine_kerchunk` | `NetCDF.to_kerchunk()`, `DatasetCollection.to_kerchunk()` | [Kerchunk manifests](kerchunk.md) |
-| `write_dataset_to_zarr`, `read_dataset_from_zarr`, `classify_zarr_store` | `Dataset.to_zarr()` / `from_zarr()`, `read_file` GeoZarr routing | [Zarr (Dataset)](zarr.md) |
+| `write_dataset_to_zarr`, `read_dataset_from_zarr`, `classify_zarr_store` | `Dataset.io.to_zarr()` / `from_zarr()`, `read_file` GeoZarr routing | [Zarr (Dataset)](zarr.md) |
 | `write_collection_to_zarr`, `read_collection_from_zarr` | `DatasetCollection.to_zarr()` / `from_zarr()` | [Zarr (DatasetCollection)](collection-zarr.md) |
 | `read_vector_lazy`, `read_vector_parquet_lazy` | `FeatureCollection.read_file(backend="dask")` / `read_parquet(backend="dask")` | [Lazy vector reads](vector-read.md) |
 | `lazy_netcdf_type`, `lazy_feature_collection_type` | the classes core forwards its public names to | [Backend contract](backend.md) |
@@ -52,5 +52,11 @@ Two public view classes are re-exported from the package root, because core forw
         show_source: false
         members:
             - get_compute_backend
+            - gateway_cluster
             - REQUIRED_LAZY_SUPPORT_API_VERSION
         heading_level: 3
+
+Besides the backend object, the package root exposes
+[`gateway_cluster`](gateway.md) — a context manager that provisions a dask-gateway cluster and makes
+its client the default scheduler for the (scheduler-agnostic) compute path. It needs the
+`pip install 'pyramids-lazy[gateway]'` extra.

@@ -24,7 +24,7 @@ def constant_raster(tmp_path):
         geo_ref=GeoReference(top_left_corner=(0.0, 5.0), cell_size=1.0, epsg=4326),
     )
     path = str(tmp_path / "const.tif")
-    ds.to_file(path)
+    ds.io.to_file(path)
     return Dataset.read_file(path)
 
 
@@ -37,14 +37,14 @@ def ramp_raster(tmp_path):
         geo_ref=GeoReference(top_left_corner=(0.0, 5.0), cell_size=1.0, epsg=4326),
     )
     path = str(tmp_path / "ramp.tif")
-    ds.to_file(path)
+    ds.io.to_file(path)
     return Dataset.read_file(path)
 
 
 class TestFocalMean:
     def test_lazy_matches_eager(self, constant_raster):
-        eager = constant_raster.focal_mean(radius=1)
-        lazy = constant_raster.focal_mean(radius=1, chunks="auto").compute()
+        eager = constant_raster.analysis.focal_mean(radius=1)
+        lazy = constant_raster.analysis.focal_mean(radius=1, chunks="auto").compute()
         assert np.allclose(eager, lazy)
 
 
@@ -56,16 +56,16 @@ class TestSlope:
         whereas ``np.gradient`` uses forward/backward differences at
         the outermost rows/cols. Compare the interior only.
         """
-        eager = ramp_raster.slope()
-        lazy = ramp_raster.slope(chunks="auto").compute()
+        eager = ramp_raster.terrain.slope()
+        lazy = ramp_raster.terrain.slope(chunks="auto").compute()
         assert np.allclose(eager[1:-1, 1:-1], lazy[1:-1, 1:-1])
 
 
 class TestHillshade:
     def test_lazy_matches_eager_interior(self, ramp_raster):
         """Same boundary caveat as slope — compare interior cells."""
-        eager = ramp_raster.hillshade()
-        lazy = ramp_raster.hillshade(chunks="auto").compute()
+        eager = ramp_raster.terrain.hillshade()
+        lazy = ramp_raster.terrain.hillshade(chunks="auto").compute()
         assert np.allclose(eager[1:-1, 1:-1], lazy[1:-1, 1:-1])
 
 
@@ -88,18 +88,27 @@ class TestEagerAndLazyAgree:
             geo_ref=GeoReference(
                 top_left_corner=(0.0, 16.0), cell_size=1.0, epsg=32636
             ),
-        ).to_file(str(path))
+        ).io.to_file(str(path))
         return Dataset.read_file(str(path))
 
     @pytest.mark.parametrize(
-        "kernel", ["focal_mean", "focal_std", "slope", "aspect", "hillshade"]
+        "accessor, kernel",
+        [
+            ("analysis", "focal_mean"),
+            ("analysis", "focal_std"),
+            ("terrain", "slope"),
+            ("terrain", "aspect"),
+            ("terrain", "hillshade"),
+        ],
+        ids=["focal_mean", "focal_std", "slope", "aspect", "hillshade"],
     )
-    def test_every_kernel_matches_its_chunked_self(self, dem, kernel):
+    def test_every_kernel_matches_its_chunked_self(self, dem, accessor, kernel):
         """Chunking a kernel must not move a single cell.
 
         Args:
             dem: The raster fixture.
-            kernel: Name of the `Dataset` method under test.
+            accessor: The engine accessor the kernel lives on (`analysis` or `terrain`).
+            kernel: Name of the kernel method under test.
 
         Test scenario:
             Two things made this fail. `focal_std` chains two box filters, so
@@ -109,8 +118,9 @@ class TestEagerAndLazyAgree:
             the eager path never sees -- 59/256 cells of `slope`, all on the
             border.
         """
-        eager = np.asarray(getattr(dem, kernel)())
-        lazy = np.asarray(getattr(dem, kernel)(chunks=(4, 4)))
+        engine = getattr(dem, accessor)
+        eager = np.asarray(getattr(engine, kernel)())
+        lazy = np.asarray(getattr(engine, kernel)(chunks=(4, 4)))
         mismatched = int((~np.isclose(eager, lazy, equal_nan=True)).sum())
         assert mismatched == 0, (
             f"{kernel} disagrees with its chunked self at {mismatched}/256 cells"
@@ -128,6 +138,6 @@ class TestEagerAndLazyAgree:
             Chunk shapes that do not divide the raster evenly leave partial
             edge blocks, which is where a halo or offset error surfaces.
         """
-        eager = np.asarray(dem.focal_std(radius=1))
-        lazy = np.asarray(dem.focal_std(radius=1, chunks=chunks))
+        eager = np.asarray(dem.analysis.focal_std(radius=1))
+        lazy = np.asarray(dem.analysis.focal_std(radius=1, chunks=chunks))
         np.testing.assert_allclose(eager, lazy, equal_nan=True)

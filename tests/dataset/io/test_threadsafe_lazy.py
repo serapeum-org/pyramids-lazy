@@ -27,7 +27,7 @@ def tiled_raster(tmp_path):
     Dataset.from_array(
         arr,
         geo_ref=GeoReference(top_left_corner=(0, 256), cell_size=1.0, epsg=4326),
-    ).to_file(path, creation_options=["TILED=YES", "BLOCKXSIZE=64", "BLOCKYSIZE=64"])
+    ).io.to_file(path, creation_options=["TILED=YES", "BLOCKXSIZE=64", "BLOCKYSIZE=64"])
     return Dataset.read_file(path), arr
 
 
@@ -37,8 +37,8 @@ class TestThreadsafeLazyReads:
     def test_lockfree_equals_locked(self, tiled_raster):
         """The lock-free per-thread-handle compute equals the locked default."""
         ds, _ = tiled_raster
-        lockfree = ds.read_array(band=0, chunks=64, lock=False, threadsafe=True)
-        locked = ds.read_array(band=0, chunks=64)
+        lockfree = ds.io.read_array(band=0, chunks=64, lock=False, threadsafe=True)
+        locked = ds.io.read_array(band=0, chunks=64)
         np.testing.assert_array_equal(
             lockfree.compute(),
             locked.compute(),
@@ -54,7 +54,7 @@ class TestThreadsafeLazyReads:
             the locked default without the caller passing lock=False.
         """
         ds, arr = tiled_raster
-        lazy = ds.read_array(band=0, chunks=64, threadsafe=True)
+        lazy = ds.io.read_array(band=0, chunks=64, threadsafe=True)
         np.testing.assert_array_equal(
             lazy.compute(),
             arr,

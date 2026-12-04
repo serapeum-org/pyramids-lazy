@@ -1,6 +1,6 @@
 # Zarr — Dataset
 
-Backs `Dataset.to_zarr()`, `Dataset.from_zarr()` and the GeoZarr routing `read_file` uses to
+Backs `Dataset.io.to_zarr()`, `Dataset.from_zarr()` and the GeoZarr routing `read_file` uses to
 recognise a Zarr store.
 
 | | |
@@ -13,7 +13,7 @@ recognise a Zarr store.
 from pyramids.dataset import Dataset
 
 ds = Dataset.read_file("dem.tif")
-ds.to_zarr("dem.zarr")
+ds.io.to_zarr("dem.zarr")
 back = Dataset.from_zarr("dem.zarr")
 ```
 
