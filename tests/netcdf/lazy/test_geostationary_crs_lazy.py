@@ -96,7 +96,7 @@ class TestGeostationaryContainerOps:
         _write_geostationary_mdim(path)
         var = NetCDF.read_file(path).get_variable("CMI_C02")
         store = str(tmp_path / "geos.zarr")
-        var.to_zarr(store)
+        var.io.to_zarr(store)
         assert os.path.exists(store)
         # the geostationary CRS is preserved in the store's `spatial_ref` metadata
         meta = glob.glob(

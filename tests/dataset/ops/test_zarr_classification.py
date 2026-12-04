@@ -38,15 +38,15 @@ def small_dataset(tmp_path):
         geo_ref=GeoReference(top_left_corner=(0.0, 5.0), cell_size=1.0, epsg=4326),
     )
     src_path = str(tmp_path / "src.tif")
-    ds.to_file(src_path)
+    ds.io.to_file(src_path)
     return Dataset.read_file(src_path)
 
 
 def _write_cube(small_dataset, tmp_path):
     """Write a two-step pyramids cube store and return its path."""
     t1, t2 = str(tmp_path / "2020.01.01.tif"), str(tmp_path / "2020.01.02.tif")
-    small_dataset.to_file(t1)
-    small_dataset.to_file(t2)
+    small_dataset.io.to_file(t1)
+    small_dataset.io.to_file(t2)
     cube = str(tmp_path / "cube.zarr")
     DatasetCollection.from_files([t1, t2]).to_zarr(cube)
     return cube
@@ -63,7 +63,7 @@ class TestClassifyZarrStore:
         ends in ``.zarr`` is ``"other"`` (it cannot be opened, so it is not claimed).
         """
         single = str(tmp_path / "single.zarr")
-        small_dataset.to_zarr(single)
+        small_dataset.io.to_zarr(single)
         assert classify_zarr_store(single) == "single"
 
         assert classify_zarr_store(_write_cube(small_dataset, tmp_path)) == "cube"
@@ -184,7 +184,7 @@ class TestIsCubeStore:
     def test_distinguishes_single_from_cube(self, small_dataset, tmp_path):
         """False for a single raster, True for a cube."""
         single = str(tmp_path / "single.zarr")
-        small_dataset.to_zarr(single)
+        small_dataset.io.to_zarr(single)
         assert not is_cube_store(single)
         assert is_cube_store(_write_cube(small_dataset, tmp_path))
 
@@ -204,7 +204,7 @@ class TestBackendMethod:
 
         backend = LazyComputeBackend()
         single = str(tmp_path / "single.zarr")
-        small_dataset.to_zarr(single)
+        small_dataset.io.to_zarr(single)
         assert backend.classify_zarr_store(single) == "single"
         assert (
             backend.classify_zarr_store(_write_cube(small_dataset, tmp_path)) == "cube"
@@ -230,5 +230,5 @@ class TestBackendMethod:
         from pyramids_lazy.backend import LazyComputeBackend
 
         single = str(tmp_path / "single.zarr")
-        small_dataset.to_zarr(single)
+        small_dataset.io.to_zarr(single)
         assert LazyComputeBackend().classify_zarr_store(single, {}) == "single"

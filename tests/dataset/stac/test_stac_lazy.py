@@ -26,7 +26,7 @@ def three_tifs(tmp_path):
             geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
         )
         p = str(tmp_path / f"tile_{i}.tif")
-        ds.to_file(p)
+        ds.io.to_file(p)
         paths.append(p)
     return paths
 

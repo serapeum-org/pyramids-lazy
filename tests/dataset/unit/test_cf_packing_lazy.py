@@ -39,8 +39,8 @@ def _two_packed_bands() -> Dataset:
         geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
         no_data_value=[-9999, -9999],
     )
-    dataset.scale = [0.01, 0.1]
-    dataset.offset = [1.5, -3.0]
+    dataset.bands.scale = [0.01, 0.1]
+    dataset.bands.offset = [1.5, -3.0]
     return dataset
 
 
@@ -59,8 +59,8 @@ def _int_raster(values: list[list[int]]) -> Dataset:
 def _packed_raster(values: list[list[int]], scale: float, offset: float) -> Dataset:
     """Build a small in-memory `int16` raster that declares a packing recipe."""
     dataset = _int_raster(values)
-    dataset.scale = [scale]
-    dataset.offset = [offset]
+    dataset.bands.scale = [scale]
+    dataset.bands.offset = [offset]
     return dataset
 
 
@@ -75,10 +75,10 @@ def _write_step(path, counts: np.ndarray, scale=None, offset=None) -> None:
         no_data_value=[-9999] * bands,
     )
     if scale is not None:
-        step.scale = list(scale)
+        step.bands.scale = list(scale)
     if offset is not None:
-        step.offset = list(offset)
-    step.to_file(str(path))
+        step.bands.offset = list(offset)
+    step.io.to_file(str(path))
 
 
 class TestACollectionAnswersInOneUnit:
@@ -90,7 +90,7 @@ class TestACollectionAnswersInOneUnit:
             ([[100, 200], [300, 400]], [[200, 300], [400, 500]])
         ):
             step = _packed_raster(counts, 0.01, 1.5)
-            step.to_file(str(tmp_path / f"t{index}.tif"))
+            step.io.to_file(str(tmp_path / f"t{index}.tif"))
         collection = DatasetCollection.from_files(str(tmp_path), glob="*.tif")
 
         eager = np.asarray(collection.values, dtype="float64").mean(axis=0)
@@ -123,13 +123,13 @@ class TestAZarrStoreDescribesWhatItHolds:
         """The written sentinel is the one the written array actually holds."""
         source = _packed_raster([[-9999, 100], [200, 300]], 0.01, 1.5)
         source.no_data_value = [-9999]
-        source.to_file(str(tmp_path / "source.tif"))
-        Dataset.read_file(str(tmp_path / "source.tif")).to_zarr(
+        source.io.to_file(str(tmp_path / "source.tif"))
+        Dataset.read_file(str(tmp_path / "source.tif")).io.to_zarr(
             str(tmp_path / "out.zarr")
         )
 
         restored = Dataset.from_zarr(str(tmp_path / "out.zarr"))
-        values = restored.read_array(masked=True)
+        values = restored.io.read_array(masked=True)
 
         assert bool(np.ma.getmaskarray(values).ravel()[0]), "the gap was read as data"
         np.testing.assert_allclose(np.asarray(values).ravel()[1:], [2.5, 3.5, 4.5])
@@ -222,7 +222,7 @@ class TestAZarrStoreDescribesEveryBand:
     def test_a_packed_band_with_no_sentinel_records_none(self):
         """No declared sentinel converts to none, and no fill is invented for it."""
         dataset = _bare_raster()
-        dataset.scale = [0.01]
+        dataset.bands.scale = [0.01]
 
         metadata = _metadata_dict(dataset)
 

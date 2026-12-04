@@ -118,18 +118,18 @@ class TestEagerPathUnchanged:
 
     def test_chunks_none_returns_numpy(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        arr = ds.read_array()
+        arr = ds.io.read_array()
         assert isinstance(arr, np.ndarray)
         assert arr.shape == (2, 64, 64)
 
     def test_chunks_none_sets_backend_numpy(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        ds.read_array()
+        ds.io.read_array()
         assert ds._backend == "numpy"
 
     def test_window_still_works_eager(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        arr = ds.read_array(band=0, window=[1, 1, 3, 3])
+        arr = ds.io.read_array(band=0, window=[1, 1, 3, 3])
         assert isinstance(arr, np.ndarray)
         assert arr.shape == (3, 3)
 
@@ -140,22 +140,22 @@ class TestLazyReadReturnsDaskArray:
 
     def test_chunks_auto_returns_dask_array(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        arr = ds.read_array(chunks="auto")
+        arr = ds.io.read_array(chunks="auto")
         assert isinstance(arr, dask_array.Array)
         assert arr.shape == (2, 64, 64)
 
     def test_chunks_auto_sets_backend_dask(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        ds.read_array(chunks="auto")
+        ds.io.read_array(chunks="auto")
         assert ds._backend == "dask"
 
     def test_backend_flips_on_subsequent_calls(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        ds.read_array()
+        ds.io.read_array()
         assert ds._backend == "numpy"
-        ds.read_array(chunks="auto")
+        ds.io.read_array(chunks="auto")
         assert ds._backend == "dask"
-        ds.read_array()
+        ds.io.read_array()
         assert ds._backend == "numpy"
 
 
@@ -165,27 +165,27 @@ class TestEagerLazyEquivalence:
 
     def test_multi_band_equivalence(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        eager = ds.read_array()
-        lazy = ds.read_array(chunks="auto").compute()
+        eager = ds.io.read_array()
+        lazy = ds.io.read_array(chunks="auto").compute()
         np.testing.assert_array_equal(lazy, eager)
 
     def test_single_band_from_multi_band(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        eager = ds.read_array(band=1)
-        lazy = ds.read_array(band=1, chunks="auto").compute()
+        eager = ds.io.read_array(band=1)
+        lazy = ds.io.read_array(band=1, chunks="auto").compute()
         np.testing.assert_array_equal(lazy, eager)
 
     def test_single_band_file(self, single_band_tif_path: Path):
         ds = Dataset.read_file(str(single_band_tif_path))
-        eager = ds.read_array()
-        lazy = ds.read_array(chunks="auto").compute()
+        eager = ds.io.read_array()
+        lazy = ds.io.read_array(chunks="auto").compute()
         assert lazy.shape == eager.shape
         np.testing.assert_array_equal(lazy, eager)
 
     def test_explicit_tuple_chunks(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        eager = ds.read_array()
-        lazy = ds.read_array(chunks=(1, 16, 16)).compute()
+        eager = ds.io.read_array()
+        lazy = ds.io.read_array(chunks=(1, 16, 16)).compute()
         np.testing.assert_array_equal(lazy, eager)
 
 
@@ -197,7 +197,7 @@ class TestDefaultChunksRespectBlockSize:
         ds = Dataset.read_file(str(tiled_tif_path))
         block_w, block_h = ds._block_size[0]
         assert (block_w, block_h) == (16, 16)
-        arr = ds.read_array(chunks="auto")
+        arr = ds.io.read_array(chunks="auto")
         band_chunks, row_chunks, col_chunks = arr.chunks
         assert all(c % block_h == 0 for c in row_chunks)
         assert all(c % block_w == 0 for c in col_chunks)
@@ -209,7 +209,7 @@ class TestDefaultChunksRespectBlockSize:
         ds = Dataset.read_file(str(single_band_tif_path))
         block_w, block_h = ds._block_size[0]
         assert (block_w, block_h) == (16, 16)
-        arr = ds.read_array(chunks="auto")
+        arr = ds.io.read_array(chunks="auto")
         row_chunks, col_chunks = arr.chunks
         assert all(c % block_h == 0 for c in row_chunks)
         assert all(c % block_w == 0 for c in col_chunks)
@@ -221,13 +221,13 @@ class TestChunksMinusOne:
 
     def test_minus_one_single_chunk_multi_band(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        arr = ds.read_array(chunks=-1)
+        arr = ds.io.read_array(chunks=-1)
         assert arr.chunks == ((2,), (64,), (64,))
-        np.testing.assert_array_equal(arr.compute(), ds.read_array())
+        np.testing.assert_array_equal(arr.compute(), ds.io.read_array())
 
     def test_minus_one_single_chunk_single_band(self, single_band_tif_path: Path):
         ds = Dataset.read_file(str(single_band_tif_path))
-        arr = ds.read_array(chunks=-1)
+        arr = ds.io.read_array(chunks=-1)
         assert arr.chunks == ((32,), (32,))
 
 
@@ -249,7 +249,7 @@ class TestImportErrorBranch:
         # The lazy graph is now assembled by the pyramids-lazy backend, so a missing dask surfaces
         # the backend's branded pyramids-lazy error (install / upgrade / repair) depending on backend state, not core's old message.
         with pytest.raises(ImportError, match="pyramids-lazy"):
-            ds.read_array(chunks="auto")
+            ds.io.read_array(chunks="auto")
 
 
 @requires_lazy
@@ -275,7 +275,7 @@ class TestLockConvention:
 
         monkeypatch.setattr(io_module, "_read_chunk", spy)
         ds = Dataset.read_file(str(tiled_tif_path))
-        arr = ds.read_array(chunks=-1, lock=False)
+        arr = ds.io.read_array(chunks=-1, lock=False)
         arr.compute(scheduler="synchronous")
         assert isinstance(captured["lock"], DummyLock)
 
@@ -299,7 +299,7 @@ class TestLockConvention:
 
         monkeypatch.setattr(io_module, "_read_chunk", spy)
         ds = Dataset.read_file(str(tiled_tif_path))
-        arr = ds.read_array(chunks=-1)
+        arr = ds.io.read_array(chunks=-1)
         arr.compute(scheduler="synchronous")
         assert isinstance(captured["lock"], SerializableLock)
 
@@ -322,7 +322,7 @@ class TestLockConvention:
         monkeypatch.setattr(io_module, "_read_chunk", spy)
         my_lock = DummyLock()
         ds = Dataset.read_file(str(tiled_tif_path))
-        arr = ds.read_array(chunks=-1, lock=my_lock)
+        arr = ds.io.read_array(chunks=-1, lock=my_lock)
         arr.compute(scheduler="synchronous")
         assert captured["lock"] is my_lock
 
@@ -334,7 +334,7 @@ class TestWindowChunksMutuallyExclusive:
     def test_chunks_plus_window_raises(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
         with pytest.raises(ValueError, match="window"):
-            ds.read_array(chunks="auto", window=[0, 0, 4, 4])
+            ds.io.read_array(chunks="auto", window=[0, 0, 4, 4])
 
 
 @requires_lazy
@@ -344,7 +344,7 @@ class TestBandOutOfRange:
     def test_band_too_high(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
         with pytest.raises(ValueError, match="band"):
-            ds.read_array(band=99, chunks="auto")
+            ds.io.read_array(band=99, chunks="auto")
 
 
 @requires_lazy
@@ -375,12 +375,12 @@ class TestChunkReaderPickle:
 
     def test_lazy_array_pickle_roundtrip_in_process(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        arr = ds.read_array(chunks=-1)
+        arr = ds.io.read_array(chunks=-1)
         data = pickle.dumps(arr)
         arr2 = pickle.loads(data)
         np.testing.assert_array_equal(
             arr2.compute(scheduler="synchronous"),
-            ds.read_array(),
+            ds.io.read_array(),
         )
 
 
@@ -406,8 +406,8 @@ class TestCrossProcessCompute:
         tmp_path: Path,
     ):
         ds = Dataset.read_file(str(tiled_tif_path))
-        eager = ds.read_array()
-        arr = ds.read_array(chunks=-1, lock=False)
+        eager = ds.io.read_array()
+        arr = ds.io.read_array(chunks=-1, lock=False)
         pickle_path = tmp_path / "arr.pkl"
         out_path = tmp_path / "out.npy"
         script_path = tmp_path / "run.py"
@@ -433,7 +433,7 @@ class TestE2EFixtureTiff:
 
     def test_eager_path_e2e(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        arr = ds.read_array()
+        arr = ds.io.read_array()
         assert arr.dtype == np.float32
         assert arr[0, 0, 0] == pytest.approx(0.0)
         assert arr[1, 0, 0] == pytest.approx(1000.0)
@@ -441,7 +441,7 @@ class TestE2EFixtureTiff:
     @requires_lazy
     def test_lazy_path_e2e(self, tiled_tif_path: Path):
         ds = Dataset.read_file(str(tiled_tif_path))
-        arr = ds.read_array(chunks="auto")
+        arr = ds.io.read_array(chunks="auto")
         computed = arr.compute(scheduler="synchronous")
         assert computed.dtype == np.float32
         assert computed[0, 0, 0] == pytest.approx(0.0)
@@ -461,7 +461,7 @@ class TestRasterLazyHandleRelease:
         FILE_CACHE.clear()
         try:
             ds = Dataset.read_file(str(tiled_tif_path))
-            lazy = ds.read_array(chunks="auto")
+            lazy = ds.io.read_array(chunks="auto")
             lazy.compute()
             assert len(FILE_CACHE) >= 1, (
                 "a lazy raster read + compute must park a handle"

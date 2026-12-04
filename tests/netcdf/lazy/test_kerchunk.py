@@ -162,7 +162,19 @@ class TestImportError:
 
         monkeypatch.setattr(builtins, "__import__", fake_import)
         with pytest.raises(ImportError, match="pip install kerchunk"):
-            to_kerchunk(FIXTURE, tmp_path / "refs.json", backend="kerchunk")
+            to_kerchunk(FIXTURE, tmp_path / "refs.json", backend="legacy")
+
+    def test_kerchunk_backend_alias_warns_and_behaves_like_legacy(self, tmp_path):
+        """`backend="kerchunk"` still works as a deprecated alias for `"legacy"`."""
+        from pyramids_lazy._kerchunk_facade import to_kerchunk
+
+        pytest.importorskip("kerchunk")
+        with pytest.warns(DeprecationWarning, match="backend='legacy'"):
+            aliased = to_kerchunk(FIXTURE, tmp_path / "alias.json", backend="kerchunk")
+        legacy = to_kerchunk(FIXTURE, tmp_path / "legacy.json", backend="legacy")
+        assert set(aliased["refs"]) == set(legacy["refs"]), (
+            "the deprecated alias must produce the same manifest as backend='legacy'"
+        )
 
     def test_kerchunk_backend_combine_raises_without_kerchunk(
         self, tmp_path, monkeypatch
@@ -181,4 +193,4 @@ class TestImportError:
 
         monkeypatch.setattr(builtins, "__import__", fake_import)
         with pytest.raises(ImportError, match="pip install kerchunk"):
-            combine_kerchunk([FIXTURE], tmp_path / "refs.json", backend="kerchunk")
+            combine_kerchunk([FIXTURE], tmp_path / "refs.json", backend="legacy")

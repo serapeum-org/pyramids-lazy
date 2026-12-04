@@ -31,11 +31,11 @@ class TestToFileReopen:
         """The compute=False (dask.delayed) path forwards reopen=False."""
         in_path = tmp_path / "src.tif"
         arr = np.arange(12, dtype="float32").reshape(3, 4)
-        _mem(arr).to_file(in_path)
+        _mem(arr).io.to_file(in_path)
         source = Dataset.read_file(str(in_path))
 
         out = tmp_path / "deferred.tif"
-        delayed = source.to_file(out, reopen=False, compute=False)
+        delayed = source.io.to_file(out, reopen=False, compute=False)
         assert delayed is not None, "compute=False should return a Delayed"
         delayed.compute()
 

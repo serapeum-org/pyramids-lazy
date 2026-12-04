@@ -31,7 +31,10 @@ on:
   release:
     types:
       - published
-  workflow_run:
+  # workflow_run is privileged by design (it runs from the default branch with secrets). The
+  # consumer job below is fork-guarded -- it requires head_repository.fork == false -- so the
+  # trigger never reaches code from a fork.
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
     workflows: ['github-release']
     types: [completed]
 
@@ -109,7 +112,8 @@ jobs:
       contents: write
       pages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # mike commits the built site to `gh-pages`, so the token must survive checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1  # zizmor: ignore[artipacked]
         with:
           fetch-depth: 0
 
@@ -135,7 +139,8 @@ jobs:
       contents: write
       pages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # mike commits the built site to `gh-pages`, so the token must survive checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1  # zizmor: ignore[artipacked]
         with:
           fetch-depth: 0
           # head_branch (not head_sha) so a branch TIP is used rather than a captured commit.
@@ -155,7 +160,7 @@ jobs:
         # [tool.commitizen]; same fix as pypi-release.yml.
         run: |
           VERSION=$(grep -m1 '^version[[:space:]]*=' pyproject.toml | sed 's/.*"\(.*\)"/\1/')
-          echo "tag=$VERSION" >> $GITHUB_OUTPUT
+          echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
 
       - uses: serapeum-org/github-actions/actions/mkdocs-deploy@38c111084f99d5ff5f4a1e63bedce48fe33a10c0 # mkdocs/v1.3.1
         with:

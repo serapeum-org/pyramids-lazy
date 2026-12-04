@@ -21,38 +21,37 @@ released yet, so no shipped core forwards this one today. :class:`LazyNetCDF` an
 :class:`LazyMeshDataset` import eagerly (they need only dask at call time); ``LazyFeatureCollection``
 is resolved lazily via module ``__getattr__`` because its module hard-imports ``dask_geopandas`` (the
 ``[parquet]`` extra).
+
+:func:`gateway_cluster` is also public here: a thin context manager that provisions a dask-gateway
+cluster and makes its client the default scheduler for the (scheduler-agnostic) compute path. It
+imports eagerly because its module defers the optional ``dask-gateway`` import (the ``[gateway]``
+extra) to call time.
 """
 
-import os
-import sys
-from pathlib import Path
+# isort: off
+# Import order is load-bearing here and pinned against isort's regrouping.
+#
+# `_win_dll` MUST be imported before `_seam`. On the native Windows wheel it configures the DLL
+# search path for the bundled GDAL plugin (gdalplugins/ogr_Parquet.dll) as an import-time side
+# effect; `_seam` then imports `pyramids.lazy_support`, which triggers GDAL's driver AllRegister /
+# plugin auto-scan. If the search path is not set up first, GDAL's plain LoadLibrary of the plugin
+# cannot resolve its self-vendored Arrow DLLs or core's vendored GDAL core DLL and prints
+# `ERROR 1 ... ogr_Parquet.dll / 126` on every import (serapeum-org/pyramids-lazy#61). Off the
+# Windows wheel (source install, Linux, macOS) importing `_win_dll` is a no-op. The stdlib
+# `importlib.metadata` and `typing` imports sort first only because they have no side effects and
+# no bearing on the DLL bootstrap.
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _get_version
 from typing import Any
 
-# Importing `_seam` runs the core-contract check, and a straight `import` sorts ahead of the
-# `from` imports below — so the check happens before any submodule reaches
-# `pyramids.lazy_support`, with no statement between the imports and nothing to silence.
+import pyramids_lazy._win_dll  # noqa: F401 - imported first for its import-time DLL-path side effect
 import pyramids_lazy._seam as _seam
+from pyramids_lazy._gateway import gateway_cluster
 from pyramids_lazy._lazy_cube import LazyNetCDF
 from pyramids_lazy._mesh_mfdataset import LazyMeshDataset
 from pyramids_lazy.backend import LazyComputeBackend, backend
 
-# On Windows the bundled GDAL plugin (gdalplugins/ogr_Parquet.dll) links self-vendored Arrow DLLs
-# that sit beside it. Windows has no $ORIGIN/@loader_path, so GDAL cannot find those dependencies
-# when it loads the plugin unless their directory is on the DLL search path — importing this
-# package is what puts it there. PATH is the lever that works: GDAL loads the plugin with a plain
-# LoadLibrary whose standard search consults %PATH%, but NOT the directories add_dll_directory
-# registers (those need the LOAD_LIBRARY_SEARCH_USER_DIRS flag GDAL does not pass), so prepending
-# to PATH is what actually resolves the Arrow DLLs; add_dll_directory is kept for ctypes-style
-# loads. This mirrors what osgeo's own __init__ does for its DLLs. Only the native (platform)
-# wheels ship gdalplugins/, so on a source install the directory is absent and this is a no-op;
-# Linux and macOS bake the directory into the plugin via rpath and need nothing here.
-if (
-    sys.platform == "win32"
-):  # pragma: no cover - the path matters only on the Windows wheel
-    _plugin_dir = Path(__file__).parent / "gdalplugins"
-    if _plugin_dir.is_dir():
-        os.add_dll_directory(str(_plugin_dir))
-        os.environ["PATH"] = str(_plugin_dir) + os.pathsep + os.environ.get("PATH", "")
+# isort: on
 
 #: The `pyramids.lazy_support` contract this build requires, re-exported for diagnostics.
 REQUIRED_LAZY_SUPPORT_API_VERSION = _seam.REQUIRED_LAZY_SUPPORT_API_VERSION
@@ -64,10 +63,15 @@ __all__ = [
     "LazyMeshDataset",
     "LazyNetCDF",
     "backend",
+    "gateway_cluster",
     "get_compute_backend",
 ]
 
-__version__ = "0.1.0"
+
+try:
+    __version__ = _get_version("pyramids-lazy")
+except PackageNotFoundError:  # pragma: no cover
+    __version__ = "unknown"
 
 
 def get_compute_backend() -> LazyComputeBackend:

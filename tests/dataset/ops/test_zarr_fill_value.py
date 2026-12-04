@@ -57,9 +57,9 @@ def _written_store(tmp_path: Path, no_data, bands: int = 3) -> str:
         no_data_value=no_data,
     )
     geotiff = tmp_path / "source.tif"
-    in_memory.to_file(str(geotiff))
+    in_memory.io.to_file(str(geotiff))
     store = tmp_path / "store.zarr"
-    Dataset.read_file(str(geotiff)).to_zarr(str(store))
+    Dataset.read_file(str(geotiff)).io.to_zarr(str(store))
     return str(store)
 
 
@@ -84,9 +84,9 @@ def _store_with_overviews(tmp_path: Path, no_data, name: str) -> Path:
         no_data_value=no_data,
     )
     geotiff = tmp_path / f"{name}.tif"
-    in_memory.to_file(str(geotiff))
+    in_memory.io.to_file(str(geotiff))
     store = tmp_path / f"{name}.zarr"
-    Dataset.read_file(str(geotiff)).to_zarr(str(store), overview_factors=[2])
+    Dataset.read_file(str(geotiff)).io.to_zarr(str(store), overview_factors=[2])
     return store
 
 
@@ -207,9 +207,9 @@ class TestTheSentinelReachesTheArrayMetadata:
             no_data_value=[-1.0, -2.0, -3.0],
         )
         geotiff = tmp_path / "mixed.tif"
-        in_memory.to_file(str(geotiff))
+        in_memory.io.to_file(str(geotiff))
         store = tmp_path / "mixed.zarr"
-        Dataset.read_file(str(geotiff)).to_zarr(str(store))
+        Dataset.read_file(str(geotiff)).io.to_zarr(str(store))
 
         attributes = dict(zarr.open_group(str(store), mode="r")["data"].attrs)
 
@@ -235,7 +235,7 @@ class TestTheSentinelReachesTheArrayMetadata:
         """
         store = _written_store(tmp_path, SENTINEL)
 
-        recovered = np.asarray(Dataset.from_zarr(store).read_array())
+        recovered = np.asarray(Dataset.from_zarr(store).io.read_array())
 
         expected = np.arange(3 * 4 * 5, dtype="float32").reshape(3, 4, 5)
         assert np.array_equal(recovered, expected)

@@ -15,10 +15,10 @@ def test_to_zarr_from_zarr_roundtrip(sample, tmp_path):
     nc = NetCDF.read_file(sample(TOS))
     try:
         # to_zarr is a raster op — call it on the extracted variable, not the container.
-        nc.get_variable("tos").to_zarr(store)
+        nc.get_variable("tos").io.to_zarr(store)
     finally:
         nc.close()
     ds = NetCDF.from_zarr(store)
     assert ds is not None
-    arr = ds.read_array()
+    arr = ds.io.read_array()
     assert arr is not None and arr.shape[-2:] == (170, 180)

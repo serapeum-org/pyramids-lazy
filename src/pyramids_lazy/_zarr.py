@@ -415,7 +415,7 @@ def _metadata_dict(ds: Dataset) -> dict[str, Any]:
             >>> packed = Dataset.from_array(
             ...     np.array([[100, -9999]], dtype="int16"), geo_ref=geo_ref, no_data_value=-9999
             ... )
-            >>> packed.scale = [0.5]
+            >>> packed.bands.scale = [0.5]
             >>> meta = _metadata_dict(packed)
             >>> meta["dtype"], meta["no_data_value"], meta["_FillValue"]
             ('float64', [-4999.5], -4999.5)
@@ -477,6 +477,34 @@ def _metadata_dict(ds: Dataset) -> dict[str, Any]:
     return metadata
 
 
+def _read_array_lazily(ds: Any, read_chunks: Any) -> Any:
+    """Read `ds` as a chunked array, honouring a subclass that overrides ``read_array``.
+
+    Core 0.83.0 moved ``Dataset.read_array`` onto the ``io`` accessor (pyramids-core#1647), so a
+    plain ``Dataset`` must be read through ``ds.io.read_array`` to avoid the deprecation. But
+    ``read_array`` is one of the few members ``NetCDF`` *overrides* rather than inherits -- its
+    signature takes a variable name first, and it resolves the variable's own source -- and that
+    override is **not** deprecated. Routing a ``NetCDF`` variable through the ``io`` accessor would
+    therefore reach the ``Dataset`` engine instead, which reopens an empty path and fails the write
+    (the regression this helper exists to prevent). So use the accessor only for a type that still
+    inherits core's deprecated method, and the object's own method otherwise.
+
+    Args:
+        ds: The ``Dataset`` (or ``NetCDF`` variable) to read.
+        read_chunks: The chunk spec to pass through to ``read_array``.
+
+    Returns:
+        Any: The array ``read_array`` returned, lazy when the backing reader is.
+    """
+    from pyramids.dataset import Dataset
+
+    inherits_core_read_array = (
+        getattr(type(ds), "read_array", None) is Dataset.read_array
+    )
+    reader = ds.io.read_array if inherits_core_read_array else ds.read_array
+    return reader(chunks=read_chunks)
+
+
 def _build_dask_array(ds: Dataset, chunks: Any) -> Any:
     """Wrap `ds` as a 3-D `dask.array.Array` `(bands, rows, cols)`.
 
@@ -495,7 +523,7 @@ def _build_dask_array(ds: Dataset, chunks: Any) -> Any:
             chunks[-2:] if isinstance(chunks, tuple) and len(chunks) == 3 else chunks
         )
 
-    arr = ds.read_array(chunks=read_chunks)
+    arr = _read_array_lazily(ds, read_chunks)
     if not is_lazy(arr):
         arr = da.from_array(np.asarray(arr), chunks="auto")
     if arr.ndim == 2:
@@ -662,7 +690,7 @@ def _write_overview_levels(
     :func:`read_dataset_from_zarr(level=...)`.
     """
     zarr = _require_zarr()
-    ds.create_overviews(resampling, list(factors))
+    ds.io.create_overviews(resampling, list(factors))
     root = zarr.open_group(resolved_store, mode="a")
     band_count = int(ds.band_count)
     datasets_meta: list[dict[str, Any]] = [

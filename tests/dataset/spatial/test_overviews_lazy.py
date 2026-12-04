@@ -64,7 +64,7 @@ class TestCreateOverviewsPathlessGuard:
         store = tmp_path / "usable.zarr"
         dataset = Dataset.read_file(str(vrt_path))
         try:
-            dataset.to_zarr(str(store), overview_factors=[2])
+            dataset.io.to_zarr(str(store), overview_factors=[2])
             keys = set(zarr.open_group(str(store), mode="r").array_keys())
             assert {"data", "data_2"} <= keys, (
                 f"a path-ful VRT can hold its levels, so the pyramid must be written, got {keys}"
@@ -82,7 +82,7 @@ class TestCreateOverviewsPathlessGuard:
         dataset = Dataset.read_file(xml)
         try:
             with pytest.raises(OverviewTargetError, match="nowhere to go"):
-                dataset.to_zarr(str(tmp_path / "out.zarr"), overview_factors=[2])
+                dataset.io.to_zarr(str(tmp_path / "out.zarr"), overview_factors=[2])
         finally:
             dataset.close()
 
@@ -97,7 +97,7 @@ class TestCreateOverviewsPathlessGuard:
         dataset = Dataset.read_file(xml)
         try:
             with pytest.raises(OverviewTargetError, match="nowhere to go") as excinfo:
-                dataset.to_zarr(str(store), overview_factors=[2])
+                dataset.io.to_zarr(str(store), overview_factors=[2])
             assert "stores no pixels of its own" in str(excinfo.value), (
                 f"to_zarr builds levels, so it must carry the building diagnosis, got: {excinfo.value}"
             )
@@ -119,7 +119,7 @@ class TestCreateOverviewsPathlessGuard:
         dataset = Dataset.read_file(xml)
         try:
             with pytest.raises(OverviewTargetError, match="nowhere to go"):
-                dataset.to_zarr(str(store), overview_factors=[2], compute=False)
+                dataset.io.to_zarr(str(store), overview_factors=[2], compute=False)
             assert not store.exists(), "neither guard may leave a store behind"
         finally:
             dataset.close()
@@ -131,8 +131,8 @@ class TestGetOverviewDataset:
         dataset = Dataset.read_file(_overviewed_raster(tmp_path, "chunked.tif"))
         overview = None
         try:
-            overview = dataset.get_overview_dataset(band=0, overview_index=0)
-            lazy = overview.read_array(band=0, chunks=16)
+            overview = dataset.io.get_overview_dataset(band=0, overview_index=0)
+            lazy = overview.io.read_array(band=0, chunks=16)
             assert lazy.shape == (32, 32), (
                 f"the graph must be shaped from the level, got {lazy.shape}"
             )

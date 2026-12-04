@@ -238,7 +238,7 @@ class TestAppendAndRegion:
                 ),
             )
             p = str(tmp_path / f"{tag}_{v}_{i}.tif")
-            ds.to_file(p)
+            ds.io.to_file(p)
             paths.append(p)
         return DatasetCollection.from_files(paths)
 
@@ -306,7 +306,7 @@ class TestAppendAtomicity:
                 ),
             )
             p = str(tmp_path / f"{tag}_{v}_{i}.tif")
-            ds.to_file(p)
+            ds.io.to_file(p)
             paths.append(p)
         return DatasetCollection.from_files(paths)
 
