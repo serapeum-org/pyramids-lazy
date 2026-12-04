@@ -120,6 +120,36 @@ repos:
     hooks:
       - id: checkov
 
+  # actionlint: correctness of the GitHub Actions workflows — syntax, expression types, action
+  # inputs, the `needs:` graph. It also lints the shell in every `run:` block, but only when it
+  # finds shellcheck on PATH *itself*: the shellcheck-py hook above installs into its own isolated
+  # env and does not supply it, while the ubuntu CI runner has shellcheck system-wide. So the
+  # run-block findings appear in CI but not in a default local run. To reproduce CI exactly, put
+  # the hook's own shellcheck on PATH first:
+  #
+  #   SC=$(find "${PRE_COMMIT_HOME:-$HOME/.cache/pre-commit}" -name 'shellcheck*' -type f | head -1)
+  #   PATH="$(dirname "$SC"):$PATH" pre-commit run actionlint --all-files
+  #
+  # PRE_COMMIT_HOME, not just the default cache: a machine that sets it keeps its hook envs there,
+  # and searching the default would find nothing (or a stale binary) and silently skip the audit.
+  #
+  # This is the dedicated tool a hand-rolled YAML-parsing pytest only approximated.
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+        name: "[gha  -   lint] actionlint"
+
+  # zizmor: security static analysis for the workflows — template injection, credential
+  # persistence (`artipacked`), over-broad `permissions`, dangerous triggers. Runs its offline
+  # audits here; the online ones (known-vulnerable actions, impostor commits) need a GH token and
+  # are left off. Revs match Digital-Earth so the two repos' workflow gates stay comparable.
+  - repo: https://github.com/woodruffw/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        name: "[gha  -  check] zizmor"
+
   # The local hooks below run inside the pixi `dev` environment. `--frozen` uses pixi.lock
   # as-is — without it pixi re-solves every platform on each hook run, which is slow and can
   # hang. `-p no:cacheprovider` stops pytest writing to .pytest_cache.

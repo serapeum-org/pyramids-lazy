@@ -65,7 +65,10 @@ on:
       - "ci/parquet-plugin/**"
       - "setup.py"
       - ".github/workflows/bundle-pypi-wheels.yml"
-  workflow_run:
+  # workflow_run is privileged by design (it runs from the default branch with secrets). This arm
+  # exists because a GITHUB_TOKEN-created release PR starts no workflow runs; the jobs it feeds
+  # build from the `release-ref` artifact github-release uploaded, never from fork-supplied code.
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
     workflows: ["github-release"]
     types: [completed]
   workflow_dispatch:
@@ -151,18 +154,37 @@ jobs:
           path: .release-ref
       - name: Resolve the ref to build
         id: ref
+        # Every event-payload value reaches the script through `env:`, never through `${{ }}`
+        # inside `run:`. A `${{ }}` there is textual substitution performed before bash sees the
+        # script, so a value carrying shell metacharacters would execute as code.
+        #
+        # Nothing interpolated here is fork-controlled TODAY: on a pull_request both the number
+        # and `github.ref_name` (`<n>/merge`) derive from the PR number, and `inputs.branch` needs
+        # write access to dispatch -- which is why zizmor reported nothing here before the move.
+        # This is defence in depth: it removes the class of bug, so a later arm reaching for
+        # `github.head_ref` (the fork's own branch name, free text) cannot turn into one. The
+        # guard on that is `test_only_trusted_contexts_are_interpolated_into_the_shell` in
+        # tests/ci/test_bundle_pr_arm.py, which reads this `env:` block as well as the script.
+        #
+        # `${INPUT_BRANCH:-$REF_NAME}` reproduces the old `inputs.branch || github.ref_name`
+        # exactly: an empty input falls back.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_BRANCH: ${{ inputs.branch }}
+          REF_NAME: ${{ github.ref_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          case "${{ github.event_name }}" in
+          case "$EVENT_NAME" in
             workflow_run) REF="$(cat .release-ref/release-ref.txt)" ;;
-            workflow_dispatch) REF="${{ inputs.branch || github.ref_name }}" ;;
+            workflow_dispatch) REF="${INPUT_BRANCH:-$REF_NAME}" ;;
             # On a PR, github.ref_name is the UNQUALIFIED "<pr_number>/merge". actions/checkout
             # treats an unqualified ref as branch-or-tag (getCheckoutInfo in src/ref-helper.ts):
             # neither refs/heads/<n>/merge nor a tag of that name exists, so it fails with
             # "A branch or tag with the name '<n>/merge' could not be found" -- every build job
             # dies at step one. Qualify it to the merge ref the PR event actually points at.
-            pull_request) REF="refs/pull/${{ github.event.pull_request.number }}/merge" ;;
-            *) REF="${{ github.ref_name }}" ;;
+            pull_request) REF="refs/pull/${PR_NUMBER}/merge" ;;
+            *) REF="$REF_NAME" ;;
           esac
           echo "resolved ref: ${REF}"
           echo "ref=${REF}" >> "$GITHUB_OUTPUT"
@@ -184,6 +206,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.resolve-ref.outputs.ref }}
       - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
         env:
@@ -220,6 +243,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.resolve-ref.outputs.ref }}
       - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
         env:
@@ -244,6 +268,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.resolve-ref.outputs.ref }}
       - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
         env:
@@ -268,6 +293,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.resolve-ref.outputs.ref }}
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -308,6 +334,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.resolve-ref.outputs.ref }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -331,6 +358,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.resolve-ref.outputs.ref }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -354,6 +382,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.resolve-ref.outputs.ref }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -383,6 +412,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.resolve-ref.outputs.ref }}
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -405,6 +435,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.resolve-ref.outputs.ref }}
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -502,6 +533,9 @@ jobs:
             echo "ERROR: expected 5 wheels, found ${#wheels[@]}" >&2; fail=1
           fi
           for tag in manylinux_2_28_x86_64 manylinux_2_28_aarch64 "macosx*arm64" "macosx*x86_64" win_amd64; do
+            # ${tag} is unquoted on purpose: two of the values ("macosx*arm64", "macosx*x86_64")
+            # are themselves globs, and quoting would make their * literal so nothing matches.
+            # shellcheck disable=SC2206
             plat=(dist/*${tag}.whl)
             if [ "${#plat[@]}" -ne 1 ]; then
               echo "ERROR: expected 1 ${tag} wheel, found ${#plat[@]}" >&2; fail=1
@@ -521,9 +555,10 @@ jobs:
         id: release-tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          TAG=$(gh release view --repo '${{ github.repository }}' --json tagName --jq '.tagName')
+          TAG=$(gh release view --repo "$REPO" --json tagName --jq '.tagName')
           echo "Resolved release tag: $TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
@@ -531,18 +566,25 @@ jobs:
         if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.release-tag.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release upload '${{ steps.release-tag.outputs.tag }}' \
+          gh release upload "$RELEASE_TAG" \
               dist/*.whl dist/*.tar.gz \
-              --repo '${{ github.repository }}' \
+              --repo "$REPO" \
               --clobber
 
       - name: Publish to PyPI
         if: github.event_name == 'workflow_run'
+        # DEFERRED, not dismissed: zizmor is right that Trusted Publishing (OIDC) beats a
+        # long-lived API token. Switching needs a publisher registered on PyPI for this project
+        # first -- flipping the workflow alone would break every release -- and that is a
+        # release-infrastructure change for pypi-release.yml to make at the same time. Tracked as
+        # a follow-up rather than silently accepted.
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
-          password: ${{ secrets.PYPI_PUBLISH }}
+          password: ${{ secrets.PYPI_PUBLISH }}  # zizmor: ignore[use-trusted-publishing]
           packages-dir: dist/
           skip-existing: true
           verbose: true

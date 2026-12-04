@@ -39,6 +39,8 @@ jobs:
       # history, so the default shallow checkout is right. It also avoids `fetch-depth: 0`,
       # which would fetch every branch incl. the large gh-pages docs branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: serapeum-org/github-actions/actions/python-setup/pixi@6c0a569b67c149c4648c75495544732cba2d0eca # pixi/v1.2.2
