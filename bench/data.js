@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796269171599,
+  "lastUpdate": 1796360794645,
   "repoUrl": "https://github.com/serapeum-org/pyramids-lazy",
   "entries": {
     "Benchmark": [
@@ -639,6 +639,77 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0008006126258417623",
             "extra": "mean: 13.098598341463438 msec\nrounds: 41"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Mostafa Farrag",
+            "username": "MAfarrag",
+            "email": "moah.farag@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "79d64d7a4776b9ec259424e5c37d71449e31e6ce",
+          "message": "fix(version): derive __version__ from installed metadata (#69)\n\n__version__ was a hardcoded \"0.1.0\" literal that commitizen\n(version_provider = \"pep621\", which bumps only [project].version)\nnever touched, so it drifted from the release tag and reported\n\"0.1.0\" for every release since 0.1.1.\n\n- read the version from importlib.metadata.version(\"pyramids-lazy\")\n  so it always equals the installed distribution and tracks the\n  release tag / commitizen bump automatically\n- fall back to \"unknown\" guarded by # pragma: no cover for an\n  editable/source checkout without metadata, matching pyramids-core\n- add tests/test_version.py pinning __version__ to the installed\n  metadata and guarding against the stale \"0.1.0\" literal returning\n\nCloses #62",
+          "timestamp": "2026-12-02T21:00:34Z",
+          "url": "https://github.com/serapeum-org/pyramids-lazy/commit/79d64d7a4776b9ec259424e5c37d71449e31e6ce"
+        },
+        "date": 1796360793674,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_eager",
+            "value": 13017.936694745478,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000011860867822929844",
+            "extra": "mean: 76.81708887120624 usec\nrounds: 3792"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_build",
+            "value": 970.7799129315396,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0002775168959386625",
+            "extra": "mean: 1.030099600001222 msec\nrounds: 5"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_compute",
+            "value": 491.5980860066992,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0002449695626679327",
+            "extra": "mean: 2.0341820451806494 msec\nrounds: 332"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_chunk_lazy_cube",
+            "value": 228.7190929126927,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0007479776519705243",
+            "extra": "mean: 4.3721754369746595 msec\nrounds: 119"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr",
+            "value": 5.436378688114755,
+            "unit": "iter/sec",
+            "range": "stddev: 0.09654275525093248",
+            "extra": "mean: 183.94597899999923 msec\nrounds: 5"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr_with_overviews",
+            "value": 7.179205089006672,
+            "unit": "iter/sec",
+            "range": "stddev: 0.07569842804605192",
+            "extra": "mean: 139.29118719999707 msec\nrounds: 5"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_read_dataset_from_zarr",
+            "value": 105.32309377084124,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0002888859360353978",
+            "extra": "mean: 9.494593865385017 msec\nrounds: 52"
           }
         ]
       }
