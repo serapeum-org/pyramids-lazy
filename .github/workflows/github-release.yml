@@ -483,7 +483,15 @@ jobs:
           # that error made this guard unreachable, so the branch was deleted even under an open PR.
           # `pr list --state open` rather than `pr view`, because `pr view <branch>` also resolves
           # closed and merged PRs, which would block cleanup of a reused branch name forever.
-          OPEN_PRS="$(gh pr list --repo "$REPOSITORY" --head "$BRANCH" --state open --json number --jq 'length')"
+          # `if !`-guarded like the release job's copy (see the "Open the release PR" step): under
+          # `set -e` a bare `OPEN_PRS="$(gh pr list ...)"` aborts this step on a transient `gh` error,
+          # taking the job red with the branch left behind by accident. Capturing and testing the
+          # exit status keeps the branch deliberately, with a warning, when the lookup cannot run.
+          if ! OPEN_PRS="$(gh pr list --repo "$REPOSITORY" --head "$BRANCH" \
+                             --state open --json number --jq 'length')"; then
+            echo "::warning::could not list open PRs for $BRANCH; keeping the branch to be safe"
+            exit 0
+          fi
           if [ "$OPEN_PRS" -gt 0 ]; then
             echo "An open PR exists for $BRANCH; leaving the branch for the PR."
             exit 0
@@ -505,7 +513,23 @@ jobs:
             echo "branch $BRANCH is already gone; nothing to delete"
             exit 0
           fi
-          if gh api "repos/$REPOSITORY/git/matching-refs/tags" --jq '.[].object.sha' | grep -qx "$TIP"; then
+          # Capture-then-test, fail-safe. Three traps the earlier `if gh ... | grep -qx "$TIP"`
+          # condition fell into, all of which deleted a branch this guard exists to keep:
+          #   * a transient `gh` error (or `grep -qx` SIGPIPE-ing the still-running `gh` on its first
+          #     match) makes the pipeline non-zero under `set -o pipefail`, so the `if` is false and a
+          #     real match -- or an unknown result -- falls through to the delete. Capturing the list
+          #     first, then matching with a here-string (no pipe), removes both the fall-through and
+          #     the SIGPIPE false-miss; a failed lookup takes the explicit keep-the-branch exit.
+          #   * `git/matching-refs/tags`' `.object.sha` is the tag-OBJECT sha for an annotated tag, not
+          #     the commit, so it would never equal $TIP and every annotated-tagged branch would be
+          #     deleted. `repos/<repo>/tags` exposes `.commit.sha`, which dereferences to the commit.
+          #   * that refs endpoint is unpaginated, so a newly cut tag past page one can be absent;
+          #     `--paginate` walks every page.
+          if ! TAG_SHAS="$(gh api --paginate "repos/$REPOSITORY/tags" --jq '.[].commit.sha')"; then
+            echo "::warning::could not list tags to check if $BRANCH is tagged; keeping the branch to be safe"
+            exit 0
+          fi
+          if grep -qxF "$TIP" <<< "$TAG_SHAS"; then
             echo "$BRANCH tip ($TIP) is tagged; keeping the branch so the tag stays reachable."
             exit 0
           fi
