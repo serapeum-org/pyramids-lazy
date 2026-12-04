@@ -32,8 +32,11 @@ is resolved lazily via module ``__getattr__`` because its module hard-imports ``
 # plugin auto-scan. If the search path is not set up first, GDAL's plain LoadLibrary of the plugin
 # cannot resolve its self-vendored Arrow DLLs or core's vendored GDAL core DLL and prints
 # `ERROR 1 ... ogr_Parquet.dll / 126` on every import (serapeum-org/pyramids-lazy#61). Off the
-# Windows wheel (source install, Linux, macOS) importing `_win_dll` is a no-op. `typing` sorts
-# first only because it has no side effects and no bearing on the DLL bootstrap.
+# Windows wheel (source install, Linux, macOS) importing `_win_dll` is a no-op. The stdlib
+# `importlib.metadata` and `typing` imports sort first only because they have no side effects and
+# no bearing on the DLL bootstrap.
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _get_version
 from typing import Any
 
 import pyramids_lazy._win_dll  # noqa: F401 - imported first for its import-time DLL-path side effect
@@ -57,7 +60,11 @@ __all__ = [
     "get_compute_backend",
 ]
 
-__version__ = "0.1.0"
+
+try:
+    __version__ = _get_version("pyramids-lazy")
+except PackageNotFoundError:  # pragma: no cover
+    __version__ = "unknown"
 
 
 def get_compute_backend() -> LazyComputeBackend:
