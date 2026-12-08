@@ -1,6 +1,6 @@
 """Lazy (dask) time-axis reduction builders for pyramids-core's DatasetCollection.
 
-``DatasetCollection.reduce_time`` / ``mean`` / ``sum`` / ... reduce the lazy ``(T, B, R, C)`` cube over
+``DatasetCollection.resample`` / ``mean`` / ``sum`` / ... reduce the lazy ``(T, B, R, C)`` cube over
 the time axis. The six associative ops are :mod:`dask.array` reductions resolved by
 :func:`resolve_dask_op`; ``median`` / ``quantile`` / ``percentile`` reuse the shared core
 ``reduce_axis``; ``mode`` and ``trend`` / ``sens_slope`` are numpy kernels mapped over the rechunked
@@ -186,7 +186,7 @@ def build_group_reduction(
 ) -> Any:
     """Build the lazy :mod:`dask.array` reduction of ``group`` over axis 0.
 
-    One dispatcher so :meth:`DatasetCollection.reduce_time` can batch every window's reduction into a
+    One dispatcher so :meth:`DatasetCollection.resample` can batch every window's reduction into a
     single :func:`dask.compute`, whatever the op. The six associative ops go through
     :func:`resolve_dask_op`; ``median`` / ``quantile`` / ``percentile`` reuse the shared
     ``reduce_axis`` (NaN / no-data-aware, percentile mapped onto the ``[0, 1]`` quantile); ``mode`` and
