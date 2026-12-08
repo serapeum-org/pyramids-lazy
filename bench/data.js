@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796655587301,
+  "lastUpdate": 1796743380397,
   "repoUrl": "https://github.com/serapeum-org/pyramids-lazy",
   "entries": {
     "Benchmark": [
@@ -923,6 +923,77 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.00026954896340541945",
             "extra": "mean: 8.070667333333363 msec\nrounds: 63"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "github-actions[bot]",
+            "username": "github-actions[bot]",
+            "email": "41898282+github-actions[bot]@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "0bcc97b78094d6dea5413882cb76c286a2c0689c",
+          "message": "release: 0.4.0 (#78)\n\nCo-authored-by: MAfarrag <MAfarrag@users.noreply.github.com>",
+          "timestamp": "2026-12-04T21:30:36Z",
+          "url": "https://github.com/serapeum-org/pyramids-lazy/commit/0bcc97b78094d6dea5413882cb76c286a2c0689c"
+        },
+        "date": 1796743379269,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_eager",
+            "value": 11429.367269378048,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000020645075470059865",
+            "extra": "mean: 87.49390726809823 usec\nrounds: 2793"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_build",
+            "value": 961.3722550655576,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003028898177123429",
+            "extra": "mean: 1.0401798000003737 msec\nrounds: 5"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_compute",
+            "value": 489.775250374077,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0002135190993615649",
+            "extra": "mean: 2.041752822822769 msec\nrounds: 333"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_chunk_lazy_cube",
+            "value": 233.76900305842534,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0004195786602500194",
+            "extra": "mean: 4.277727102040438 msec\nrounds: 147"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr",
+            "value": 2.185736180845624,
+            "unit": "iter/sec",
+            "range": "stddev: 0.310836681583117",
+            "extra": "mean: 457.5117567999982 msec\nrounds: 5"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr_with_overviews",
+            "value": 10.295781546800482,
+            "unit": "iter/sec",
+            "range": "stddev: 0.011760990873073342",
+            "extra": "mean: 97.12715790000033 msec\nrounds: 10"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_read_dataset_from_zarr",
+            "value": 107.72837784642233,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00029324387928790724",
+            "extra": "mean: 9.282605196428381 msec\nrounds: 56"
           }
         ]
       }
