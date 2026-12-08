@@ -28,10 +28,13 @@ dependencies = [
     # 0.85.0 is the release that added the DatasetCollection lazy seam this backend's streaming
     # analytics tests drive: `_cube(lazy=...)`, the non-raising `_lazy_backend_available()` probe,
     # and the `lazy=` keyword on rolling / diff / cumsum / cumprod / shift
-    # (serapeum-org/pyramids-core#1733). The floor is 0.87.0 rather than 0.85.0 because 0.87.0 is
-    # also the release that renamed `Container` to `NetCDF` and dropped the alias from the
-    # `pyramids.netcdf.netcdf` module (#1759), so the tests here import the post-rename name and
-    # cannot run against 0.85.0/0.86.0. It keeps everything 0.83.0 was floored for: the
+    # (serapeum-org/pyramids-core#1733). The suite also needs >=0.86.0, the release that renamed
+    # `Container` to `NetCDF` (and the base to `NetCDFBase`) and dropped the alias from the
+    # `pyramids.netcdf.netcdf` module (#1761; the alias's eventual removal is tracked separately
+    # by #1759, which is the issue core's own DeprecationWarning text cites). The tests here
+    # import the post-rename names, so they cannot run against 0.85.0. 0.86.0 would therefore
+    # satisfy this branch; the floor is 0.87.0 only because it is the latest release at the time
+    # of the bump. It keeps everything 0.83.0 was floored for: the
     # engine-accessor rework that made the collaborator classes private and the accessors the sole
     # public API (#1626, #1647), the compute seam that names the missing capability when a backend
     # is too old (#1669), and the reduce_axis / _SUPPORTED_OPS / _NAN_TABLE re-exports this backend
