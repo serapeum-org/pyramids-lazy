@@ -17,7 +17,7 @@ import warnings
 
 import numpy as np
 import pytest
-from pyramids.netcdf import NetCDF, Variable
+from pyramids.netcdf import NetCDF
 
 from pyramids_lazy._lazy_cube import LazyNetCDF
 from tests._marks import requires_dask
