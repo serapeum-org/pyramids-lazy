@@ -25,13 +25,21 @@ classifiers = [
 # No GDAL here: the plugin inherits pyramids-core's vendored GDAL (constraint C2). Declaring GDAL
 # would risk a second, ABI-mismatched libgdal on the path.
 dependencies = [
-    # 0.83.0 is the release whose engine-accessor rework (serapeum-org/pyramids-core#1626, #1647)
-    # made the engine collaborator classes private and the accessors the sole public API, and whose
-    # compute seam names the missing capability when a backend is too old (#1669). It also routes
-    # the dataset lazy ops through that seam and re-exports the reduce_axis / _SUPPORTED_OPS /
-    # _NAN_TABLE primitives this backend imports (#1590); an older core resolves but either misses
-    # those symbols or still exposes the pre-accessor layout this backend no longer calls.
-    "pyramids-core>=0.83.0",
+    # 0.85.0 is the release that added the DatasetCollection lazy seam this backend's streaming
+    # analytics tests drive: `_cube(lazy=...)`, the non-raising `_lazy_backend_available()` probe,
+    # and the `lazy=` keyword on rolling / diff / cumsum / cumprod / shift
+    # (serapeum-org/pyramids-core#1733). The suite also needs >=0.86.0, the release that renamed
+    # `Container` to `NetCDF` (and the base to `NetCDFBase`) and dropped the alias from the
+    # `pyramids.netcdf.netcdf` module (#1761; the alias's eventual removal is tracked separately
+    # by #1759, which is the issue core's own DeprecationWarning text cites). The tests here
+    # import the post-rename names, so they cannot run against 0.85.0. 0.86.0 would therefore
+    # satisfy this branch; the floor is 0.87.0 only because it is the latest release at the time
+    # of the bump. It keeps everything 0.83.0 was floored for: the
+    # engine-accessor rework that made the collaborator classes private and the accessors the sole
+    # public API (#1626, #1647), the compute seam that names the missing capability when a backend
+    # is too old (#1669), and the reduce_axis / _SUPPORTED_OPS / _NAN_TABLE re-exports this backend
+    # imports (#1590).
+    "pyramids-core>=0.87.0",
     "dask>=2024.1.0",
     "distributed>=2024.1.0",
     "zarr>=3",
@@ -124,7 +132,7 @@ interop = ["xarray>=2023.1.0"]
 # AND plot via pyramids' `.plot()` (which routes through cleopatra). Kept in its OWN group so the
 # backend itself never declares a plotting stack; mapped to the same-named `viz` pixi feature and
 # added only to the envs that execute the `notebooks` task below.
-viz = ["pyramids-core[viz]>=0.83.0"]
+viz = ["pyramids-core[viz]>=0.87.0"]
 # The MkDocs + mike documentation stack. Resolved by the `docs` pixi environment and the
 # github-pages-mkdocs workflow; mirrors pyramids-mesh. The site lives at `mkdocs.yml` + `docs/`.
 docs = [

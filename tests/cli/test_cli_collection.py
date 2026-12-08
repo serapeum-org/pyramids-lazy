@@ -133,7 +133,7 @@ class TestCollectionStats:
 
 
 class TestCollectionResample:
-    """`pyramids collection resample` — calendar-frequency reduce_time (needs dask)."""
+    """`pyramids collection resample` — calendar-frequency resample (needs dask)."""
 
     pytestmark = pytest.mark.lazy
 

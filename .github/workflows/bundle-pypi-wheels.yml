@@ -106,11 +106,13 @@ on:
 # The core release the wheels build and link against. Pinned, not "latest": the GDAL version is
 # derived from whatever core serves and only the exact tarballs in build.sh's digest table are
 # accepted, so "latest" would fail this workflow on an unrelated PR the moment core bumps GDAL.
-# Bump together with the digest table. 0.83.0 matches the `pyramids-core>=0.83.0` floor in
-# pyproject.toml; the gdal_plugin_path seam this wheel registers through landed in 0.81.0 and is
-# unchanged since. 0.83.0 still resolves GDAL 3.13.3, so PINNED_GDAL_VERSION and every
-# `verify_sha256` key in ci/parquet-plugin/build.sh (all of them keyed on the GDAL/Arrow version,
-# never on the core version) are untouched by this bump.
+# Bump together with the digest table. It is deliberately NOT kept in step with the
+# `pyramids-core` floor in pyproject.toml: this pin only has to serve a core whose GDAL is in the
+# digest table, so the two move for different reasons and may sit at different versions (the
+# floor is currently 0.87.0). The gdal_plugin_path seam this wheel registers through landed in
+# 0.81.0 and is unchanged since. 0.83.0 still resolves GDAL 3.13.3, so PINNED_GDAL_VERSION and
+# every `verify_sha256` key in ci/parquet-plugin/build.sh (all of them keyed on the GDAL/Arrow
+# version, never on the core version) are untouched by this bump.
 env:
   PINNED_CORE_VERSION: "0.83.0"
   # The GDAL the pinned core links. Linux/macOS derive it from the downloaded

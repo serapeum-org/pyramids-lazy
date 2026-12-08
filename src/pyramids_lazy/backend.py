@@ -288,7 +288,7 @@ class LazyComputeBackend:
         return resolve_dask_op(op_name, skipna=skipna)
 
     def build_group_reduction(self, group: Any, op: Any, **kwargs: Any) -> Any:
-        """Back ``DatasetCollection.reduce_time`` per-window reductions (duck-typed).
+        """Back ``DatasetCollection.resample`` per-window reductions (duck-typed).
 
         See :func:`pyramids_lazy._reduce.build_group_reduction`.
         """

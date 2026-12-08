@@ -80,7 +80,7 @@ class TestDatasetLazyPipelines:
         delayed write.
         """
         src = Dataset.read_file(source_tif)
-        lazy = src.io.map_blocks(
+        lazy = src.analysis.map_blocks(
             lambda a: a * 2.0,
             chunks=(5, 6),
             band=0,
@@ -117,7 +117,7 @@ class TestDatasetLazyPipelines:
     def test_to_zarr_preserves_map_blocks_values(self, source_tif, tmp_path):
         """Materialise map_blocks then to_zarr preserves element values."""
         src = Dataset.read_file(source_tif)
-        doubled_arr = src.io.map_blocks(
+        doubled_arr = src.analysis.map_blocks(
             lambda a: a * 2.0,
             chunks=(5, 6),
             band=0,
