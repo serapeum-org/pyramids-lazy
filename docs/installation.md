@@ -74,9 +74,9 @@ Both gaps therefore need a `pyramids-core` change, not a `pyramids-lazy` one.
 
 ### Runtime
 
-- `pyramids-core >= 0.80.0` (provides the `pyramids` import, the `ComputeBackend` contract and the
-  `pyramids.lazy_support` facade; 0.80.0 is the floor because it brands the lazy-vector install
-  hint with this distribution's extra, `pyramids-lazy[parquet]`)
+- `pyramids-core >= 0.87.0` (provides the `pyramids` import, the `ComputeBackend` contract and the
+  `pyramids.lazy_support` facade; the floor tracks the latest release -- see the rationale beside
+  the pin in `pyproject.toml` for what each step of it is needed for)
 - `dask >= 2024.1.0` and `distributed >= 2024.1.0`
 - `zarr >= 3`
 - `fsspec >= 2024.1.0` and `s3fs >= 2024.1.0`
