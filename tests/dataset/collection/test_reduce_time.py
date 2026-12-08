@@ -1,4 +1,4 @@
-"""Tests for :meth:`DatasetCollection.reduce_time` (PY-P).
+"""Tests for :meth:`DatasetCollection.resample` (PY-P).
 
 Buckets a COG time-stack by a pandas frequency, reduces each window through the
 existing ``groupby`` reducer, and returns grid-attached ``Dataset`` objects.
@@ -55,7 +55,7 @@ def daily_times():
 
 
 class TestReduceTime:
-    """Tests for ``DatasetCollection.reduce_time``."""
+    """Tests for ``DatasetCollection.resample``."""
 
     @requires_lazy
     def test_monthly_collapses_to_one_window(self, daily_files, daily_times):
@@ -66,7 +66,7 @@ class TestReduceTime:
             mean 1.5.
         """
         coll = DatasetCollection.from_files(daily_files)
-        result = coll.reduce_time(daily_times, freq="1MS", op="mean")
+        result = coll.resample(daily_times, freq="1MS", op="mean")
         assert len(result) == 1, f"Jan-only data is one month, got {len(result)}"
         _, ds = result[0]
         assert isinstance(ds, Dataset), f"Expected a Dataset, got {type(ds)}"
@@ -82,7 +82,7 @@ class TestReduceTime:
             The output raster matches the source grid exactly.
         """
         coll = DatasetCollection.from_files(daily_files)
-        _, ds = coll.reduce_time(daily_times, freq="1MS", op="mean")[0]
+        _, ds = coll.resample(daily_times, freq="1MS", op="mean")[0]
         assert ds.geotransform == _GEO, f"geotransform not preserved: {ds.geotransform}"
         assert ds.epsg == 4326, f"epsg not preserved: {ds.epsg}"
         assert ds.no_data_value[0] == _NODATA, (
@@ -97,7 +97,7 @@ class TestReduceTime:
             Days 0-1 → mean 0.5, days 2-3 → mean 2.5, in chronological order.
         """
         coll = DatasetCollection.from_files(daily_files)
-        result = coll.reduce_time(daily_times, freq="2D", op="mean")
+        result = coll.resample(daily_times, freq="2D", op="mean")
         assert len(result) == 2, f"Expected 2 windows, got {len(result)}"
         labels = [label for label, _ in result]
         assert labels == sorted(labels), "windows must be sorted by label"
@@ -112,7 +112,7 @@ class TestReduceTime:
             The monthly window is labelled 2022-01-01.
         """
         coll = DatasetCollection.from_files(daily_files)
-        label, _ = coll.reduce_time(daily_times, freq="1MS", op="mean")[0]
+        label, _ = coll.resample(daily_times, freq="1MS", op="mean")[0]
         assert isinstance(label, pd.Timestamp), (
             f"Expected a Timestamp, got {type(label)}"
         )
@@ -126,7 +126,7 @@ class TestReduceTime:
             freq='1MS', op='sum' over 0..3 gives 6.
         """
         coll = DatasetCollection.from_files(daily_files)
-        _, ds = coll.reduce_time(daily_times, freq="1MS", op="sum")[0]
+        _, ds = coll.resample(daily_times, freq="1MS", op="sum")[0]
         assert float(ds.io.read_array()[0, 0]) == pytest.approx(6.0), (
             "sum(0,1,2,3) should be 6"
         )
@@ -144,7 +144,7 @@ class TestReduceTime:
             Over 0..3, min=0 and max=3.
         """
         coll = DatasetCollection.from_files(daily_files)
-        _, ds = coll.reduce_time(daily_times, freq="1MS", op=op)[0]
+        _, ds = coll.resample(daily_times, freq="1MS", op=op)[0]
         assert float(ds.io.read_array()[0, 0]) == pytest.approx(expected), (
             f"{op} mismatch"
         )
@@ -158,7 +158,7 @@ class TestReduceTime:
         """
         coll = DatasetCollection.from_files(daily_files)
         times = ["2022-01-01", "2022-01-02", "2022-02-01", "2022-02-02"]
-        result = coll.reduce_time(times, freq="1MS", op="mean")
+        result = coll.resample(times, freq="1MS", op="mean")
         assert len(result) == 2, "two distinct months → two windows"
         assert float(result[0][1].io.read_array()[0, 0]) == pytest.approx(0.5), (
             "Jan mean of 0,1"
@@ -185,7 +185,7 @@ class TestReduceTime:
             "2022/01/15 09:41:12.500000+00",
             "2022/01/22 09:43:06+00",
         ]
-        result = coll.reduce_time(times, freq="1MS", op="mean")
+        result = coll.resample(times, freq="1MS", op="mean")
         assert len(result) == 1, "all four are one January month → one window"
         assert float(result[0][1].io.read_array()[0, 0]) == pytest.approx(1.5), (
             "mean(0,1,2,3) should be 1.5"
@@ -213,12 +213,12 @@ class TestReduceTime:
         span_days = (parsed.max() - parsed.min()).days + 1
         freq = f"{span_days}D"
 
-        default = coll.reduce_time(times, freq=freq, op="mean")
+        default = coll.resample(times, freq=freq, op="mean")
         assert len(default) == 2, (
             "epoch-anchored bins split the straddling span into two windows"
         )
 
-        anchored = coll.reduce_time(times, freq=freq, op="mean", origin="start")
+        anchored = coll.resample(times, freq=freq, op="mean", origin="start")
         assert len(anchored) == 1, "origin='start' collapses the span to one window"
         assert float(anchored[0][1].io.read_array()[0, 0]) == pytest.approx(1.5), (
             "one window → mean(0,1,2,3) = 1.5"
@@ -241,7 +241,7 @@ class TestReduceTime:
             "2022/01/15 09:00:00-03",
             "2022/01/22 09:00:00+00",
         ]
-        result = coll.reduce_time(times, freq="1MS", op="mean")
+        result = coll.resample(times, freq="1MS", op="mean")
         assert len(result) == 1, "all four map to one January month in UTC"
         label, ds = result[0]
         assert label.tz is not None, "mixed-offset parse should yield a tz-aware label"
@@ -271,10 +271,10 @@ class TestReduceTime:
         span_days = (parsed.max() - parsed.min()).days + 1
         freq = f"{span_days}D"
 
-        default = coll.reduce_time(times, freq=freq, op="mean")
+        default = coll.resample(times, freq=freq, op="mean")
         assert len(default) == 2, "epoch-anchored bins split the naive straddling span"
 
-        anchored = coll.reduce_time(times, freq=freq, op="mean", origin="start")
+        anchored = coll.resample(times, freq=freq, op="mean", origin="start")
         assert len(anchored) == 1, "origin='start' collapses the span to one window"
         label, ds = anchored[0]
         assert label.tz is None, "a naive index keeps naive window labels"
@@ -303,7 +303,7 @@ class TestReduceTime:
             utc=True,
         )
         span_days = (times.max() - times.min()).days + 1
-        result = coll.reduce_time(
+        result = coll.resample(
             times, freq=f"{span_days}D", op="mean", origin=times.min()
         )
         assert len(result) == 1, "a tz-aware Timestamp origin should collapse the span"
@@ -332,7 +332,7 @@ class TestReduceTime:
             ]
         )
         span_days = (times.max() - times.min()).days + 1
-        result = coll.reduce_time(
+        result = coll.resample(
             times, freq=f"{span_days}D", op="mean", origin=times.min()
         )
         assert len(result) == 1, "a naive Timestamp origin should collapse the span"
@@ -363,7 +363,7 @@ class TestReduceTime:
             utc=True,
         )
         span_days = (times.max() - times.min()).days + 1
-        result = coll.reduce_time(
+        result = coll.resample(
             times,
             freq=f"{span_days}D",
             op="mean",
@@ -390,7 +390,7 @@ class TestReduceTime:
             ]
         )
         span_days = (times.max() - times.min()).days + 1
-        result = coll.reduce_time(
+        result = coll.resample(
             times,
             freq=f"{span_days}D",
             op="mean",
@@ -420,7 +420,7 @@ class TestReduceTime:
             ]
         ).tz_localize("Etc/GMT-5")
         span_days = (times.max() - times.min()).days + 1
-        result = coll.reduce_time(
+        result = coll.resample(
             times, freq=f"{span_days}D", op="mean", origin=times.min()
         )
         assert len(result) == 1, "origin should collapse the span for a +05 index"
@@ -452,7 +452,7 @@ class TestReduceTime:
                 "2022-03-28 06:00",
             ]
         ).tz_localize("Europe/Amsterdam")
-        result = coll.reduce_time(times, freq="1D", op="mean", origin="start")
+        result = coll.resample(times, freq="1D", op="mean", origin="start")
         assert len(result) == 3, "three daily windows across the DST transition"
         assert all(label.tz is not None for label, _ in result), "labels stay tz-aware"
         gap_edge_utc = pd.Timestamp("2022-03-27 02:30", tz="UTC")
@@ -480,7 +480,7 @@ class TestReduceTime:
             format="mixed",
             utc=True,
         )
-        result = coll.reduce_time(times, freq="3D", op="mean")
+        result = coll.resample(times, freq="3D", op="mean")
         assert len(result) == 2, "default anchoring is unchanged → still two windows"
         assert all(label.tz is not None for label, _ in result), (
             "default labels stay tz-aware"
@@ -498,7 +498,7 @@ class TestReduceTime:
         coll = DatasetCollection.from_files(daily_files)
         times = ["not a date", "2022-01-02", "2022-01-03", "2022-01-04"]
         with pytest.raises(ValueError, match="unparseable / NaT"):
-            coll.reduce_time(times, freq="1MS", op="mean")
+            coll.resample(times, freq="1MS", op="mean")
 
     @requires_lazy
     def test_invalid_op_raises(self, daily_files, daily_times):
@@ -510,7 +510,7 @@ class TestReduceTime:
         """
         coll = DatasetCollection.from_files(daily_files)
         with pytest.raises(ValueError, match="op must be one of"):
-            coll.reduce_time(daily_times, freq="1MS", op="bogus")
+            coll.resample(daily_times, freq="1MS", op="bogus")
 
     @requires_lazy
     def test_times_length_mismatch_raises(self, daily_files):
@@ -521,7 +521,7 @@ class TestReduceTime:
         """
         coll = DatasetCollection.from_files(daily_files)
         with pytest.raises(ValueError, match="times has 3 entries"):
-            coll.reduce_time(
+            coll.resample(
                 ["2022-01-01", "2022-01-02", "2022-01-03"], freq="1MS", op="mean"
             )
 
@@ -536,7 +536,7 @@ class TestReduceTime:
         coll = DatasetCollection.from_files(daily_files)
         times = [pd.NaT, "2022-01-02", "2022-01-03", "2022-01-04"]
         with pytest.raises(ValueError, match="unparseable / NaT"):
-            coll.reduce_time(times, freq="1MS", op="mean")
+            coll.resample(times, freq="1MS", op="mean")
 
 
 #: Per-pixel time series for the 2x2 holistic-op fixture, in day order. The
@@ -626,7 +626,7 @@ class TestReduceTimeOps:
                 "ignore", "All-NaN slice encountered", RuntimeWarning
             )
             warnings.filterwarnings("ignore", "Mean of empty slice", RuntimeWarning)
-            result = coll.reduce_time(times, freq="1MS", op=op, **kw)
+            result = coll.resample(times, freq="1MS", op=op, **kw)
         assert len(result) == 1, f"one January window expected, got {len(result)}"
         return result[0][1].io.read_array().astype(float)
 
@@ -748,7 +748,7 @@ class TestReduceTimeOps:
         """percentile without q raises ValueError before any reduction."""
         coll = DatasetCollection.from_files(varied_files)
         with pytest.raises(ValueError, match="requires a level q"):
-            coll.reduce_time(daily_times, freq="1MS", op="percentile")
+            coll.resample(daily_times, freq="1MS", op="percentile")
 
     @requires_lazy
     @pytest.mark.parametrize(
@@ -758,18 +758,18 @@ class TestReduceTimeOps:
         """An out-of-range q raises ValueError (0<q<=100 / 0<q<=1)."""
         coll = DatasetCollection.from_files(varied_files)
         with pytest.raises(ValueError, match="q must satisfy"):
-            coll.reduce_time(daily_times, freq="1MS", op=op, q=q)
+            coll.resample(daily_times, freq="1MS", op=op, q=q)
 
     @requires_lazy
     def test_q_refused_for_non_quantile_op(self, varied_files, daily_times):
         """Passing q to an op that takes none raises ValueError."""
         coll = DatasetCollection.from_files(varied_files)
         with pytest.raises(ValueError, match="only valid for"):
-            coll.reduce_time(daily_times, freq="1MS", op="mean", q=50)
+            coll.resample(daily_times, freq="1MS", op="mean", q=50)
 
 
 class TestReduceTimeNoData:
-    """reduce_time's no-data contract: NaN is the only gap; the sentinel is live.
+    """resample's no-data contract: NaN is the only gap; the sentinel is live.
 
     Guards the behaviour #1301's docstring documents (M1/M2): the collection's
     declared numeric sentinel (-9999) is reduced as an ordinary value, while a
@@ -819,7 +819,7 @@ class TestReduceTimeNoData:
             -9999; the NaN-gap pixel (1,0) skips its gap (mean of 2/4/6 = 4).
         """
         coll = DatasetCollection.from_files(sentinel_gap_files)
-        got = coll.reduce_time(daily_times, freq="1MS", op="mean")[0][1].io.read_array()
+        got = coll.resample(daily_times, freq="1MS", op="mean")[0][1].io.read_array()
         got = got.astype(float)
         assert got[0, 0] == pytest.approx((-9999 + 10 + 20 + 30) / 4), (
             "the -9999 sentinel must be reduced as data, not skipped"
@@ -830,7 +830,7 @@ class TestReduceTimeNoData:
 
 
 class TestReduceTimeInMemory:
-    """#1349: reduce_time / .data work on a datasets=-backed (in-memory) collection."""
+    """#1349: resample / .data work on a datasets=-backed (in-memory) collection."""
 
     @pytest.fixture
     def in_memory_scenes(self):
@@ -854,7 +854,7 @@ class TestReduceTimeInMemory:
     def test_in_memory_reduce_does_not_raise(self, in_memory_scenes, daily_times):
         """The exact issue #1349 scenario: a datasets=-backed reduce used to raise."""
         col = self._in_memory(in_memory_scenes, daily_times)
-        windows = col.reduce_time(daily_times, freq="1MS", op="median")
+        windows = col.resample(daily_times, freq="1MS", op="median")
         assert len(windows) == 1, "the four January days collapse to one window"
         assert float(windows[0][1].io.read_array()[0, 0]) == pytest.approx(1.5), (
             "median of 0,1,2,3 is 1.5"
@@ -886,12 +886,8 @@ class TestReduceTimeInMemory:
         """Every op gives the same window as the equivalent file-backed collection."""
         mem = self._in_memory(in_memory_scenes, daily_times)
         disk = DatasetCollection.from_files(daily_files)
-        want = disk.reduce_time(daily_times, freq="1MS", op=op, **kw)[0][
-            1
-        ].io.read_array()
-        got = mem.reduce_time(daily_times, freq="1MS", op=op, **kw)[0][
-            1
-        ].io.read_array()
+        want = disk.resample(daily_times, freq="1MS", op=op, **kw)[0][1].io.read_array()
+        got = mem.resample(daily_times, freq="1MS", op=op, **kw)[0][1].io.read_array()
         np.testing.assert_allclose(
             np.asarray(got, dtype=float), np.asarray(want, dtype=float), equal_nan=True
         )
@@ -909,7 +905,7 @@ class TestReduceTimeInMemory:
             scenes[0], time_length=2, datasets=scenes, time=list(times)
         )
         assert col.data.shape == (2, 2, 3, 3), "band axis must be preserved"
-        mean = col.reduce_time(times, freq="1MS", op="mean")[0][1].io.read_array()
+        mean = col.resample(times, freq="1MS", op="mean")[0][1].io.read_array()
         np.testing.assert_allclose(np.asarray(mean), np.full((2, 3, 3), 2.0))
 
     @requires_lazy
@@ -966,8 +962,8 @@ class TestReduceTimeInMemory:
             scenes[0], time_length=3, datasets=scenes, time=list(times)
         )
         disk = DatasetCollection.from_files(paths)
-        want = disk.reduce_time(times, freq="1MS", op="mean")[0][1].io.read_array()
-        got = mem.reduce_time(times, freq="1MS", op="mean")[0][1].io.read_array()
+        want = disk.resample(times, freq="1MS", op="mean")[0][1].io.read_array()
+        got = mem.resample(times, freq="1MS", op="mean")[0][1].io.read_array()
         np.testing.assert_allclose(
             np.asarray(got, dtype=float), np.asarray(want, dtype=float), equal_nan=True
         )
@@ -1042,7 +1038,7 @@ class TestReduceTimeInMemory:
 
 
 class TestReduceTimeMinCount:
-    """`reduce_time(min_count=)` gates a window with too few valid samples."""
+    """`resample(min_count=)` gates a window with too few valid samples."""
 
     @pytest.fixture
     def sparse_scenes(self):
@@ -1078,9 +1074,9 @@ class TestReduceTimeMinCount:
         Test scenario:
             The one-valid-sample pixel reduces to that value, as it does today.
         """
-        arr = sparse_scenes.reduce_time(jan_times, freq="1MS", op="mean", min_count=0)[
-            0
-        ][1].io.read_array()
+        arr = sparse_scenes.resample(jan_times, freq="1MS", op="mean", min_count=0)[0][
+            1
+        ].io.read_array()
         assert arr[0, 0] == pytest.approx(5.0), "one-sample pixel kept at min_count=0"
         assert arr[1, 1] == pytest.approx(2.0), "three-sample pixel is mean(1,2,3)"
 
@@ -1092,9 +1088,9 @@ class TestReduceTimeMinCount:
             min_count=2 drops the one-sample pixel to NaN while the three-sample
             pixel keeps its mean.
         """
-        arr = sparse_scenes.reduce_time(jan_times, freq="1MS", op="mean", min_count=2)[
-            0
-        ][1].io.read_array()
+        arr = sparse_scenes.resample(jan_times, freq="1MS", op="mean", min_count=2)[0][
+            1
+        ].io.read_array()
         assert np.isnan(arr[0, 0]), "one-sample pixel gated to NaN at min_count=2"
         assert arr[1, 1] == pytest.approx(2.0), "three-sample pixel unaffected"
 
@@ -1105,9 +1101,9 @@ class TestReduceTimeMinCount:
         Test scenario:
             op='median', min_count=2 gates the one-sample pixel to NaN.
         """
-        arr = sparse_scenes.reduce_time(
-            jan_times, freq="1MS", op="median", min_count=2
-        )[0][1].io.read_array()
+        arr = sparse_scenes.resample(jan_times, freq="1MS", op="median", min_count=2)[
+            0
+        ][1].io.read_array()
         assert np.isnan(arr[0, 0]), "median one-sample pixel gated at min_count=2"
         assert arr[1, 1] == pytest.approx(2.0), "median of 1,2,3 is 2"
 
@@ -1120,7 +1116,7 @@ class TestReduceTimeMinCount:
             skipna=False (the one-sample pixel is NaN anyway because a gap
             propagates without skipna).
         """
-        arr = sparse_scenes.reduce_time(
+        arr = sparse_scenes.resample(
             jan_times, freq="1MS", op="mean", skipna=False, min_count=99
         )[0][1].io.read_array()
         assert arr[1, 1] == pytest.approx(2.0), "full pixel kept; min_count ignored"
@@ -1140,7 +1136,7 @@ class TestReduceTimeMinCount:
             Dataset.from_array(s, no_data_value=np.nan, geo_ref=geo) for s in stacks
         ]
         coll = DatasetCollection(scenes[0], time_length=3, datasets=scenes)
-        arr = coll.reduce_time(jan_times, freq="1MS", op="mean", min_count=2)[0][
+        arr = coll.resample(jan_times, freq="1MS", op="mean", min_count=2)[0][
             1
         ].io.read_array()
         assert arr[0, 0] == pytest.approx(15.0), "exactly-at-threshold window kept"
@@ -1165,27 +1161,27 @@ class TestReduceTimeMinCount:
             for v in (5, 7, 9)
         ]
         coll = DatasetCollection(scenes[0], time_length=3, datasets=scenes)
-        kept = coll.reduce_time(jan_times, freq="1MS", op=op, min_count=2)[0][
+        kept = coll.resample(jan_times, freq="1MS", op=op, min_count=2)[0][
             1
         ].io.read_array()
         assert not np.isnan(kept[0, 0]), (
             f"{op} min_count=2 kept (3>=2), got {kept[0, 0]}"
         )
-        gated = coll.reduce_time(jan_times, freq="1MS", op=op, min_count=5)[0][
+        gated = coll.resample(jan_times, freq="1MS", op=op, min_count=5)[0][
             1
         ].io.read_array()
         assert np.isnan(gated[0, 0]), f"{op} window of 3 < min_count 5 gated to NaN"
 
     @requires_lazy
     def test_declared_sentinel_counts_as_valid_sample(self, jan_times):
-        """On reduce_time a numeric sentinel is data, so min_count does not gate it.
+        """On resample a numeric sentinel is data, so min_count does not gate it.
 
         Test scenario:
             A window [10, -9999, -9999] (no-data -9999) keeps three "valid"
             samples because the collection cube treats the sentinel as an ordinary
             value, so min_count=2 does not gate it; the same window with NaN gaps
             ([10, NaN, NaN]) is gated. Documents the per-surface gap model (NetCDF
-            masks the sentinel, reduce_time does not).
+            masks the sentinel, resample does not).
         """
         geo = GeoReference(top_left_corner=(0.0, 1.0), cell_size=1.0, epsg=4326)
 
@@ -1202,13 +1198,13 @@ class TestReduceTimeMinCount:
 
         sentinel = (
             _coll([10.0, -9999.0, -9999.0])
-            .reduce_time(jan_times, freq="1MS", op="mean", min_count=2)[0][1]
+            .resample(jan_times, freq="1MS", op="mean", min_count=2)[0][1]
             .io.read_array()
         )
         assert not np.isnan(sentinel[0, 0]), "sentinel counts as data, so not gated"
         nan_gaps = (
             _coll([10.0, np.nan, np.nan])
-            .reduce_time(jan_times, freq="1MS", op="mean", min_count=2)[0][1]
+            .resample(jan_times, freq="1MS", op="mean", min_count=2)[0][1]
             .io.read_array()
         )
         assert np.isnan(nan_gaps[0, 0]), "NaN gaps leave one sample, so gated"
@@ -1228,4 +1224,4 @@ class TestReduceTimeMinCount:
             -1 raises ValueError; a float and a bool raise TypeError.
         """
         with pytest.raises(exc, match="min_count"):
-            sparse_scenes.reduce_time(jan_times, freq="1MS", op="mean", min_count=bad)
+            sparse_scenes.resample(jan_times, freq="1MS", op="mean", min_count=bad)

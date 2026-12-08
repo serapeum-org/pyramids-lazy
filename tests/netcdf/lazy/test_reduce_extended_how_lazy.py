@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-from pyramids.netcdf.netcdf import NetCDF, Variable
+from pyramids.netcdf.netcdf import Variable
 
 pytestmark = pytest.mark.lazy
 

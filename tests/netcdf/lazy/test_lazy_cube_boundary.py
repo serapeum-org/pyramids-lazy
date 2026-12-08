@@ -139,11 +139,13 @@ class TestSingleVariableBoundary:
         lazy = NetCDF.read_file(MULTIVAR).get_variable("msk_rgn").chunk("auto")
         with pytest.warns(UserWarning, match="materialis"):
             result = lazy.round(-1)
-        # Materialising runs the op on the eager operand, so the result is whatever core's
-        # eager round produces for a pinned single variable: a `Variable` (a whole-container
-        # op returns `NetCDF` — see TestContainerBoundary above).
-        assert isinstance(result, Variable), (
-            f"a data-dependent widening round materialises, got {type(result).__name__}"
+        assert not isinstance(result, LazyNetCDF), (
+            f"a data-dependent widening round materialises, got lazy {type(result).__name__}"
+        )
+        eager = NetCDF.read_file(MULTIVAR).get_variable("msk_rgn").analysis.round(-1)
+        assert isinstance(result, type(eager)), (
+            "the materialised result must carry the eager op's own type, got "
+            f"{type(result).__name__} vs eager {type(eager).__name__}"
         )
 
     @requires_dask
