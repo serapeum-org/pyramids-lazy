@@ -33,9 +33,21 @@ ARROW_PREFIX="$WORK/arrow-prefix"
 # with -j64 is an OOM kill rather than a fast build.
 JOBS="${JOBS:-$(nproc)}"
 [ "$JOBS" -gt 8 ] && JOBS=8
-# --retry-all-errors makes a mid-transfer reset (curl exit 56) retryable; plain --retry does not.
-# -f still fails the build on a 404 (a wrong pin), though --retry-all-errors now also retries it. See #67.
-CURL_OPTS=(-fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30)
+# A mid-transfer reset (curl exit 56) is retryable only by re-invoking curl: manylinux_2_28's curl
+# (7.61.1) predates --retry-all-errors (7.71.0), and plain --retry does not cover exit 56 on any
+# version. curl_retry re-runs curl on ANY failure, version-independently. -f keeps a 404 (a wrong
+# pin) an error -- it is retried, then fails, which only a misconfigured build reaches. See #67.
+CURL_OPTS=(-fsSL --connect-timeout 30)
+curl_retry() {
+    local attempt=1 max=5
+    while true; do
+        curl "${CURL_OPTS[@]}" "$@" && return 0
+        [ "$attempt" -ge "$max" ] && return 1
+        echo "curl failed (attempt ${attempt}/${max}); retrying in 5s..." >&2
+        attempt=$((attempt + 1))
+        sleep 5
+    done
+}
 
 step() { echo; echo "=== $* ==="; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -118,7 +130,7 @@ elif [ -n "$SONAME_GDAL_VERSION" ] && [ "$GDAL_VERSION" != "$SONAME_GDAL_VERSION
 fi
 
 step "2. GDAL $GDAL_VERSION sources (headers + the driver's own CMake project)"
-curl "${CURL_OPTS[@]}" -o gdal.tar.gz \
+curl_retry -o gdal.tar.gz \
     "https://download.osgeo.org/gdal/${GDAL_VERSION}/gdal-${GDAL_VERSION}.tar.gz" \
     || die "GDAL source download failed"
 verify_sha256 "gdal-${GDAL_VERSION}" gdal.tar.gz
@@ -173,7 +185,7 @@ CONDA_SUBDIR="$(conda_subdir_for_plat "$PLAT")" \
     || die "no conda subdir known for $PLAT; cpl_config.h cannot be fetched for it yet"
 CONDA_PKG="libgdal-core-${GDAL_VERSION}-$([ "$CONDA_SUBDIR" = "linux-64" ] \
     && echo hfbddf44_11 || echo hf8750bb_11).conda"
-curl "${CURL_OPTS[@]}" -o "$WORK/libgdal-core.conda" \
+curl_retry -o "$WORK/libgdal-core.conda" \
     "https://conda.anaconda.org/conda-forge/${CONDA_SUBDIR}/${CONDA_PKG}" \
     || die "could not download $CONDA_PKG"
 verify_sha256 "libgdal-core-${GDAL_VERSION}-${CONDA_SUBDIR}" "$WORK/libgdal-core.conda"
@@ -214,7 +226,7 @@ cp "$GDAL_SRC/LICENSE.TXT" "$LICENSE_DIR/GDAL-LICENSE.txt" \
 step "3. minimal Arrow $ARROW_VERSION (only what the driver links)"
 # downloads.apache.org, not the GitHub archive tarball: GitHub generates archives on the
 # fly and they are not byte-stable, so they cannot be pinned by digest at all.
-curl "${CURL_OPTS[@]}" -o arrow.tar.gz \
+curl_retry -o arrow.tar.gz \
     "https://downloads.apache.org/arrow/arrow-${ARROW_VERSION}/apache-arrow-${ARROW_VERSION}.tar.gz" \
     || die "Arrow source download failed"
 verify_sha256 "arrow-${ARROW_VERSION}" arrow.tar.gz
