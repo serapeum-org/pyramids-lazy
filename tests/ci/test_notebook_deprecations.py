@@ -61,6 +61,30 @@ class TestTheExampleNotebooksAreFree:
             f"no notebooks under {EXAMPLES}; the checks below would be vacuous"
         )
 
+    @pytest.mark.parametrize(
+        "spelling",
+        [
+            "out = coll.reduce_time(times, freq='1D')",
+            "out = coll.series.reduce_time(times, freq='1D')",
+            "out = dc.series.reduce_time(t)",
+        ],
+        ids=["flat", "series-facade", "series-facade-short"],
+    )
+    def test_the_reduce_time_pattern_catches_the_facade_spelling_too(self, spelling):
+        """Both `reduce_time` spellings warn upstream, so the registered pattern catches both.
+
+        `_ColSeries.reduce_time` forwards to the deprecated `DatasetCollection.reduce_time`, so
+        `dc.series.reduce_time(...)` is just as deprecated as the flat call. This reads the live
+        `DEPRECATED_CALLS` key rather than a copy of it, so anchoring that pattern on a receiver
+        (`coll.reduce_time(`) fails here instead of silently passing the facade form through.
+        """
+        patterns = [key for key in DEPRECATED_CALLS if "reduce_time" in key]
+        assert patterns, "DEPRECATED_CALLS no longer registers a reduce_time pattern"
+        assert any(pattern in spelling for pattern in patterns), (
+            f"none of the registered reduce_time patterns {patterns} match {spelling!r}; "
+            "anchoring on the flat receiver lets the equally-deprecated series facade through"
+        )
+
     @pytest.mark.parametrize("deprecated", list(DEPRECATED_CALLS))
     def test_no_notebook_uses_the_deprecated_spelling(self, deprecated):
         """Each deprecated spelling is absent from every executed notebook's code cells."""
