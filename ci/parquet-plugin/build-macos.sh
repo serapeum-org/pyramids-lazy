@@ -24,6 +24,22 @@ PKG_PLUGINS="$(cd "$SCRIPT_DIR/../.." && pwd)/src/pyramids_lazy/gdalplugins"
 die() { echo "ERROR: $*" >&2; exit 1; }
 step() { echo; echo "=== $* ==="; }
 
+# A mid-transfer reset (curl exit 56) is retryable only by re-invoking curl: plain --retry does
+# not cover exit 56, and --retry-all-errors is absent on manylinux's curl (build.sh runs there),
+# so all three scripts share one version-independent loop. curl_retry re-runs curl on ANY failure.
+# -f keeps a 404 (a wrong pin) an error -- it is retried, then fails. See #67.
+CURL_OPTS=(-fsSL --connect-timeout 30)
+curl_retry() {
+    local attempt=1 max=5
+    while true; do
+        curl "${CURL_OPTS[@]}" "$@" && return 0
+        [ "$attempt" -ge "$max" ] && return 1
+        echo "curl failed (attempt ${attempt}/${max}); retrying in 5s..." >&2
+        attempt=$((attempt + 1))
+        sleep 5
+    done
+}
+
 mkdir -p "$WORK" "$OUTPUT"
 PY="$(command -v python3.12 || command -v python3)"
 "$PY" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' \
@@ -59,7 +75,7 @@ GDAL_VERSION="${GDAL_VERSION:-$(basename "$CORE_GDAL" | sed -nE 's/.*\.([0-9]+\.
 [ -n "$GDAL_VERSION" ] || die "cannot derive the GDAL version from $(basename "$CORE_GDAL")"
 
 step "2. GDAL $GDAL_VERSION sources + the generated cpl_config.h from conda libgdal-core"
-curl -fsSL -o gdal.tar.gz \
+curl_retry -o gdal.tar.gz \
     "https://download.osgeo.org/gdal/${GDAL_VERSION}/gdal-${GDAL_VERSION}.tar.gz" || die "GDAL source download failed"
 tar -xzf gdal.tar.gz
 GDAL_SRC="$WORK/gdal-${GDAL_VERSION}"
@@ -83,7 +99,7 @@ esac
     || die "could not obtain cpl_config.h for $CONDA_SUBDIR"
 
 step "3. minimal Arrow $ARROW_VERSION"
-curl -fsSL -o arrow.tar.gz \
+curl_retry -o arrow.tar.gz \
     "https://downloads.apache.org/arrow/arrow-${ARROW_VERSION}/apache-arrow-${ARROW_VERSION}.tar.gz" \
     || die "Arrow source download failed"
 tar -xzf arrow.tar.gz

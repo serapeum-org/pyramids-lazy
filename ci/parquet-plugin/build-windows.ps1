@@ -21,6 +21,26 @@ $PkgPlugins = Join-Path (Resolve-Path (Join-Path $ScriptDir "../..")) "src/pyram
 
 New-Item -ItemType Directory -Force -Path $Work, $PkgPlugins | Out-Null
 $py = "python"
+# A mid-transfer reset (curl exit 56) is retryable only by re-invoking curl: plain --retry does
+# not cover exit 56, and --retry-all-errors is absent on manylinux's curl (build.sh runs there),
+# so all three scripts share one version-independent loop. Invoke-CurlRetry re-runs curl on ANY
+# failure and throws if every attempt fails, so a failed download never falls through to tar
+# ($ErrorActionPreference does not stop on a native non-zero exit under Windows PowerShell 5.1).
+# -f keeps a 404 (a wrong pin) an error -- it is retried, then fails. See #67.
+$CurlOpts = @("-fsSL", "--connect-timeout", "30")
+function Invoke-CurlRetry {
+    param(
+        [string]$ErrorMessage,
+        [string[]]$CurlArgs
+    )
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        curl.exe @CurlOpts @CurlArgs
+        if ($LASTEXITCODE -eq 0) { return }
+        if ($attempt -eq 5) { throw $ErrorMessage }
+        Write-Host "curl failed (attempt $attempt/5); retrying in 5s..."
+        Start-Sleep -Seconds 5
+    }
+}
 
 Write-Host "=== 1. download the pyramids-core win_amd64 wheel ==="
 Push-Location $Work
@@ -70,7 +90,8 @@ if ($LASTEXITCODE -ne 0) { throw "could not build an import lib from $($coreGdal
 Write-Host "generated import lib: $gdalLib -> $($coreGdal.Name) ($((Get-Content $def).Count - 2) symbols)"
 
 Write-Host "=== 2. GDAL $gdalVersion sources + cpl_config.h from conda win-64 libgdal-core ==="
-curl.exe -fsSL -o gdal.tar.gz "https://download.osgeo.org/gdal/$gdalVersion/gdal-$gdalVersion.tar.gz"
+$gdalUrl = "https://download.osgeo.org/gdal/$gdalVersion/gdal-$gdalVersion.tar.gz"
+Invoke-CurlRetry -ErrorMessage "GDAL source download failed" -CurlArgs @("-o", "gdal.tar.gz", $gdalUrl)
 tar -xzf gdal.tar.gz
 $gdalSrc = "$Work/gdal-$gdalVersion"
 $genInclude = "$Work/gdal-include"
@@ -98,7 +119,7 @@ $cmakeBin = & $py -c "import cmake, os; print(os.path.join(os.path.dirname(cmake
 $env:PATH = "$cmakeBin;$env:PATH"
 Write-Host "using cmake: $(& cmake --version | Select-Object -First 1)"
 $arrowUrl = "https://downloads.apache.org/arrow/arrow-$ArrowVersion/apache-arrow-$ArrowVersion.tar.gz"
-curl.exe -fsSL -o arrow.tar.gz $arrowUrl
+Invoke-CurlRetry -ErrorMessage "Arrow source download failed" -CurlArgs @("-o", "arrow.tar.gz", $arrowUrl)
 tar -xzf arrow.tar.gz
 $arrowSrc = "$Work/apache-arrow-$ArrowVersion/cpp"
 $arrowPrefix = "$Work/arrow-prefix"
