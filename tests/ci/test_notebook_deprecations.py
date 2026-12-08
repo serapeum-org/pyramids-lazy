@@ -27,7 +27,9 @@ EXAMPLES = REPO_ROOT / "docs" / "examples"
 #: release named in core's warning.
 DEPRECATED_CALLS = {
     ".io.map_blocks": ".analysis.map_blocks (core removes the `io` alias in 0.90.0)",
-    ".reduce_time(": ".resample( (renamed on DatasetCollection; `series.reduce_time` is fine)",
+    # Both spellings warn: `dc.series.reduce_time` forwards to the deprecated
+    # `DatasetCollection.reduce_time`, so the substring below is meant to catch it too.
+    ".reduce_time(": ".resample( or .series.resample( (both reduce_time spellings warn)",
 }
 
 
