@@ -31,6 +31,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import urllib.error
 import zipfile
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -1672,6 +1673,169 @@ class TestFetchCplConfig:
         out = capsys.readouterr().out
         assert "resolved osx-arm64 libgdal-core" in out
         assert "extracted" in out
+
+
+class TestSourceDownloadRetry:
+    """Every GDAL/Arrow source download must survive a transient reset, not die on it.
+
+    Issue #67: the macOS leg of a wheel build died on a single connection reset (curl exit 56)
+    while pulling the GDAL tarball, before any compilation. A mid-transfer reset is retryable
+    only by re-invoking curl -- plain `--retry` does not cover exit 56 on any curl version, and
+    `--retry-all-errors` (curl 7.71.0+) is *absent* on the manylinux_2_28 curl (7.61.1) that
+    `build.sh` runs under, so it is not an option there. All three scripts therefore share one
+    version-independent retry loop (`curl_retry` / `Invoke-CurlRetry`) that re-runs curl on any
+    failure. Running the scripts end to end needs a full `Bundle PyPI Wheels` run, so the retry
+    loop and the Windows throw-before-tar behaviour are pinned here as static assertions, where
+    reverting the fix fails the check.
+    """
+
+    _SCRIPTS = ("build.sh", "build-macos.sh", "build-windows.ps1")
+    _BASH_SCRIPTS = ("build.sh", "build-macos.sh")
+
+    @staticmethod
+    def _text(script: str) -> str:
+        """Return a build script's source text."""
+        return (CI_DIR / script).read_text(encoding="utf-8")
+
+    @pytest.mark.parametrize("script", _SCRIPTS)
+    def test_no_bare_curl_invocation_remains(self, script):
+        """No `curl -fsSL` / `curl.exe -fsSL` that skips the retry loop survives.
+
+        Test scenario:
+            After the fix every download goes through the retry wrapper, and the only literal
+            curl call is inside it (`curl "${CURL_OPTS[@]}"` / `curl.exe @CurlOpts`), so `-fsSL`
+            lives in the option array, never adjacent to `curl`. A reverted script restores a
+            literal `curl -fsSL` download and trips this.
+        """
+        assert not re.search(r"curl(?:\.exe)?\s+-fsSL", self._text(script)), (
+            f"{script} still issues a bare curl -fsSL that skips the retry loop"
+        )
+
+    @pytest.mark.parametrize("script", _SCRIPTS)
+    def test_no_script_uses_retry_all_errors(self, script):
+        """`--retry-all-errors` is curl 7.71.0+; manylinux_2_28's curl (7.61.1) rejects it.
+
+        Test scenario:
+            `build.sh` runs inside manylinux_2_28, whose curl is 7.61.1 -- it exits immediately
+            with `option --retry-all-errors: is unknown`, failing the Linux wheel legs every
+            time. The loop replaces the flag, so no *code* line may pass it (a comment may still
+            explain why it is gone).
+        """
+        code = [
+            line
+            for line in self._text(script).splitlines()
+            if not line.lstrip().startswith("#")
+        ]
+        assert not any("--retry-all-errors" in line for line in code), (
+            f"{script} passes --retry-all-errors, which manylinux's curl 7.61.1 does not support"
+        )
+
+    @pytest.mark.parametrize("script", _BASH_SCRIPTS)
+    def test_bash_scripts_define_and_use_a_retry_loop(self, script):
+        """Each bash script defines `curl_retry` and routes its downloads through it."""
+        text = self._text(script)
+        assert "curl_retry() {" in text, f"{script} defines no curl_retry function"
+        assert "sleep 5" in text, (
+            f"{script}'s curl_retry does not back off between attempts"
+        )
+        assert "curl_retry -o" in text, (
+            f"{script} does not call curl_retry for its downloads"
+        )
+
+    def test_the_windows_script_defines_and_uses_a_retry_loop(self):
+        """build-windows.ps1 defines `Invoke-CurlRetry` and routes both downloads through it."""
+        text = self._text("build-windows.ps1")
+        assert "function Invoke-CurlRetry" in text, (
+            "no Invoke-CurlRetry function defined"
+        )
+        assert "Start-Sleep" in text, (
+            "Invoke-CurlRetry does not back off between attempts"
+        )
+        assert text.count("Invoke-CurlRetry -ErrorMessage") == 2, (
+            "both Windows downloads must go through Invoke-CurlRetry"
+        )
+
+    def test_the_windows_loop_throws_rather_than_falling_through_to_tar(self):
+        """A download whose every attempt fails must throw, never reach `tar`.
+
+        Test scenario:
+            `$ErrorActionPreference = "Stop"` does not stop on a native non-zero exit under
+            Windows PowerShell 5.1 (what `powershell -File` runs), so the retry loop itself must
+            `throw` once the budget is exhausted. Both downloads call it before their `tar -xzf`,
+            so a failed download aborts the script instead of unpacking a file curl never wrote.
+        """
+        text = self._text("build-windows.ps1")
+        assert "throw $ErrorMessage" in text, (
+            "Invoke-CurlRetry must throw when every attempt fails, not return to tar"
+        )
+        assert "curl.exe" not in text.split("function Invoke-CurlRetry", 1)[0], (
+            "a curl.exe call precedes the retry function, bypassing its throw-before-tar guard"
+        )
+
+    @pytest.mark.parametrize("script", _BASH_SCRIPTS)
+    def test_retry_connrefused_is_dropped(self, script):
+        """The loop retries every error, so the narrower `--retry-connrefused` is gone."""
+        assert "--retry-connrefused" not in self._text(script), (
+            f"{script} keeps the now-redundant --retry-connrefused"
+        )
+
+
+class TestSourceFetchRetries:
+    """`fetch_cpl_config.py` retries a transient conda-forge fetch rather than dying on one.
+
+    Its repodata and package downloads go through the same plain mirrors as the tarballs, with no
+    retry of their own; issue #67 gives them a bounded retry (`_fetch`) so one reset does not fail
+    the build. `time.sleep` is patched out so the tests never actually wait.
+    """
+
+    def test_a_transient_error_is_retried_then_succeeds(self, monkeypatch):
+        """Two failures then a success must return the payload, not propagate the first error."""
+        monkeypatch.setattr(fetch_cpl.time, "sleep", lambda _s: None)
+        calls = {"n": 0}
+
+        def _flaky(url):
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise urllib.error.URLError("connection reset by peer")
+            return _FakeResponse(b"payload")
+
+        monkeypatch.setattr(fetch_cpl.urllib.request, "urlopen", _flaky)
+
+        assert fetch_cpl._fetch("https://example.invalid/repodata.json") == b"payload"
+        assert calls["n"] == 3, "the fetch must retry both transient failures"
+
+    def test_the_retry_budget_is_bounded_then_raises(self, monkeypatch):
+        """`retries=2` means three attempts in all, then the last error propagates."""
+        monkeypatch.setattr(fetch_cpl.time, "sleep", lambda _s: None)
+        calls = {"n": 0}
+
+        def _always_fail(url):
+            calls["n"] += 1
+            raise urllib.error.URLError("down")
+
+        monkeypatch.setattr(fetch_cpl.urllib.request, "urlopen", _always_fail)
+
+        with pytest.raises(urllib.error.URLError):
+            fetch_cpl._fetch("https://example.invalid/x", retries=2, delay=0)
+        assert calls["n"] == 3, "retries=2 must make exactly three attempts"
+
+    def test_resolve_reads_repodata_through_the_retrying_fetch(self, monkeypatch):
+        """`resolve` must route repodata through `_fetch`, inheriting the retry."""
+        monkeypatch.setattr(fetch_cpl.time, "sleep", lambda _s: None)
+        seen = {"n": 0}
+
+        def _flaky(url):
+            seen["n"] += 1
+            if seen["n"] == 1:
+                raise urllib.error.URLError("reset")
+            return _FakeResponse(json.dumps(TestFetchCplConfig._REPODATA).encode())
+
+        monkeypatch.setattr(fetch_cpl.urllib.request, "urlopen", _flaky)
+
+        url = fetch_cpl.resolve("3.13.3", "osx-arm64")
+
+        assert url.endswith("libgdal-core-3.13.3-h2_2.tar.bz2")
+        assert seen["n"] == 2, "resolve must retry the transient repodata failure"
 
 
 class TestVerifyCli:
