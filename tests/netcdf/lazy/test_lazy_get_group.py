@@ -1,6 +1,6 @@
 """Tests for the zero-copy lazy get_group view (ARC-12).
 
-`get_group` returns a `Container` that shares the parent's open GDAL dataset and
+`get_group` returns a `NetCDF` that shares the parent's open GDAL dataset and
 reads the sub-group in place, instead of MEM-copying every array. These tests
 cover zero-copy sharing, group-scoped `variable_names` / `meta_data`, correct
 reads (parity with the group-qualified `get_variable` path), nested chaining,
@@ -18,7 +18,7 @@ import pytest
 from numpy.testing import assert_allclose
 from osgeo import gdal
 from pyramids.netcdf import GeoReference
-from pyramids.netcdf.netcdf import Container, NetCDF
+from pyramids.netcdf.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
 
@@ -38,7 +38,7 @@ def _write_grouped_disk(path) -> str:
     return str(path)
 
 
-def _build_grouped_mem() -> Container:
+def _build_grouped_mem() -> NetCDF:
     """Return an in-memory container: root elevation + forecast (nested surface) + analysis."""
     src = gdal.GetDriverByName("MEM").CreateMultiDimensional("test")
     rg = src.GetRootGroup()
@@ -58,7 +58,7 @@ def _build_grouped_mem() -> Container:
     analysis.CreateMDArray("wind_speed", [dim_y, dim_x], dtype).Write(
         np.full((5, 8), 5.5)
     )
-    return Container(src)
+    return NetCDF(src)
 
 
 class TestZeroCopyView:
@@ -71,7 +71,7 @@ class TestZeroCopyView:
         assert view._raster is nc._raster, (
             "group view must share the parent's gdal.Dataset"
         )
-        assert isinstance(view, Container), "group view must be a Container"
+        assert isinstance(view, NetCDF), "group view must be a NetCDF"
         assert view._group_path == "forecast", "view must record its sub-group path"
 
     def test_view_variable_names_are_group_scoped(self):
