@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-from pyramids.netcdf.netcdf import Container, Variable
+from pyramids.netcdf.netcdf import Variable
 
 pytestmark = pytest.mark.lazy
 
@@ -52,7 +52,7 @@ def _masked() -> np.ndarray:
     return np.where(values == NDV, np.nan, values)
 
 
-def _container(values: np.ndarray | None = None) -> Container:
+def _container(values: np.ndarray | None = None) -> NetCDF:
     """An in-memory container holding `values` as variable `v` over `time`."""
     return NetCDF.from_array(
         _values() if values is None else values,
@@ -63,7 +63,7 @@ def _container(values: np.ndarray | None = None) -> Container:
     )
 
 
-def _integer_container(dtype: str, ndv: int | None) -> tuple[Container, np.ndarray]:
+def _integer_container(dtype: str, ndv: int | None) -> tuple[NetCDF, np.ndarray]:
     """An integer-typed `(time, y, x)` container, with the usual two gaps when `ndv` is set."""
     rng = np.random.default_rng(20260916)
     values = rng.integers(0, 3, size=(NT, NY, NX)).astype(dtype)
@@ -80,7 +80,7 @@ def _integer_container(dtype: str, ndv: int | None) -> tuple[Container, np.ndarr
     return container, values
 
 
-def _float_container_without_sentinel(values: np.ndarray) -> Container:
+def _float_container_without_sentinel(values: np.ndarray) -> NetCDF:
     """An in-memory float container that declares no no-data value at all."""
     return NetCDF.from_array(
         values,
