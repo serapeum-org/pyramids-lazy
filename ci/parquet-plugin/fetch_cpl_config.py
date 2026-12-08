@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -23,6 +24,41 @@ _SUMMARY = (
 )
 
 _CHANNEL = "https://conda.anaconda.org/conda-forge"
+
+
+def _fetch(url: str, *, retries: int = 5, delay: float = 5.0) -> bytes:
+    """Read ``url`` and return its bytes, retrying a bounded number of times on any error.
+
+    conda-forge's repodata and package downloads go through the same plain mirrors as the
+    GDAL/Arrow tarballs, with no retry of their own, so a single mid-transfer reset or refused
+    connection would otherwise fail the whole wheel build. This rides one out, mirroring the
+    build scripts' ``curl --retry-all-errors``: every error is retried, so a genuine 404 (a wrong
+    pin) simply exhausts the budget and then raises -- which only a misconfigured build reaches.
+
+    Args:
+        url: The URL to read.
+        retries: Extra attempts after the first, so ``retries + 1`` attempts are made in all.
+        delay: Seconds to wait between attempts.
+
+    Returns:
+        bytes: The response body.
+
+    Raises:
+        OSError: The final error, when every attempt has failed.
+    """
+    for attempt in range(retries + 1):
+        try:
+            with urllib.request.urlopen(url) as response:  # noqa: S310
+                return response.read()
+        except OSError as error:  # URLError / HTTPError / timeouts all subclass OSError
+            if attempt == retries:
+                raise
+            print(
+                f"  fetch failed ({error}); retry {attempt + 1}/{retries} in {delay:.0f}s",
+                file=sys.stderr,
+            )
+            time.sleep(delay)
+    raise AssertionError("unreachable")  # pragma: no cover - loop returns or raises
 
 
 def _load_extractor() -> object:
@@ -48,7 +84,7 @@ def resolve(version: str, subdir: str) -> str:
     Raises:
         SystemExit: If no matching ``libgdal-core`` build exists on that subdir.
     """
-    index = json.load(urllib.request.urlopen(f"{_CHANNEL}/{subdir}/repodata.json"))  # noqa: S310
+    index = json.loads(_fetch(f"{_CHANNEL}/{subdir}/repodata.json"))
     packages = {**index.get("packages", {}), **index.get("packages.conda", {})}
     matches = [
         (meta.get("build_number", 0), filename)
@@ -80,8 +116,7 @@ def main(argv: list[str]) -> int:
     print(f"resolved {subdir} libgdal-core: {url.rsplit('/', 1)[-1]}")
     work = Path(out_dir) / "_libgdal_core.conda"
     work.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(url) as response, open(work, "wb") as handle:  # noqa: S310
-        handle.write(response.read())
+    work.write_bytes(_fetch(url))
     target = _load_extractor().extract(work, Path(out_dir))
     work.unlink(missing_ok=True)
     print(f"extracted {target}")

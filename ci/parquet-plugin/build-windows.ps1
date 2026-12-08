@@ -21,6 +21,9 @@ $PkgPlugins = Join-Path (Resolve-Path (Join-Path $ScriptDir "../..")) "src/pyram
 
 New-Item -ItemType Directory -Force -Path $Work, $PkgPlugins | Out-Null
 $py = "python"
+# --retry-all-errors makes a mid-transfer reset (curl exit 56) retryable; plain --retry does not.
+# -f still fails the build on a 404 (a wrong pin), though --retry-all-errors now also retries it. See #67.
+$CurlOpts = @("-fsSL", "--retry", "5", "--retry-delay", "5", "--retry-all-errors", "--connect-timeout", "30")
 
 Write-Host "=== 1. download the pyramids-core win_amd64 wheel ==="
 Push-Location $Work
@@ -70,7 +73,8 @@ if ($LASTEXITCODE -ne 0) { throw "could not build an import lib from $($coreGdal
 Write-Host "generated import lib: $gdalLib -> $($coreGdal.Name) ($((Get-Content $def).Count - 2) symbols)"
 
 Write-Host "=== 2. GDAL $gdalVersion sources + cpl_config.h from conda win-64 libgdal-core ==="
-curl.exe -fsSL -o gdal.tar.gz "https://download.osgeo.org/gdal/$gdalVersion/gdal-$gdalVersion.tar.gz"
+curl.exe @CurlOpts -o gdal.tar.gz "https://download.osgeo.org/gdal/$gdalVersion/gdal-$gdalVersion.tar.gz"
+if ($LASTEXITCODE -ne 0) { throw "GDAL source download failed" }
 tar -xzf gdal.tar.gz
 $gdalSrc = "$Work/gdal-$gdalVersion"
 $genInclude = "$Work/gdal-include"
@@ -98,7 +102,8 @@ $cmakeBin = & $py -c "import cmake, os; print(os.path.join(os.path.dirname(cmake
 $env:PATH = "$cmakeBin;$env:PATH"
 Write-Host "using cmake: $(& cmake --version | Select-Object -First 1)"
 $arrowUrl = "https://downloads.apache.org/arrow/arrow-$ArrowVersion/apache-arrow-$ArrowVersion.tar.gz"
-curl.exe -fsSL -o arrow.tar.gz $arrowUrl
+curl.exe @CurlOpts -o arrow.tar.gz $arrowUrl
+if ($LASTEXITCODE -ne 0) { throw "Arrow source download failed" }
 tar -xzf arrow.tar.gz
 $arrowSrc = "$Work/apache-arrow-$ArrowVersion/cpp"
 $arrowPrefix = "$Work/arrow-prefix"

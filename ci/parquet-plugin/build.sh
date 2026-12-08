@@ -33,7 +33,9 @@ ARROW_PREFIX="$WORK/arrow-prefix"
 # with -j64 is an OOM kill rather than a fast build.
 JOBS="${JOBS:-$(nproc)}"
 [ "$JOBS" -gt 8 ] && JOBS=8
-CURL_OPTS=(-fsSL --retry 5 --retry-delay 5 --retry-connrefused --connect-timeout 30)
+# --retry-all-errors makes a mid-transfer reset (curl exit 56) retryable; plain --retry does not.
+# -f still fails the build on a 404 (a wrong pin), though --retry-all-errors now also retries it. See #67.
+CURL_OPTS=(-fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30)
 
 step() { echo; echo "=== $* ==="; }
 die() { echo "ERROR: $*" >&2; exit 1; }
