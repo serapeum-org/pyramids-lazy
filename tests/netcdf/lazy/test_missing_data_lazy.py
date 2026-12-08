@@ -9,7 +9,7 @@ from __future__ import annotations
 import dask.array as dask_array
 import numpy as np
 import pytest
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF, NetCDFBase
 
 pytestmark = pytest.mark.lazy
 
@@ -54,7 +54,7 @@ class TestDropna:
             counter, dtype=cells.dtype, meta=np.empty((0, 0, 0), dtype=cells.dtype)
         )
         monkeypatch.setattr(
-            NetCDF, "_materialize_variable_array", staticmethod(lambda *_, **__: lazy)
+            NetCDFBase, "_materialize_variable_array", staticmethod(lambda *_, **__: lazy)
         )
         kept = variable.dropna("time")
         assert counter.computes == 1, f"the graph was computed {counter.computes} times"

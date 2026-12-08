@@ -83,7 +83,7 @@ class TestNcToZarr:
     def test_non_raster_variable_errors(self, tmp_path, monkeypatch, capsys):
         """A variable with no .to_zarr (a labeled array) exits 1 with a clear message."""
         monkeypatch.setattr(
-            cli_netcdf_io.NetCDF, "get_variable", lambda self, *a, **k: object()
+            cli_netcdf_io.NetCDFBase, "get_variable", lambda self, *a, **k: object()
         )
         rc = main(
             ["nc", "export", "zarr", str(_NC), str(tmp_path / "o.zarr"), "--var", "tas"]
