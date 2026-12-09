@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796743380397,
+  "lastUpdate": 1796838452277,
   "repoUrl": "https://github.com/serapeum-org/pyramids-lazy",
   "entries": {
     "Benchmark": [
@@ -994,6 +994,77 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.00029324387928790724",
             "extra": "mean: 9.282605196428381 msec\nrounds: 56"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Mostafa Farrag",
+            "username": "MAfarrag",
+            "email": "moah.farag@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "7126c7f8bf01c40f733149b7db0a8a2b65a8f4d2",
+          "message": "test(ci): guard the threadsafe + API-safe pyramids-core floor against a downgrade (#81)\n\nThe pyramids-core floor is already >=0.87.0 on main, which vendors a threadsafe\nHDF5 (Threadsafety: ON, from 0.83.0 on) and so cannot hit the concurrent NetCDF\nMDArray read segfault. Lock that line in so it cannot silently regress.\n\n- Add tests/ci/test_core_floor.py: parse pyproject.toml and assert every declared\n  pyramids-core floor (the [project] dependency and the viz extra) stays at or\n  above the threadsafe + engine-accessor-API safe line, >=0.83.0. A revert toward\n  the crashing 0.81.0 -- whose vendored HDF5 was built non-threadsafe\n  (Threadsafety: OFF) -- now fails CI instead of shipping.\n- Document the rationale in pyproject.toml's dependency comment: the threadsafe\n  HDF5 guarantee and the #53 / core#1620 linkage, beside the existing API-floor notes.\n\nCloses #53\nRefs serapeum-org/pyramids-core#1620",
+          "timestamp": "2026-12-08T23:04:46Z",
+          "url": "https://github.com/serapeum-org/pyramids-lazy/commit/7126c7f8bf01c40f733149b7db0a8a2b65a8f4d2"
+        },
+        "date": 1796838451376,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_eager",
+            "value": 12828.994853657663,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000012181806373815622",
+            "extra": "mean: 77.94842942936334 usec\nrounds: 3996"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_build",
+            "value": 940.3484329472095,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003371461777008693",
+            "extra": "mean: 1.063435599999707 msec\nrounds: 5"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_compute",
+            "value": 516.9774679097779,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00021246836874618238",
+            "extra": "mean: 1.9343202790697223 msec\nrounds: 301"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_chunk_lazy_cube",
+            "value": 238.3803733887809,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00012752138439292118",
+            "extra": "mean: 4.19497622972959 msec\nrounds: 148"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr",
+            "value": 14.294097082510067,
+            "unit": "iter/sec",
+            "range": "stddev: 0.045932011830051744",
+            "extra": "mean: 69.95894838461517 msec\nrounds: 13"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr_with_overviews",
+            "value": 10.809200181555669,
+            "unit": "iter/sec",
+            "range": "stddev: 0.017017915533086927",
+            "extra": "mean: 92.51378299999983 msec\nrounds: 11"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_read_dataset_from_zarr",
+            "value": 108.25266856211718,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003002894734389894",
+            "extra": "mean: 9.23764756363658 msec\nrounds: 55"
           }
         ]
       }
