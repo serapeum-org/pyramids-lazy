@@ -181,7 +181,11 @@ class TestGuardConstantsUseLocalHint:
         [
             ("pyramids_lazy.netcdf.mfdataset", "_LAZY_IMPORT_ERROR", "dask"),
             ("pyramids_lazy.netcdf.kerchunk.builder", "_H5PY_IMPORT_ERROR", "h5py"),
-            ("pyramids_lazy.netcdf.kerchunk.facade", "_KERCHUNK_IMPORT_ERROR", "kerchunk"),
+            (
+                "pyramids_lazy.netcdf.kerchunk.facade",
+                "_KERCHUNK_IMPORT_ERROR",
+                "kerchunk",
+            ),
             ("pyramids_lazy.raster.zarr", "_ZARR_MISSING", "zarr"),
             ("pyramids_lazy.raster.zarr", "_DASK_MISSING", "dask"),
             ("pyramids_lazy.netcdf.array", "_DASK_MISSING_MESSAGE", "dask"),
