@@ -15,7 +15,7 @@ from pyramids.dataset import Dataset
 from pyramids.dataset.collection import DatasetCollection, _unpack_lazy_timestep
 from pyramids.netcdf import NetCDF
 
-from pyramids_lazy._zarr import _metadata_dict
+from pyramids_lazy.raster.zarr import _metadata_dict
 
 pytestmark = pytest.mark.lazy
 

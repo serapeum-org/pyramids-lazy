@@ -13,7 +13,7 @@ import geopandas as gpd  # noqa: E402
 from shapely.geometry import Point  # noqa: E402
 
 from pyramids_lazy import backend  # noqa: E402
-from pyramids_lazy._lazy_collection import LazyFeatureCollection  # noqa: E402
+from pyramids_lazy.vector.collection import LazyFeatureCollection  # noqa: E402
 
 
 @pytest.fixture

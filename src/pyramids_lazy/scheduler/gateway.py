@@ -6,7 +6,7 @@ provisions one on demand, scales it elastically, and tears it down. This module 
 entry point pyramids-lazy offers for that pattern.
 
 It stays deliberately thin because the backend's compute path is already
-scheduler-agnostic: :func:`pyramids_lazy._reduce.compute` calls ``dask.compute(*arrays)``
+scheduler-agnostic: :func:`pyramids_lazy.collection.reduce.compute` calls ``dask.compute(*arrays)``
 with no scheduler argument, so it runs on whatever scheduler is ambient in the process. A
 ``distributed.Client`` registers itself as that process-wide default when constructed with
 ``set_as_default=True``; :func:`gateway_cluster` creates the cluster, makes its client the
@@ -14,7 +14,7 @@ default, and guarantees teardown — nothing in the compute path has to change.
 
 ``dask-gateway`` is an optional dependency (the ``[gateway]`` extra); it is imported inside
 the context manager so the package imports fine without it, and a caller who lacks it gets
-the branded :class:`~pyramids_lazy._optional.LazyExtraNotInstalled` hint.
+the branded :class:`~pyramids_lazy._bootstrap.optional.LazyExtraNotInstalled` hint.
 """
 
 from __future__ import annotations
@@ -85,14 +85,17 @@ def gateway_cluster(
             ...     pass
             Traceback (most recent call last):
                 ...
-            pyramids_lazy._optional.LazyExtraNotInstalled: ... pyramids-lazy[gateway] ...
+            pyramids_lazy._bootstrap.optional.LazyExtraNotInstalled: ... pyramids-lazy[gateway] ...
 
             ```
     """
     try:
         from dask_gateway import Gateway
     except ImportError as exc:
-        from pyramids_lazy._optional import LazyExtraNotInstalled, gateway_hint
+        from pyramids_lazy._bootstrap.optional import (
+            LazyExtraNotInstalled,
+            gateway_hint,
+        )
 
         raise LazyExtraNotInstalled(
             gateway_hint(

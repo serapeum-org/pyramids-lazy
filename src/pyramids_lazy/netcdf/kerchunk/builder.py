@@ -27,7 +27,7 @@ from typing import Any
 import numpy as np
 from pyramids.lazy_support import import_h5py
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 _H5PY_IMPORT_ERROR = lazy_hint(
     "h5py is required for native kerchunk reference manifests.", "h5py"
@@ -93,7 +93,7 @@ def _to_jsonable(value: Any) -> Any:
     Examples:
         - Decode bytes and squeeze a size-1 array to a scalar:
             ```python
-            >>> from pyramids_lazy._kerchunk_builder import _to_jsonable
+            >>> from pyramids_lazy.netcdf.kerchunk.builder import _to_jsonable
             >>> import numpy as np
             >>> _to_jsonable(b"metres")
             'metres'
@@ -103,7 +103,7 @@ def _to_jsonable(value: Any) -> Any:
             ```
         - Keep a real vector as a list:
             ```python
-            >>> from pyramids_lazy._kerchunk_builder import _to_jsonable
+            >>> from pyramids_lazy.netcdf.kerchunk.builder import _to_jsonable
             >>> import numpy as np
             >>> _to_jsonable(np.array([1, 2, 3], dtype="i4"))
             [1, 2, 3]
@@ -163,7 +163,7 @@ def _basename(path: str) -> str:
     Examples:
         - A nested path keeps only its leaf:
             ```python
-            >>> from pyramids_lazy._kerchunk_builder import _basename
+            >>> from pyramids_lazy.netcdf.kerchunk.builder import _basename
             >>> _basename("/group/x")
             'x'
             >>> _basename("y")
@@ -300,14 +300,14 @@ def _chunk_grid_key(chunk_offset: tuple[int, ...], chunks: list[int]) -> str:
     Examples:
         - A 3-D chunk offset divided by the chunk shape gives the grid key:
             ```python
-            >>> from pyramids_lazy._kerchunk_builder import _chunk_grid_key
+            >>> from pyramids_lazy.netcdf.kerchunk.builder import _chunk_grid_key
             >>> _chunk_grid_key((0, 5, 0), [1, 5, 6])
             '0.1.0'
 
             ```
         - A scalar (no chunks) is always key ``"0"``:
             ```python
-            >>> from pyramids_lazy._kerchunk_builder import _chunk_grid_key
+            >>> from pyramids_lazy.netcdf.kerchunk.builder import _chunk_grid_key
             >>> _chunk_grid_key((), [])
             '0'
 
@@ -501,14 +501,14 @@ def _manifest_refs(manifest: dict[str, Any]) -> dict[str, Any]:
     Examples:
         - A v1 manifest yields its ``refs`` mapping:
             ```python
-            >>> from pyramids_lazy._kerchunk_builder import _manifest_refs
+            >>> from pyramids_lazy.netcdf.kerchunk.builder import _manifest_refs
             >>> _manifest_refs({"version": 1, "refs": {".zgroup": "{}"}})
             {'.zgroup': '{}'}
 
             ```
         - A flat v0 mapping is returned unchanged:
             ```python
-            >>> from pyramids_lazy._kerchunk_builder import _manifest_refs
+            >>> from pyramids_lazy.netcdf.kerchunk.builder import _manifest_refs
             >>> _manifest_refs({".zgroup": "{}"})
             {'.zgroup': '{}'}
 
@@ -529,7 +529,7 @@ def _variable_names(refs: dict[str, Any]) -> list[str]:
     Examples:
         - Only keys with a ``.zarray`` count as variables:
             ```python
-            >>> from pyramids_lazy._kerchunk_builder import _variable_names
+            >>> from pyramids_lazy.netcdf.kerchunk.builder import _variable_names
             >>> _variable_names({"t/.zarray": "{}", "t/.zattrs": "{}", ".zgroup": "{}"})
             ['t']
 
@@ -556,7 +556,7 @@ def _shift_chunk_key(key: str, axis: int, offset: int) -> str:
     Examples:
         - Shift the first axis of a 3-D chunk key by two chunks:
             ```python
-            >>> from pyramids_lazy._kerchunk_builder import _shift_chunk_key
+            >>> from pyramids_lazy.netcdf.kerchunk.builder import _shift_chunk_key
             >>> _shift_chunk_key("0.1.0", 0, 2)
             '2.1.0'
 

@@ -67,7 +67,7 @@ from pyramids.lazy_support import (
     sr_from_epsg,
 )
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 if TYPE_CHECKING:
     from pyramids.dataset import Dataset
@@ -121,21 +121,21 @@ def _agreed_sentinel(no_data_list: list) -> float | None:
     Examples:
         - Bands that agree yield the value:
             ```python
-            >>> from pyramids_lazy._zarr import _agreed_sentinel
+            >>> from pyramids_lazy.raster.zarr import _agreed_sentinel
             >>> _agreed_sentinel([-9999.0, -9999.0, -9999.0])
             -9999.0
 
             ```
         - A band with no sentinel means no agreement, whatever the others say:
             ```python
-            >>> from pyramids_lazy._zarr import _agreed_sentinel
+            >>> from pyramids_lazy.raster.zarr import _agreed_sentinel
             >>> print(_agreed_sentinel([5.0, None]))
             None
 
             ```
         - NaN agrees with NaN, however the two were built:
             ```python
-            >>> from pyramids_lazy._zarr import _agreed_sentinel
+            >>> from pyramids_lazy.raster.zarr import _agreed_sentinel
             >>> import math
             >>> math.isnan(_agreed_sentinel([float("nan"), float("nan")]))
             True
@@ -143,7 +143,7 @@ def _agreed_sentinel(no_data_list: list) -> float | None:
             ```
         - And disagrees with a number:
             ```python
-            >>> from pyramids_lazy._zarr import _agreed_sentinel
+            >>> from pyramids_lazy.raster.zarr import _agreed_sentinel
             >>> print(_agreed_sentinel([float("nan"), 5.0]))
             None
 
@@ -171,14 +171,14 @@ def _same_sentinel(left: float, right: float) -> bool:
     Examples:
         - Equal numbers agree, different ones do not:
             ```python
-            >>> from pyramids_lazy._zarr import _same_sentinel
+            >>> from pyramids_lazy.raster.zarr import _same_sentinel
             >>> _same_sentinel(-9999.0, -9999.0), _same_sentinel(-9999.0, 0.0)
             (True, False)
 
             ```
         - Two separately built NaNs agree, where `==` would say otherwise:
             ```python
-            >>> from pyramids_lazy._zarr import _same_sentinel
+            >>> from pyramids_lazy.raster.zarr import _same_sentinel
             >>> _same_sentinel(float("nan"), float("nan"))
             True
 
@@ -200,7 +200,7 @@ def _is_nan(value: float) -> bool:
     Examples:
         - NaN is, a number and `None` are not:
             ```python
-            >>> from pyramids_lazy._zarr import _is_nan
+            >>> from pyramids_lazy.raster.zarr import _is_nan
             >>> _is_nan(float("nan")), _is_nan(0.0), _is_nan(None)
             (True, False, False)
 
@@ -238,7 +238,7 @@ def _representable(sentinel: float, dtype: str) -> bool:
     Examples:
         - An ordinary sentinel on a float band round-trips:
             ```python
-            >>> from pyramids_lazy._zarr import _representable
+            >>> from pyramids_lazy.raster.zarr import _representable
             >>> _representable(-9999.0, "float32")
             True
 
@@ -246,7 +246,7 @@ def _representable(sentinel: float, dtype: str) -> bool:
         - An already-rounded int64 maximum does not: the rounded value is out
           of range:
             ```python
-            >>> from pyramids_lazy._zarr import _representable
+            >>> from pyramids_lazy.raster.zarr import _representable
             >>> _representable(float(2**63 - 1), "int64")
             False
 
@@ -254,14 +254,14 @@ def _representable(sentinel: float, dtype: str) -> bool:
         - The same limit kept exact does, which is how `_json_sentinel` hands
           it over:
             ```python
-            >>> from pyramids_lazy._zarr import _representable
+            >>> from pyramids_lazy.raster.zarr import _representable
             >>> _representable(2**63 - 1, "int64")
             True
 
             ```
         - A sentinel an integer band can hold is fine:
             ```python
-            >>> from pyramids_lazy._zarr import _representable
+            >>> from pyramids_lazy.raster.zarr import _representable
             >>> _representable(-9999.0, "int32")
             True
 
@@ -310,14 +310,14 @@ def _json_sentinel(value: float) -> float | int:
     Examples:
         - An ordinary sentinel is a float, whichever type it arrived as:
             ```python
-            >>> from pyramids_lazy._zarr import _json_sentinel
+            >>> from pyramids_lazy.raster.zarr import _json_sentinel
             >>> _json_sentinel(-9999), _json_sentinel(-9999.0)
             (-9999.0, -9999.0)
 
             ```
         - One `float` cannot hold stays an exact integer:
             ```python
-            >>> from pyramids_lazy._zarr import _json_sentinel
+            >>> from pyramids_lazy.raster.zarr import _json_sentinel
             >>> _json_sentinel(9007199254740993)
             9007199254740993
 
@@ -325,7 +325,7 @@ def _json_sentinel(value: float) -> float | int:
         - Including the int64 maximum, which `float` rounds up out of range:
             ```python
             >>> import numpy as np
-            >>> from pyramids_lazy._zarr import _json_sentinel
+            >>> from pyramids_lazy.raster.zarr import _json_sentinel
             >>> _json_sentinel(np.int64(2**63 - 1)) == 2**63 - 1
             True
 
@@ -377,7 +377,7 @@ def _metadata_dict(ds: Dataset) -> dict[str, Any]:
             >>> import numpy as np
             >>> from pyramids.base.georeference import GeoReference
             >>> from pyramids.dataset import Dataset
-            >>> from pyramids_lazy._zarr import _metadata_dict
+            >>> from pyramids_lazy.raster.zarr import _metadata_dict
             >>> geo_ref = GeoReference(top_left_corner=(0, 0), cell_size=0.1, epsg=4326)
             >>> agreed = Dataset.from_array(
             ...     np.zeros((2, 4, 4), "float32"), geo_ref=geo_ref, no_data_value=-9999.0
@@ -393,7 +393,7 @@ def _metadata_dict(ds: Dataset) -> dict[str, Any]:
             >>> import numpy as np
             >>> from pyramids.base.georeference import GeoReference
             >>> from pyramids.dataset import Dataset
-            >>> from pyramids_lazy._zarr import _metadata_dict
+            >>> from pyramids_lazy.raster.zarr import _metadata_dict
             >>> geo_ref = GeoReference(top_left_corner=(0, 0), cell_size=0.1, epsg=4326)
             >>> mixed = Dataset.from_array(
             ...     np.zeros((2, 4, 4), "float32"), geo_ref=geo_ref, no_data_value=[-9999.0, 0.0]
@@ -410,7 +410,7 @@ def _metadata_dict(ds: Dataset) -> dict[str, Any]:
             >>> import numpy as np
             >>> from pyramids.base.georeference import GeoReference
             >>> from pyramids.dataset import Dataset
-            >>> from pyramids_lazy._zarr import _metadata_dict
+            >>> from pyramids_lazy.raster.zarr import _metadata_dict
             >>> geo_ref = GeoReference(top_left_corner=(0, 0), cell_size=0.1, epsg=4326)
             >>> packed = Dataset.from_array(
             ...     np.array([[100, -9999]], dtype="int16"), geo_ref=geo_ref, no_data_value=-9999
@@ -602,7 +602,7 @@ def write_dataset_to_zarr(
             >>> from pathlib import Path  # doctest: +SKIP
             >>> import numpy as np  # doctest: +SKIP
             >>> from pyramids.dataset import Dataset, GeoReference  # doctest: +SKIP
-            >>> from pyramids_lazy._zarr import write_dataset_to_zarr  # doctest: +SKIP
+            >>> from pyramids_lazy.raster.zarr import write_dataset_to_zarr  # doctest: +SKIP
             >>> arr = np.arange(16, dtype=np.float32).reshape(4, 4)  # doctest: +SKIP
             >>> ds = Dataset.from_array(
             ...     arr,
@@ -932,7 +932,7 @@ def read_dataset_from_zarr(
             >>> from pathlib import Path  # doctest: +SKIP
             >>> import numpy as np  # doctest: +SKIP
             >>> from pyramids.dataset import Dataset, GeoReference  # doctest: +SKIP
-            >>> from pyramids_lazy._zarr import (
+            >>> from pyramids_lazy.raster.zarr import (
             ...     read_dataset_from_zarr, write_dataset_to_zarr,
             ... )  # doctest: +SKIP
             >>> arr = np.arange(16, dtype=np.float32).reshape(4, 4)  # doctest: +SKIP

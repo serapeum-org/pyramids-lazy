@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 _DASK_MISSING_MESSAGE = lazy_hint(
     "DatasetCollection.data requires the 'dask' dependency.", "dask"

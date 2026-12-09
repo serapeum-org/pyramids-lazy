@@ -40,7 +40,7 @@ import zarr
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 
-from pyramids_lazy._zarr import (
+from pyramids_lazy.raster.zarr import (
     _agreed_sentinel,
     _is_nan,
     _json_sentinel,

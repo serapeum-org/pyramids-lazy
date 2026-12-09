@@ -53,7 +53,7 @@ from pyramids.lazy_support import (
     open_mdarray,
 )
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 _DASK_MISSING_MESSAGE = lazy_hint("dask is required for lazy NetCDF reads.", "dask")
 

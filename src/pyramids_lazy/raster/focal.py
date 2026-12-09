@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 from pyramids.lazy_support import is_lazy
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 _DASK_MISSING_MESSAGE = lazy_hint(
     "Lazy focal filters (chunks=) require the 'dask' dependency.", "dask"

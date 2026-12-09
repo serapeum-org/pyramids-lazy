@@ -14,8 +14,8 @@ from typing import Any
 
 from pyramids.lazy_support import import_pyarrow
 
-from pyramids_lazy._lazy_collection import LazyFeatureCollection
-from pyramids_lazy._optional import import_dask_geopandas, parquet_hint
+from pyramids_lazy._bootstrap.optional import import_dask_geopandas, parquet_hint
+from pyramids_lazy.vector.collection import LazyFeatureCollection
 
 #: Target bytes per dask partition when the caller gives neither npartitions nor chunksize.
 #: ``pyramids.configure_lazy_vector`` tunes this through the backend; core holds no copy of the knob.

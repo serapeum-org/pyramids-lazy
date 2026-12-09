@@ -24,7 +24,7 @@ from pyramids.lazy_support import (
     require_optional,
 )
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 _DASK_MISSING = lazy_hint("to_dask_dataframe() needs dask.", "dask")
 

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from pyramids_lazy._win_dll import plugin_dll_search_dirs
+from pyramids_lazy._bootstrap.win_dll import plugin_dll_search_dirs
 
 
 def _layout(root: Path, *, with_core_libs: bool) -> tuple[Path, str]:

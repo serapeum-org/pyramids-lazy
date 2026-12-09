@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 _DASK_MISSING_MESSAGE = lazy_hint(
     "Lazy raster reads (chunks=) require the 'dask' dependency.", "dask"

@@ -32,8 +32,11 @@ from typing import Any, cast
 
 import numpy as np
 
-from pyramids_lazy._kerchunk_builder import build_single_manifest, combine_manifests
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
+from pyramids_lazy.netcdf.kerchunk.builder import (
+    build_single_manifest,
+    combine_manifests,
+)
 
 _KERCHUNK_IMPORT_ERROR = lazy_hint(
     "kerchunk is required for NetCDF → Zarr reference manifests.", "kerchunk"
@@ -260,7 +263,7 @@ def to_kerchunk(
           pyramids-lazy dependency):
             ```python
             >>> from pathlib import Path  # doctest: +SKIP
-            >>> from pyramids_lazy._kerchunk_facade import to_kerchunk  # doctest: +SKIP
+            >>> from pyramids_lazy.netcdf.kerchunk.facade import to_kerchunk  # doctest: +SKIP
             >>> manifest = to_kerchunk(
             ...     "noah_20240101.nc", "noah_20240101.kerchunk.json",
             ... )  # doctest: +SKIP
@@ -370,7 +373,7 @@ def combine_kerchunk(
         - Combine a year's worth of daily NetCDFs into one manifest:
             ```python
             >>> from pathlib import Path  # doctest: +SKIP
-            >>> from pyramids_lazy._kerchunk_facade import combine_kerchunk  # doctest: +SKIP
+            >>> from pyramids_lazy.netcdf.kerchunk.facade import combine_kerchunk  # doctest: +SKIP
             >>> srcs = sorted(Path("/data/noah").glob("noah_*.nc"))  # doctest: +SKIP
             >>> manifest = combine_kerchunk(
             ...     srcs, "noah_combined.json",

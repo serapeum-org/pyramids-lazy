@@ -27,7 +27,7 @@ import pytest
 # re-raises other ImportErrors, and this module's dask-geopandas guard raises a branded
 # ImportError (not ModuleNotFoundError), which aborted collection in every env without the
 # [parquet] extra.
-_fc_mod = pytest.importorskip("pyramids_lazy._vector_read", exc_type=ImportError)
+_fc_mod = pytest.importorskip("pyramids_lazy.vector.read", exc_type=ImportError)
 
 from pyramids import configure_lazy_vector  # noqa: E402
 

@@ -25,7 +25,7 @@ import pytest
 # import runs at collection time — before the parquet_lazy marker can skip. importorskip it (with
 # exc_type=ImportError, since the backend's guard raises a branded ImportError subclass) so a
 # no-[parquet] env skips this module instead of erroring during collection.
-_vr = pytest.importorskip("pyramids_lazy._vector_read", exc_type=ImportError)
+_vr = pytest.importorskip("pyramids_lazy.vector.read", exc_type=ImportError)
 _LAZY_TARGET_BYTES_PER_PARTITION = _vr._LAZY_TARGET_BYTES_PER_PARTITION
 _resolve_lazy_partitioning = _vr._resolve_lazy_partitioning
 

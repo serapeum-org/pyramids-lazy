@@ -75,7 +75,7 @@ def gateway_hint(lead: str) -> str:
     Examples:
         - The lead is kept verbatim and the gateway extra is the named remedy:
             ```python
-            >>> from pyramids_lazy._optional import gateway_hint
+            >>> from pyramids_lazy._bootstrap.optional import gateway_hint
             >>> hint = gateway_hint("The gateway helper needs 'dask-gateway'.")
             >>> hint.startswith("The gateway helper needs 'dask-gateway'.")
             True
@@ -110,7 +110,7 @@ def lazy_hint(lead: str, package: str) -> str:
     Examples:
         - The lead is kept verbatim at the start and the named library is the pip target:
             ```python
-            >>> from pyramids_lazy._optional import lazy_hint
+            >>> from pyramids_lazy._bootstrap.optional import lazy_hint
             >>> hint = lazy_hint("open_mfdataset requires the 'dask' dependency.", "dask")
             >>> hint.startswith("open_mfdataset requires the 'dask' dependency.")
             True
@@ -123,7 +123,7 @@ def lazy_hint(lead: str, package: str) -> str:
         - A space-joined ``package`` installs several libraries in one command, and no
           core extra or conda line is ever named:
             ```python
-            >>> from pyramids_lazy._optional import lazy_hint
+            >>> from pyramids_lazy._bootstrap.optional import lazy_hint
             >>> hint = lazy_hint("Zarr IO requires the optional deps.", "dask zarr")
             >>> "pip install dask zarr" in hint
             True
@@ -160,7 +160,7 @@ def import_dask_geopandas() -> ModuleType:
     Examples:
         - The result is the `dask_geopandas` module itself, so its API is reached straight off it:
             ```python
-            >>> from pyramids_lazy._optional import import_dask_geopandas
+            >>> from pyramids_lazy._bootstrap.optional import import_dask_geopandas
             >>> module = import_dask_geopandas()  # doctest: +SKIP
             >>> module.__name__  # doctest: +SKIP
             'dask_geopandas'
@@ -171,7 +171,7 @@ def import_dask_geopandas() -> ModuleType:
         - Every call hands back the single module object `sys.modules` already holds, so calling it
           at module scope and again inside a call-time guard costs one import:
             ```python
-            >>> from pyramids_lazy._optional import import_dask_geopandas
+            >>> from pyramids_lazy._bootstrap.optional import import_dask_geopandas
             >>> import_dask_geopandas() is import_dask_geopandas()  # doctest: +SKIP
             True
 

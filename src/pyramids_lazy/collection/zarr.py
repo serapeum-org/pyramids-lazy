@@ -31,7 +31,7 @@ from pyramids.lazy_support import (
     read_geobox,
 )
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 
 def _finalize_collection_metadata(resolved_store: Any, meta: Any, files: list) -> None:

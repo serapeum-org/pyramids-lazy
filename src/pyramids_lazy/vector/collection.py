@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, cast
 import geopandas
 from pyramids.lazy_support import to_fsspec_url
 
-from pyramids_lazy._optional import import_dask_geopandas
+from pyramids_lazy._bootstrap.optional import import_dask_geopandas
 
 if TYPE_CHECKING:
     from pathlib import Path

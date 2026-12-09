@@ -1,8 +1,8 @@
-"""Unit tests for the time-axis reduction builders in ``pyramids_lazy._reduce``."""
+"""Unit tests for the time-axis reduction builders in ``pyramids_lazy.collection.reduce``."""
 
 import pytest
 
-from pyramids_lazy._reduce import resolve_dask_op
+from pyramids_lazy.collection.reduce import resolve_dask_op
 
 
 class TestResolveDaskOp:
