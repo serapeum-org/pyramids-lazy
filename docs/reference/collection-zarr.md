@@ -6,7 +6,7 @@ Backs `DatasetCollection.to_zarr()` and `DatasetCollection.from_zarr()`. The 4-D
 | | |
 |---|---|
 | Backend methods | `write_collection_to_zarr`, `read_collection_from_zarr` |
-| Module | `pyramids_lazy._collection_zarr` |
+| Module | `pyramids_lazy.collection.zarr` |
 | Returns | a `DatasetCollection` on read; `None` (or a `Delayed`) on write |
 
 ```python
@@ -32,13 +32,13 @@ standard readers can reconstruct it.
 
 ## API
 
-::: pyramids_lazy._collection_zarr.write_collection_to_zarr
+::: pyramids_lazy.collection.zarr.write_collection_to_zarr
     options:
         show_root_heading: true
         show_source: true
         heading_level: 3
 
-::: pyramids_lazy._collection_zarr.read_collection_from_zarr
+::: pyramids_lazy.collection.zarr.read_collection_from_zarr
     options:
         show_root_heading: true
         show_source: true

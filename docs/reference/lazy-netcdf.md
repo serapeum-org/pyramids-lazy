@@ -6,7 +6,7 @@ per gridded variable, alongside the eager cube it was built from.
 | | |
 |---|---|
 | Backend method | `build_lazy_cube` |
-| Module | `pyramids_lazy._lazy_cube` |
+| Module | `pyramids_lazy.netcdf.cube` |
 | Returns | `LazyNetCDF` |
 | Public as | `pyramids.netcdf.LazyNetCDF` |
 
@@ -45,13 +45,13 @@ while staying lazy, and `unify_chunks()` re-chunks every variable to a common gr
 
 ## API
 
-::: pyramids_lazy._lazy_cube.LazyNetCDF
+::: pyramids_lazy.netcdf.cube.LazyNetCDF
     options:
         show_root_heading: true
         show_source: true
         heading_level: 3
 
-::: pyramids_lazy._lazy_cube.build_lazy_cube
+::: pyramids_lazy.netcdf.cube.build_lazy_cube
     options:
         show_root_heading: true
         show_source: true

@@ -5,7 +5,7 @@ name: Pure Wheel - Build & Test
 # OS/Python matrix. Runs on merge to main, manual dispatch, and when github-release calls it as a
 # release gate.
 #
-# The import step installs the RELEASED pyramids-core from PyPI and runs `pyramids_lazy._seam`
+# The import step installs the RELEASED pyramids-core from PyPI and runs `pyramids_lazy._bootstrap.seam`
 # against it. This was blocked until core shipped the `pyramids.lazy_support` facade; pyramids-core
 # 0.79.0 published it. The runtime floor is `pyramids-core>=0.80.0` for a separate reason -- 0.80.0
 # brands the lazy-vector install hint with this distribution's extra -- and it likewise guarantees
@@ -131,7 +131,7 @@ jobs:
         os: [ubuntu-latest]
         python-version: ["3.13"]
         extra:
-          - { name: parquet, pip_extra: "parquet", module: "pyramids_lazy._vector_read" }
+          - { name: parquet, pip_extra: "parquet", module: "pyramids_lazy.vector.read" }
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

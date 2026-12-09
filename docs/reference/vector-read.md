@@ -7,7 +7,7 @@ Backs `FeatureCollection.read_file(backend="dask")` and
 | | |
 |---|---|
 | Backend methods | `read_vector_lazy`, `read_vector_parquet_lazy` |
-| Module | `pyramids_lazy._vector_read` |
+| Module | `pyramids_lazy.vector.read` |
 | Needs | `read_file` → `dask-geopandas`; `read_parquet` → `dask-geopandas` **and** `pyarrow` |
 | Returns | `LazyFeatureCollection` |
 
@@ -44,13 +44,13 @@ branches stay in core, which is why a minimal install never evaluates this modul
 
 ## API
 
-::: pyramids_lazy._vector_read.read_file_dask
+::: pyramids_lazy.vector.read.read_file_dask
     options:
         show_root_heading: true
         show_source: true
         heading_level: 3
 
-::: pyramids_lazy._vector_read.read_parquet_dask
+::: pyramids_lazy.vector.read.read_parquet_dask
     options:
         show_root_heading: true
         show_source: true

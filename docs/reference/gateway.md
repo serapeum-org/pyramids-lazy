@@ -8,7 +8,7 @@ down.
 | | |
 |---|---|
 | Public name | `pyramids_lazy.gateway_cluster` |
-| Module | `pyramids_lazy._gateway` |
+| Module | `pyramids_lazy.scheduler.gateway` |
 | Extra | `pip install 'pyramids-lazy[gateway]'` |
 | Yields | a `distributed.Client`, set as the process-wide default scheduler |
 
@@ -39,7 +39,7 @@ Inside a JupyterHub/Pangeo image where the gateway address is configured in the 
 
 ## API
 
-::: pyramids_lazy._gateway.gateway_cluster
+::: pyramids_lazy.scheduler.gateway.gateway_cluster
     options:
         show_root_heading: true
         show_source: true

@@ -6,7 +6,7 @@ coordinates as columns beside the value columns, on a flat index — reading val
 | | |
 |---|---|
 | Backend method | `to_dask_dataframe` |
-| Module | `pyramids_lazy._to_dask_dataframe` |
+| Module | `pyramids_lazy.netcdf.dataframe` |
 | Returns | `dask.dataframe.DataFrame` |
 
 ```python
@@ -22,7 +22,7 @@ Relocated from core's Interop engine — this is the lazy half of it; the eager
 
 ## API
 
-::: pyramids_lazy._to_dask_dataframe.to_dask_dataframe
+::: pyramids_lazy.netcdf.dataframe.to_dask_dataframe
     options:
         show_root_heading: true
         show_source: true
