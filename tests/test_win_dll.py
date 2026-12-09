@@ -17,7 +17,21 @@ from pathlib import Path
 
 import pytest
 
-from pyramids_lazy._bootstrap.win_dll import plugin_dll_search_dirs
+import pyramids_lazy
+from pyramids_lazy._bootstrap.win_dll import bundled_plugin_dir, plugin_dll_search_dirs
+
+
+def test_bundled_plugin_dir_resolves_to_the_package_root() -> None:
+    """`gdalplugins` is located at the package root, not the `_bootstrap` subpackage win_dll lives in.
+
+    win_dll moved into `pyramids_lazy._bootstrap` in #85; if it still took a single `.parent` it
+    would point at `_bootstrap/gdalplugins`, which never exists, so `configure_windows_dll_search`
+    would no-op and the native Windows wheel's plugin would fail to load (WinError 126, #61). This
+    pins the resolution off-Windows, where the wheel-only verify leg cannot.
+    """
+    package_root = Path(pyramids_lazy.__file__).parent
+
+    assert bundled_plugin_dir() == package_root / "gdalplugins"
 
 
 def _layout(root: Path, *, with_core_libs: bool) -> tuple[Path, str]:
