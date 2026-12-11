@@ -18,7 +18,7 @@ from typing import Any, cast
 import numpy as np
 from pyramids.lazy_support import _NAN_TABLE, _SUPPORTED_OPS, reduce_axis
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 _DASK_MISSING_MESSAGE = lazy_hint(
     "DatasetCollection reductions require the 'dask' dependency.", "dask"

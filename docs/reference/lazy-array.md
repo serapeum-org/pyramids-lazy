@@ -16,7 +16,7 @@ package. `Dataset`'s Zarr and kerchunk operations *do* come here — see
 | | |
 |---|---|
 | Backend method | `read_array_lazy` |
-| Module | `pyramids_lazy._lazy` |
+| Module | `pyramids_lazy.netcdf.array` |
 | Returns | `dask.array.Array` |
 
 ```python
@@ -51,13 +51,13 @@ core object's internals.
 
 ## API
 
-::: pyramids_lazy._lazy.build_lazy_array
+::: pyramids_lazy.netcdf.array.build_lazy_array
     options:
         show_root_heading: true
         show_source: true
         heading_level: 3
 
-::: pyramids_lazy._lazy.mask_no_data
+::: pyramids_lazy.netcdf.array.mask_no_data
     options:
         show_root_heading: true
         show_source: true

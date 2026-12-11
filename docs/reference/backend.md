@@ -84,7 +84,7 @@ until the cache is cleared (`clear_compute_backend_cache`).
 The package pins the facade contract at import time and fails loudly — telling the user to upgrade
 `pyramids-core` — rather than later, on a missing attribute deep inside a lazy call.
 
-::: pyramids_lazy._seam.require_core_seam
+::: pyramids_lazy._bootstrap.seam.require_core_seam
     options:
         show_root_heading: true
         show_source: true
@@ -92,7 +92,7 @@ The package pins the facade contract at import time and fails loudly — telling
 
 ## Optional-extra handling
 
-::: pyramids_lazy._optional
+::: pyramids_lazy._bootstrap.optional
     options:
         show_root_heading: true
         show_source: true

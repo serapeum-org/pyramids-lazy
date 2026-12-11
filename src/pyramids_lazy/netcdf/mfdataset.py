@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 if TYPE_CHECKING:
     from pyramids.netcdf import NetCDF
@@ -121,7 +121,7 @@ def open_mfdataset(
     Examples:
         - Stack a single file into a 1-element dask array:
             ```python
-            >>> from pyramids_lazy._mfdataset import open_mfdataset
+            >>> from pyramids_lazy.netcdf.mfdataset import open_mfdataset
             >>> path = "tests/data/netcdf/cf__4v__1d3-3d1__proj__y-desc.nc"
             >>> stack = open_mfdataset([path], "values")
             >>> stack.shape[0]

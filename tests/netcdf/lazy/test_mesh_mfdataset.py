@@ -97,7 +97,7 @@ class TestLaziness:
     @requires_dask
     def test_returns_a_lazy_mesh_dataset(self, tmp_path):
         from pyramids_lazy import LazyMeshDataset
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         lazy = open_mesh_mfdataset(str(tmp_path / "run_*.nc"))
@@ -107,7 +107,7 @@ class TestLaziness:
     def test_a_temporal_variable_is_a_dask_array(self, tmp_path):
         import dask.array as da
 
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         lazy = open_mesh_mfdataset(str(tmp_path / "run_*.nc"))
@@ -117,7 +117,7 @@ class TestLaziness:
 
     @requires_dask
     def test_one_chunk_per_file_by_default(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         lazy = open_mesh_mfdataset(str(tmp_path / "run_*.nc"))
@@ -142,7 +142,7 @@ class TestLaziness:
            loader, not `_load_mesh_variable`, so check 1 would miss it -- populates `_data` and fails
            here.
         """
-        import pyramids_lazy._mesh_mfdataset as mm
+        import pyramids_lazy.mesh.mfdataset as mm
 
         _write_run(tmp_path, dated=True)
         reads = {"n": 0}
@@ -169,7 +169,7 @@ class TestEagerParity:
 
     @requires_dask
     def test_compute_matches_eager_dated_order(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         pattern = str(tmp_path / "run_*.nc")
@@ -181,7 +181,7 @@ class TestEagerParity:
 
     @requires_dask
     def test_compute_matches_eager_sort_false(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         pattern = str(tmp_path / "run_*.nc")
@@ -192,7 +192,7 @@ class TestEagerParity:
 
     @requires_dask
     def test_joined_time_values_match_eager(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         pattern = str(tmp_path / "run_*.nc")
@@ -203,7 +203,7 @@ class TestEagerParity:
 
     @requires_dask
     def test_an_explicit_sequence_is_stacked_in_that_order(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         paths = _write_run(tmp_path, dated=False)
         ordered = [str(paths[2]), str(paths[0]), str(paths[1])]  # t2, t9, t10
@@ -220,7 +220,7 @@ class TestEagerParity:
         849f1abd58): a dated run given out of chronological order must come back in the GIVEN
         order under `sort=False`, not re-stamped into time order. `sort=True` would reorder it.
         """
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         a = tmp_path / "a.nc"
         b = tmp_path / "b.nc"
@@ -257,7 +257,7 @@ class TestEagerParity:
 
     @requires_dask
     def test_a_single_path_is_accepted(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         paths = _write_run(tmp_path, dated=True)
         lazy = open_mesh_mfdataset(str(paths[0])).compute()
@@ -269,7 +269,7 @@ class TestStaticVariables:
 
     @requires_dask
     def test_static_variable_is_not_stacked_but_survives_compute(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_static_and_temporal(tmp_path)
         pattern = str(tmp_path / "run_*.nc")
@@ -290,14 +290,14 @@ class TestRefusals:
 
     @requires_dask
     def test_a_pattern_matching_nothing_is_refused(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         with pytest.raises(ValueError, match="matches no file"):
             open_mesh_mfdataset(str(tmp_path / "absent_*.nc"))
 
     @requires_dask
     def test_an_empty_sequence_is_refused(self):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         with pytest.raises(ValueError, match="nothing to open"):
             open_mesh_mfdataset([])
@@ -306,7 +306,7 @@ class TestRefusals:
     def test_a_file_on_a_different_topology_is_refused(self, tmp_path):
         from pyramids.netcdf.ugrid.dataset import AlignmentError
 
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         good = _write_run(tmp_path, dated=True)[0]
         other = MeshDataset.from_arrays(
@@ -328,7 +328,7 @@ class TestChunks:
 
     @requires_dask
     def test_chunks_rechunks_the_time_axis(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         pattern = str(tmp_path / "run_*.nc")
@@ -373,7 +373,7 @@ class TestAccessors:
 
     @requires_dask
     def test_metadata_accessors_read_from_the_head_file(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_static_and_temporal(tmp_path)
         head = MeshDataset.open_mfdataset(str(tmp_path / "run_*.nc"))
@@ -388,7 +388,7 @@ class TestAccessors:
 
     def test_data_variable_names_alias_warns_and_matches(self, tmp_path):
         """The pre-0.82 ``data_variable_names`` name still works, deprecated."""
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_static_and_temporal(tmp_path)
         lazy = open_mesh_mfdataset(str(tmp_path / "run_*.nc"))
@@ -398,7 +398,7 @@ class TestAccessors:
 
     @requires_dask
     def test_getitem_unknown_variable_raises_plain_keyerror(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         lazy = open_mesh_mfdataset(str(tmp_path / "run_*.nc"))
@@ -410,7 +410,7 @@ class TestAccessors:
 
     @requires_dask
     def test_repr_names_the_temporal_variables(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         text = repr(open_mesh_mfdataset(str(tmp_path / "run_*.nc")))
@@ -419,7 +419,7 @@ class TestAccessors:
 
     @requires_dask
     def test_load_is_an_alias_for_compute(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         pattern = str(tmp_path / "run_*.nc")
@@ -432,7 +432,7 @@ class TestJoinMismatchRefusals:
 
     @requires_dask
     def test_static_in_head_but_temporal_in_another_is_refused(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         a = tmp_path / "a.nc"
         b = tmp_path / "b.nc"
@@ -443,7 +443,7 @@ class TestJoinMismatchRefusals:
 
     @requires_dask
     def test_temporal_in_head_but_static_in_another_is_refused(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         a = tmp_path / "a.nc"
         b = tmp_path / "b.nc"
@@ -454,7 +454,7 @@ class TestJoinMismatchRefusals:
 
     @requires_dask
     def test_mismatched_variable_sets_are_refused(self, tmp_path):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         a = tmp_path / "a.nc"
         b = tmp_path / "b.nc"
@@ -496,7 +496,7 @@ class TestTimeCoordinateJoin:
     def test_a_mix_of_dated_and_undated_files_drops_the_stale_time_values(
         self, tmp_path
     ):
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         a = tmp_path / "a.nc"
         b = tmp_path / "b.nc"
@@ -527,7 +527,7 @@ class TestTimeCoordinateJoin:
         sequence out of time order, the two dated files swap into time order while the middle
         undated file does not move -- matching the eager path exactly.
         """
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         a = tmp_path / "a.nc"
         b = tmp_path / "b.nc"
@@ -566,7 +566,7 @@ class TestTimeCoordinateJoin:
         unchanged as `[9, 5, 2]` under `sort=False` -- the two dated files are NOT re-stamped and
         the undated middle file stays exactly where it was given. Matches the eager path.
         """
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         a = tmp_path / "a.nc"
         b = tmp_path / "b.nc"
@@ -604,7 +604,7 @@ class TestMeshNameSelection:
         `mesh_name` so a multi-topology file reads the same mesh on every block. If it dropped
         `mesh_name`, a wrong name would silently read the default topology instead of raising.
         """
-        import pyramids_lazy._mesh_mfdataset as mm
+        import pyramids_lazy.mesh.mfdataset as mm
 
         path = tmp_path / "a.nc"
         _write_one(
@@ -618,7 +618,7 @@ class TestMeshNameSelection:
     @requires_dask
     def test_open_with_explicit_mesh_name_matches_eager(self, tmp_path):
         """An explicit `mesh_name` stacks that topology and computes to the eager result."""
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         a = tmp_path / "a.nc"
         b = tmp_path / "b.nc"
@@ -632,7 +632,7 @@ class TestMeshNameSelection:
     @requires_dask
     def test_open_with_a_wrong_mesh_name_is_rejected(self, tmp_path):
         """A `mesh_name` naming no topology is refused at open, before any block read."""
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         a = tmp_path / "a.nc"
         _write_one(a, data={"d": [[1.0, 2.0]]}, dims={"d": ("time", "mesh2d_nFaces")})
@@ -649,7 +649,7 @@ class TestMeshNameSelection:
         default topology `mesh_a`, which has no `d_b`, and fail — so this guards the re-selection that
         single-topology tests cannot.
         """
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         paths = [_TWO_TOPOLOGY_FIXTURE, _TWO_TOPOLOGY_FIXTURE]
         lazy = open_mesh_mfdataset(paths, sort=False, mesh_name="mesh_b")
@@ -663,7 +663,7 @@ class TestMeshNameSelection:
     @requires_dask
     def test_the_default_topology_is_the_first_one(self):
         """Opening the two-topology fixture with `mesh_name=None` takes the first mesh (`mesh_a`)."""
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         lazy = open_mesh_mfdataset([_TWO_TOPOLOGY_FIXTURE], sort=False)
         assert lazy.temporal_variable_names == ["d_a"]
@@ -678,7 +678,7 @@ class TestDriverForwarding:
         """`_load_mesh_variable` passes `driver` to `read_file`; an unknown driver is rejected."""
         from pyramids.netcdf.ugrid.dataset import DriverNotExistError
 
-        import pyramids_lazy._mesh_mfdataset as mm
+        import pyramids_lazy.mesh.mfdataset as mm
 
         path = tmp_path / "a.nc"
         _write_one(
@@ -692,7 +692,7 @@ class TestDriverForwarding:
         """`open_mesh_mfdataset` passes `driver` to the initial read; an unknown driver is rejected."""
         from pyramids.netcdf.ugrid.dataset import DriverNotExistError
 
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         path = tmp_path / "a.nc"
         _write_one(
@@ -737,7 +737,7 @@ class TestCoreForwarderIntegration:
         dated sort fired (``t2, t9, t10 -> 2, 9, 10``). An axis-index chunk dict survives the seam
         too.
         """
-        from pyramids_lazy._mesh_mfdataset import LazyMeshDataset
+        from pyramids_lazy.mesh.mfdataset import LazyMeshDataset
 
         _write_run(tmp_path, dated=True)
         glob = str(tmp_path / "run_*.nc")

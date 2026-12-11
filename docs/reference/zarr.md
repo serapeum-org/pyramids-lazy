@@ -6,7 +6,7 @@ recognise a Zarr store.
 | | |
 |---|---|
 | Backend methods | `write_dataset_to_zarr`, `read_dataset_from_zarr`, `classify_zarr_store` |
-| Module | `pyramids_lazy._zarr` |
+| Module | `pyramids_lazy.raster.zarr` |
 | Returns | a `Dataset` on read; `None` on write, or a `dask.delayed.Delayed` when `compute=False` |
 
 ```python
@@ -37,25 +37,25 @@ adopting the first band's value.
 
 ## API
 
-::: pyramids_lazy._zarr.write_dataset_to_zarr
+::: pyramids_lazy.raster.zarr.write_dataset_to_zarr
     options:
         show_root_heading: true
         show_source: true
         heading_level: 3
 
-::: pyramids_lazy._zarr.read_dataset_from_zarr
+::: pyramids_lazy.raster.zarr.read_dataset_from_zarr
     options:
         show_root_heading: true
         show_source: true
         heading_level: 3
 
-::: pyramids_lazy._zarr.classify_zarr_store
+::: pyramids_lazy.raster.zarr.classify_zarr_store
     options:
         show_root_heading: true
         show_source: true
         heading_level: 3
 
-::: pyramids_lazy._zarr.is_cube_store
+::: pyramids_lazy.raster.zarr.is_cube_store
     options:
         show_root_heading: true
         show_source: true

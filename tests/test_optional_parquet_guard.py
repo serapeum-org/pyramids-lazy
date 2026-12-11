@@ -8,8 +8,8 @@ import sys
 import pytest
 
 _LAZY_MODULES = (
-    "pyramids_lazy._vector_read",
-    "pyramids_lazy._lazy_collection",
+    "pyramids_lazy.vector.read",
+    "pyramids_lazy.vector.collection",
     "dask_geopandas",
 )
 
@@ -33,14 +33,14 @@ class TestTheGuardSurvivesAColdImport:
     """Importing the lazy-vector modules without dask-geopandas gives the branded hint."""
 
     def test_importing_vector_read_is_branded(self, without_dask_geopandas):
-        """A cold `import pyramids_lazy._vector_read` names the plugin's parquet extra."""
+        """A cold `import pyramids_lazy.vector.read` names the plugin's parquet extra."""
         with pytest.raises(ImportError, match=r"pyramids-lazy\[parquet\]"):
-            import pyramids_lazy._vector_read  # noqa: F401
+            import pyramids_lazy.vector.read  # noqa: F401
 
     def test_importing_lazy_collection_is_branded(self, without_dask_geopandas):
-        """A cold `import pyramids_lazy._lazy_collection` names the plugin's parquet extra."""
+        """A cold `import pyramids_lazy.vector.collection` names the plugin's parquet extra."""
         with pytest.raises(ImportError, match=r"pyramids-lazy\[parquet\]"):
-            import pyramids_lazy._lazy_collection  # noqa: F401
+            import pyramids_lazy.vector.collection  # noqa: F401
 
 
 class TestTheGuardsExceptionType:
@@ -55,7 +55,7 @@ class TestTheGuardsExceptionType:
             ImportError here turns "extra not installed" into a hard error for all of them, which
             once aborted collection across pyramids-core's entire matrix.
         """
-        from pyramids_lazy._optional import LazyExtraNotInstalled
+        from pyramids_lazy._bootstrap.optional import LazyExtraNotInstalled
 
         assert issubclass(LazyExtraNotInstalled, ModuleNotFoundError), (
             "must stay a ModuleNotFoundError subclass"
@@ -64,7 +64,7 @@ class TestTheGuardsExceptionType:
     def test_a_bare_importorskip_skips_on_it(self, without_dask_geopandas):
         """importorskip with no exc_type skips, rather than re-raising, on a cold import."""
         with pytest.raises(pytest.skip.Exception):
-            pytest.importorskip("pyramids_lazy._vector_read")
+            pytest.importorskip("pyramids_lazy.vector.read")
 
 
 class TestLazyHint:
@@ -84,7 +84,7 @@ class TestLazyHint:
             ``lazy_hint(lead, "dask")`` renders a ``pip install dask`` line so the remedy
             targets the one dependency that is actually absent.
         """
-        from pyramids_lazy._optional import lazy_hint
+        from pyramids_lazy._bootstrap.optional import lazy_hint
 
         message = lazy_hint(
             "open_mfdataset requires the optional 'dask' dependency.", "dask"
@@ -99,7 +99,7 @@ class TestLazyHint:
             so the hint must offer ``pip install --force-reinstall pyramids-lazy`` as the
             fallback.
         """
-        from pyramids_lazy._optional import lazy_hint
+        from pyramids_lazy._bootstrap.optional import lazy_hint
 
         message = lazy_hint("Zarr IO requires the optional 'zarr' dependency.", "zarr")
         assert "pip install --force-reinstall pyramids-lazy" in message, (
@@ -113,7 +113,7 @@ class TestLazyHint:
             The composer prefixes the install block with the caller's lead unchanged, so the
             operation that needed the dependency is named first.
         """
-        from pyramids_lazy._optional import lazy_hint
+        from pyramids_lazy._bootstrap.optional import lazy_hint
 
         lead = "DatasetCollection.to_zarr requires the optional 'zarr' dependency."
         message = lazy_hint(lead, "zarr")
@@ -126,7 +126,7 @@ class TestLazyHint:
             The ``_zarr`` guard needs both dask and zarr, so ``lazy_hint(lead, "dask zarr")``
             must render a single ``pip install dask zarr`` line rather than two commands.
         """
-        from pyramids_lazy._optional import lazy_hint
+        from pyramids_lazy._bootstrap.optional import lazy_hint
 
         message = lazy_hint("Zarr IO requires the optional deps.", "dask zarr")
         assert "pip install dask zarr" in message, (
@@ -140,7 +140,7 @@ class TestLazyHint:
             The message must not mention ``pyramids-core[lazy]`` (wrong package, and removed by
             core#1565) nor a ``conda install`` line (pyramids-lazy is not on conda-forge).
         """
-        from pyramids_lazy._optional import lazy_hint
+        from pyramids_lazy._bootstrap.optional import lazy_hint
 
         message = lazy_hint(
             "open_mfdataset requires the optional 'dask' dependency.", "dask"
@@ -157,7 +157,7 @@ class TestLazyHint:
             Three newline-separated lines: ``<lead> ...``, the ``- PyPI:`` line, and the
             ``- or repair:`` line.
         """
-        from pyramids_lazy._optional import lazy_hint
+        from pyramids_lazy._bootstrap.optional import lazy_hint
 
         lines = lazy_hint("Needed.", "dask").split("\n")
         assert len(lines) == 3, f"expected a 3-line block, got {len(lines)}: {lines!r}"
@@ -179,14 +179,18 @@ class TestGuardConstantsUseLocalHint:
     @pytest.mark.parametrize(
         "module_name, attr, package",
         [
-            ("pyramids_lazy._mfdataset", "_LAZY_IMPORT_ERROR", "dask"),
-            ("pyramids_lazy._kerchunk_builder", "_H5PY_IMPORT_ERROR", "h5py"),
-            ("pyramids_lazy._kerchunk_facade", "_KERCHUNK_IMPORT_ERROR", "kerchunk"),
-            ("pyramids_lazy._zarr", "_ZARR_MISSING", "zarr"),
-            ("pyramids_lazy._zarr", "_DASK_MISSING", "dask"),
-            ("pyramids_lazy._lazy", "_DASK_MISSING_MESSAGE", "dask"),
-            ("pyramids_lazy._lazy_cube", "_DASK_MISSING", "dask"),
-            ("pyramids_lazy._to_dask_dataframe", "_DASK_MISSING", "dask"),
+            ("pyramids_lazy.netcdf.mfdataset", "_LAZY_IMPORT_ERROR", "dask"),
+            ("pyramids_lazy.netcdf.kerchunk.builder", "_H5PY_IMPORT_ERROR", "h5py"),
+            (
+                "pyramids_lazy.netcdf.kerchunk.facade",
+                "_KERCHUNK_IMPORT_ERROR",
+                "kerchunk",
+            ),
+            ("pyramids_lazy.raster.zarr", "_ZARR_MISSING", "zarr"),
+            ("pyramids_lazy.raster.zarr", "_DASK_MISSING", "dask"),
+            ("pyramids_lazy.netcdf.array", "_DASK_MISSING_MESSAGE", "dask"),
+            ("pyramids_lazy.netcdf.cube", "_DASK_MISSING", "dask"),
+            ("pyramids_lazy.netcdf.dataframe", "_DASK_MISSING", "dask"),
         ],
     )
     def test_constant_names_its_library_and_repair_line(

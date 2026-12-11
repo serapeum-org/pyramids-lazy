@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 from pyramids.lazy_support import _is_in_memory, _public_spatial_names, import_dask
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 #: The cell-wise ops core moved onto the ``analysis`` accessor in 0.83.0 (pyramids-core#1647).
 #: ``_compose_cellwise`` also receives operator dunders from :meth:`LazyNetCDF._binary_op` /

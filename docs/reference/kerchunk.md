@@ -8,7 +8,7 @@ source files; no pixel data is moved.
 | | |
 |---|---|
 | Backend methods | `to_kerchunk`, `combine_kerchunk` |
-| Modules | `pyramids_lazy._kerchunk_facade`, `pyramids_lazy._kerchunk_builder` |
+| Modules | `pyramids_lazy.netcdf.kerchunk.facade`, `pyramids_lazy.netcdf.kerchunk.builder` |
 | Returns | the manifest `dict` (also written to `output_path`) |
 
 ```python
@@ -34,13 +34,13 @@ raises a clear `ValueError` rather than producing a subtly wrong manifest.
 
 ## API
 
-::: pyramids_lazy._kerchunk_facade.to_kerchunk
+::: pyramids_lazy.netcdf.kerchunk.facade.to_kerchunk
     options:
         show_root_heading: true
         show_source: true
         heading_level: 3
 
-::: pyramids_lazy._kerchunk_facade.combine_kerchunk
+::: pyramids_lazy.netcdf.kerchunk.facade.combine_kerchunk
     options:
         show_root_heading: true
         show_source: true
@@ -48,13 +48,13 @@ raises a clear `ValueError` rather than producing a subtly wrong manifest.
 
 ### The native builder
 
-::: pyramids_lazy._kerchunk_builder.build_single_manifest
+::: pyramids_lazy.netcdf.kerchunk.builder.build_single_manifest
     options:
         show_root_heading: true
         show_source: true
         heading_level: 4
 
-::: pyramids_lazy._kerchunk_builder.combine_manifests
+::: pyramids_lazy.netcdf.kerchunk.builder.combine_manifests
     options:
         show_root_heading: true
         show_source: true

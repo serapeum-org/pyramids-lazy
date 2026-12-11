@@ -4,7 +4,7 @@ The lazy vector type returned by the [lazy vector reads](vector-read.md).
 
 | | |
 |---|---|
-| Module | `pyramids_lazy._lazy_collection` |
+| Module | `pyramids_lazy.vector.collection` |
 | Public as | `pyramids.feature.LazyFeatureCollection` |
 | Extra required | `parquet` (`pyarrow`, `dask-geopandas`) |
 
@@ -32,7 +32,7 @@ distributed worker preserves the type.
 
 ## API
 
-::: pyramids_lazy._lazy_collection.LazyFeatureCollection
+::: pyramids_lazy.vector.collection.LazyFeatureCollection
     options:
         show_root_heading: true
         show_source: true

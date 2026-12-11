@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from pyramids_lazy._seam import (
+from pyramids_lazy._bootstrap.seam import (
     REQUIRED_LAZY_SUPPORT_API_VERSION,
     require_core_seam,
 )

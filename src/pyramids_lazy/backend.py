@@ -50,7 +50,7 @@ class LazyComputeBackend:
         that go with it) to this, instead of importing ``pyramids_lazy`` itself, so the entry-point
         seam stays honest about which backend is installed.
         """
-        from pyramids_lazy._lazy_cube import LazyNetCDF
+        from pyramids_lazy.netcdf.cube import LazyNetCDF
 
         return LazyNetCDF
 
@@ -67,7 +67,7 @@ class LazyComputeBackend:
         cube work that never needed vectors at all. As a method the import is deferred to the call,
         where the branded hint is the right answer.
         """
-        from pyramids_lazy._lazy_collection import LazyFeatureCollection
+        from pyramids_lazy.vector.collection import LazyFeatureCollection
 
         return LazyFeatureCollection
 
@@ -80,13 +80,13 @@ class LazyComputeBackend:
         spatial-dim orientation, manager hook, cloud env) is done by core and forwarded in
         ``kwargs`` to :func:`build_lazy_array`.
         """
-        from pyramids_lazy._lazy import build_lazy_array
+        from pyramids_lazy.netcdf.array import build_lazy_array
 
         return build_lazy_array(chunks=chunks, lock=lock, **kwargs)
 
     def build_lazy_cube(self, netcdf: Any, chunks: Any) -> Any:
         """Build the lazy cube view for ``NetCDF.chunk`` (returns a ``LazyNetCDF``)."""
-        from pyramids_lazy._lazy_cube import build_lazy_cube
+        from pyramids_lazy.netcdf.cube import build_lazy_cube
 
         return build_lazy_cube(netcdf, chunks)
 
@@ -94,7 +94,7 @@ class LazyComputeBackend:
         self, netcdf: Any, *, variables: Any, dropna: bool, chunks: Any
     ) -> Any:
         """Back ``NetCDF.to_dask_dataframe``."""
-        from pyramids_lazy._to_dask_dataframe import to_dask_dataframe
+        from pyramids_lazy.netcdf.dataframe import to_dask_dataframe
 
         return to_dask_dataframe(
             netcdf, variables=variables, dropna=dropna, chunks=chunks
@@ -102,19 +102,19 @@ class LazyComputeBackend:
 
     def to_kerchunk(self, source: Any, output_path: Any, **kwargs: Any) -> dict:
         """Back ``NetCDF.to_kerchunk`` (single-file kerchunk manifest)."""
-        from pyramids_lazy._kerchunk_facade import to_kerchunk
+        from pyramids_lazy.netcdf.kerchunk.facade import to_kerchunk
 
         return to_kerchunk(source, output_path, **kwargs)
 
     def combine_kerchunk(self, paths: Any, output_path: Any, **kwargs: Any) -> dict:
         """Back ``NetCDF.combine_kerchunk`` / ``DatasetCollection.to_kerchunk``."""
-        from pyramids_lazy._kerchunk_facade import combine_kerchunk
+        from pyramids_lazy.netcdf.kerchunk.facade import combine_kerchunk
 
         return combine_kerchunk(paths, output_path, **kwargs)
 
     def open_mfdataset(self, paths: Any, variable: Any, **kwargs: Any) -> Any:
         """Back ``NetCDF.open_mfdataset`` (dask-stacked multi-file read)."""
-        from pyramids_lazy._mfdataset import open_mfdataset
+        from pyramids_lazy.netcdf.mfdataset import open_mfdataset
 
         return open_mfdataset(paths, variable, **kwargs)
 
@@ -125,10 +125,10 @@ class LazyComputeBackend:
         :meth:`classify_zarr_store` and deliberately **not** a ``ComputeBackend`` Protocol member:
         the Protocol is ``runtime_checkable`` and core drops any backend failing its structural
         ``isinstance`` check, so adding a method there would reject every already-released plugin.
-        Returns a :class:`~pyramids_lazy._mesh_mfdataset.LazyMeshDataset`; see
+        Returns a :class:`~pyramids_lazy.mesh.mfdataset.LazyMeshDataset`; see
         serapeum-org/pyramids-core#1458.
         """
-        from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
 
         return open_mesh_mfdataset(paths, **kwargs)
 
@@ -144,19 +144,19 @@ class LazyComputeBackend:
         until someone wires that forwarding; it is kept for parity and that future use. An additive,
         duck-typed accessor core would reach via ``getattr`` -- see :meth:`open_mesh_mfdataset`.
         """
-        from pyramids_lazy._mesh_mfdataset import LazyMeshDataset
+        from pyramids_lazy.mesh.mfdataset import LazyMeshDataset
 
         return LazyMeshDataset
 
     def write_dataset_to_zarr(self, dataset: Any, store: Any, **kwargs: Any) -> Any:
         """Back ``Dataset.to_zarr``."""
-        from pyramids_lazy._zarr import write_dataset_to_zarr
+        from pyramids_lazy.raster.zarr import write_dataset_to_zarr
 
         return write_dataset_to_zarr(dataset, store, **kwargs)
 
     def read_dataset_from_zarr(self, store: Any, **kwargs: Any) -> Any:
         """Back ``Dataset.from_zarr`` (returns a ``Dataset``)."""
-        from pyramids_lazy._zarr import read_dataset_from_zarr
+        from pyramids_lazy.raster.zarr import read_dataset_from_zarr
 
         return read_dataset_from_zarr(store, **kwargs)
 
@@ -170,7 +170,7 @@ class LazyComputeBackend:
         ``zarr`` package, which lives here, so the classification does too. An unreadable or foreign
         store is reported as ``"other"`` (never raises) so core falls back to GDAL.
         """
-        from pyramids_lazy._zarr import classify_zarr_store
+        from pyramids_lazy.raster.zarr import classify_zarr_store
 
         return classify_zarr_store(store, storage_options)
 
@@ -178,7 +178,7 @@ class LazyComputeBackend:
         self, collection: Any, store: Any, **kwargs: Any
     ) -> Any:
         """Back ``DatasetCollection.to_zarr``."""
-        from pyramids_lazy._collection_zarr import write_collection_to_zarr
+        from pyramids_lazy.collection.zarr import write_collection_to_zarr
 
         return write_collection_to_zarr(collection, store, **kwargs)
 
@@ -186,19 +186,19 @@ class LazyComputeBackend:
         self, collection_cls: Any, store: Any, **kwargs: Any
     ) -> Any:
         """Back ``DatasetCollection.from_zarr`` (returns a ``DatasetCollection``)."""
-        from pyramids_lazy._collection_zarr import read_collection_from_zarr
+        from pyramids_lazy.collection.zarr import read_collection_from_zarr
 
         return read_collection_from_zarr(collection_cls, store, **kwargs)
 
     def read_vector_lazy(self, source: Any, **kwargs: Any) -> Any:
         """Back ``FeatureCollection.read_file(backend="dask")``."""
-        from pyramids_lazy._vector_read import read_file_dask
+        from pyramids_lazy.vector.read import read_file_dask
 
         return read_file_dask(source, **kwargs)
 
     def read_vector_parquet_lazy(self, source: Any, **kwargs: Any) -> Any:
         """Back ``FeatureCollection.read_parquet(backend="dask")``."""
-        from pyramids_lazy._vector_read import read_parquet_dask
+        from pyramids_lazy.vector.read import read_parquet_dask
 
         return read_parquet_dask(source, **kwargs)
 
@@ -206,13 +206,13 @@ class LazyComputeBackend:
         """Back the Dataset/DatasetCollection deferred paths (``compute=False``).
 
         Wraps an eager pyramids-core body (``to_file`` / reproject / align) in ``dask.delayed``;
-        see :func:`pyramids_lazy._deferred.delayed`. An **additive, duck-typed** capability core
+        see :func:`pyramids_lazy._bootstrap.deferred.delayed`. An **additive, duck-typed** capability core
         reaches via ``getattr`` (``require_backend_method``) — deliberately **not** a
         ``ComputeBackend`` Protocol member, like :meth:`classify_zarr_store` /
         :meth:`open_mesh_mfdataset`, so a backend predating it is not rejected by core's structural
         ``isinstance`` check.
         """
-        from pyramids_lazy._deferred import delayed
+        from pyramids_lazy._bootstrap.deferred import delayed
 
         return delayed(func, *args, **kwargs)
 
@@ -221,9 +221,9 @@ class LazyComputeBackend:
 
         Additive, duck-typed capability reached via ``getattr`` — not a ``ComputeBackend`` Protocol
         member. Tiles core's no-data-aware kernel with ``dask.array.map_overlap``; see
-        :func:`pyramids_lazy._focal.focal_lazy`.
+        :func:`pyramids_lazy.raster.focal.focal_lazy`.
         """
-        from pyramids_lazy._focal import focal_lazy
+        from pyramids_lazy.raster.focal import focal_lazy
 
         return focal_lazy(source, guarded, depth=depth, dtype=dtype)
 
@@ -234,9 +234,9 @@ class LazyComputeBackend:
         member — that assembles the dask graph from the pieces core prepared (manager, lock, shape,
         dtype) over the pickle-safe ``_read_chunk`` reader. Distinct from :meth:`read_array_lazy`,
         which reads an MDArray *variable* (NetCDF); this reads classic raster bands. See
-        :func:`pyramids_lazy._raster_read.read_raster_array_lazy`.
+        :func:`pyramids_lazy.raster.read.read_raster_array_lazy`.
         """
-        from pyramids_lazy._raster_read import read_raster_array_lazy
+        from pyramids_lazy.raster.read import read_raster_array_lazy
 
         return read_raster_array_lazy(read_chunk, **kwargs)
 
@@ -244,36 +244,36 @@ class LazyComputeBackend:
         """Back ``Dataset.map_blocks(chunks=)``.
 
         Additive, duck-typed capability reached via ``getattr``. See
-        :func:`pyramids_lazy._raster_read.map_blocks_lazy`.
+        :func:`pyramids_lazy.raster.read.map_blocks_lazy`.
         """
-        from pyramids_lazy._raster_read import map_blocks_lazy
+        from pyramids_lazy.raster.read import map_blocks_lazy
 
         return map_blocks_lazy(func, source, **kwargs)
 
     def read_zarr_cube(self, store: Any, **kwargs: Any) -> Any:
         """Back the Zarr-backed arm of ``DatasetCollection.data`` (duck-typed).
 
-        See :func:`pyramids_lazy._collection_cube.read_zarr_cube`.
+        See :func:`pyramids_lazy.collection.cube.read_zarr_cube`.
         """
-        from pyramids_lazy._collection_cube import read_zarr_cube
+        from pyramids_lazy.collection.cube import read_zarr_cube
 
         return read_zarr_cube(store, **kwargs)
 
     def stack_lazy(self, arrays: Any, *, axis: int = 0) -> Any:
         """Back ``DatasetCollection.data``'s time-axis stack (duck-typed).
 
-        See :func:`pyramids_lazy._collection_cube.stack_lazy`.
+        See :func:`pyramids_lazy.collection.cube.stack_lazy`.
         """
-        from pyramids_lazy._collection_cube import stack_lazy
+        from pyramids_lazy.collection.cube import stack_lazy
 
         return stack_lazy(arrays, axis=axis)
 
     def from_array_lazy(self, array: Any, *, chunks: Any) -> Any:
         """Back the in-memory arm of ``DatasetCollection.data`` (duck-typed).
 
-        See :func:`pyramids_lazy._collection_cube.from_array_lazy`.
+        See :func:`pyramids_lazy.collection.cube.from_array_lazy`.
         """
-        from pyramids_lazy._collection_cube import from_array_lazy
+        from pyramids_lazy.collection.cube import from_array_lazy
 
         return from_array_lazy(array, chunks=chunks)
 
@@ -281,27 +281,27 @@ class LazyComputeBackend:
         """Back ``DatasetCollection`` associative time reductions (duck-typed).
 
         Returns the ``dask.array`` reduction callable; see
-        :func:`pyramids_lazy._reduce.resolve_dask_op`.
+        :func:`pyramids_lazy.collection.reduce.resolve_dask_op`.
         """
-        from pyramids_lazy._reduce import resolve_dask_op
+        from pyramids_lazy.collection.reduce import resolve_dask_op
 
         return resolve_dask_op(op_name, skipna=skipna)
 
     def build_group_reduction(self, group: Any, op: Any, **kwargs: Any) -> Any:
         """Back ``DatasetCollection.resample`` per-window reductions (duck-typed).
 
-        See :func:`pyramids_lazy._reduce.build_group_reduction`.
+        See :func:`pyramids_lazy.collection.reduce.build_group_reduction`.
         """
-        from pyramids_lazy._reduce import build_group_reduction
+        from pyramids_lazy.collection.reduce import build_group_reduction
 
         return build_group_reduction(group, op, **kwargs)
 
     def compute(self, *arrays: Any) -> Any:
         """Back the single-pass ``dask.compute`` batching of collection reductions (duck-typed).
 
-        See :func:`pyramids_lazy._reduce.compute`.
+        See :func:`pyramids_lazy.collection.reduce.compute`.
         """
-        from pyramids_lazy._reduce import compute
+        from pyramids_lazy.collection.reduce import compute
 
         return compute(*arrays)
 

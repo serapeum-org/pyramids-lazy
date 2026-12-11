@@ -36,7 +36,7 @@ from osgeo import gdal, osr
 from pyramids.base._file_manager import FILE_CACHE
 from pyramids.netcdf.netcdf import NetCDF
 
-from pyramids_lazy import _lazy as lazy_mod
+from pyramids_lazy.netcdf import array as lazy_mod
 from tests._marks import requires_dask
 
 pytestmark = pytest.mark.netcdf_lazy
@@ -203,7 +203,7 @@ class TestDefaultChunks:
         three_d_var,
     ):
         """Default chunks match the MDArray's native ``GetBlockSize``."""
-        from pyramids_lazy._lazy import (
+        from pyramids_lazy.netcdf.array import (
             _default_chunks,
             _mdarray_shape_and_dtype,
         )

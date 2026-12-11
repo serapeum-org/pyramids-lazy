@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from pyramids_lazy._optional import lazy_hint
+from pyramids_lazy._bootstrap.optional import lazy_hint
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import dask.array as da
@@ -86,7 +86,7 @@ def _stamp_order(stamp: Any) -> tuple:
         - A ``datetime64`` day decomposes into its calendar fields:
             ```python
             >>> import numpy as np
-            >>> from pyramids_lazy._mesh_mfdataset import _stamp_order
+            >>> from pyramids_lazy.mesh.mfdataset import _stamp_order
             >>> _stamp_order(np.datetime64("2001-01-15"))
             (2001, 1, 15, 0, 0, 0, 0)
 
@@ -94,7 +94,7 @@ def _stamp_order(stamp: Any) -> tuple:
         - The tuples order chronologically, so a lexically-earlier file can sort later:
             ```python
             >>> import numpy as np
-            >>> from pyramids_lazy._mesh_mfdataset import _stamp_order
+            >>> from pyramids_lazy.mesh.mfdataset import _stamp_order
             >>> _stamp_order(np.datetime64("2001-01-10")) > _stamp_order(np.datetime64("2001-01-02"))
             True
 
@@ -131,21 +131,21 @@ def _resolve_mesh_paths(paths: str | Path | list) -> list:
     Examples:
         - A plain (non-glob) filename passes through as a one-element list:
             ```python
-            >>> from pyramids_lazy._mesh_mfdataset import _resolve_mesh_paths
+            >>> from pyramids_lazy.mesh.mfdataset import _resolve_mesh_paths
             >>> _resolve_mesh_paths("run_t2.nc")
             ['run_t2.nc']
 
             ```
         - An explicit sequence keeps its given order (sorting happens later, if at all):
             ```python
-            >>> from pyramids_lazy._mesh_mfdataset import _resolve_mesh_paths
+            >>> from pyramids_lazy.mesh.mfdataset import _resolve_mesh_paths
             >>> _resolve_mesh_paths(["b.nc", "a.nc"])
             ['b.nc', 'a.nc']
 
             ```
         - An empty sequence is refused rather than read as an empty dataset:
             ```python
-            >>> from pyramids_lazy._mesh_mfdataset import _resolve_mesh_paths
+            >>> from pyramids_lazy.mesh.mfdataset import _resolve_mesh_paths
             >>> _resolve_mesh_paths([])
             Traceback (most recent call last):
                 ...
@@ -354,7 +354,7 @@ class LazyMeshDataset:
             ```python
             >>> import os, tempfile, numpy as np
             >>> from pyramids.netcdf.ugrid import MeshDataset
-            >>> from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+            >>> from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
             >>> step = MeshDataset.from_arrays(
             ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
             ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
@@ -569,7 +569,7 @@ def open_mesh_mfdataset(
             ```python
             >>> import os, tempfile, numpy as np
             >>> from pyramids.netcdf.ugrid import MeshDataset
-            >>> from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+            >>> from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
             >>> step = MeshDataset.from_arrays(
             ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
             ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
@@ -591,7 +591,7 @@ def open_mesh_mfdataset(
             ```
         - The realistic entry point is a glob over a run written one file per day:
             ```python
-            >>> from pyramids_lazy._mesh_mfdataset import open_mesh_mfdataset
+            >>> from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
             >>> lazy = open_mesh_mfdataset("out/*_map.nc")        # doctest: +SKIP
             >>> waterlevels = lazy["waterlevel"].mean(axis=0).compute()  # doctest: +SKIP
             ```

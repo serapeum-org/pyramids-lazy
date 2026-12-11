@@ -1,7 +1,7 @@
 """Benchmarks for the lazy NetCDF read — eager vs lazy (dask) — via the compute backend.
 
 ``NetCDF.read_array(chunks=...)`` routes through the backend's ``read_array_lazy`` (the hand-built
-``_MDArrayChunkReader`` dask graph in ``pyramids_lazy._lazy``), and ``NetCDF.chunk(...)`` through
+``_MDArrayChunkReader`` dask graph in ``pyramids_lazy.netcdf.array``), and ``NetCDF.chunk(...)`` through
 ``build_lazy_cube``. The eager read is kept in the same group so a run shows the eager-vs-lazy gap.
 """
 

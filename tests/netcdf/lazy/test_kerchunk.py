@@ -54,7 +54,7 @@ class TestToKerchunkSingleFile:
         translator rather than crash. A non-existent path stands in for a remote
         URL without needing the network.
         """
-        from pyramids_lazy._kerchunk_facade import to_kerchunk
+        from pyramids_lazy.netcdf.kerchunk.facade import to_kerchunk
 
         missing = tmp_path / "does_not_exist.nc"  # os.path.exists -> False
         missing_str = str(missing)
@@ -74,7 +74,7 @@ class TestToKerchunkSingleFile:
         """
         import warnings
 
-        from pyramids_lazy._kerchunk_facade import to_kerchunk
+        from pyramids_lazy.netcdf.kerchunk.facade import to_kerchunk
 
         not_hdf5 = tmp_path / "plain.txt"
         not_hdf5.write_text("this is not an HDF5 file")
@@ -151,7 +151,7 @@ class TestImportError:
         """Explicitly forcing the kerchunk backend still requires kerchunk."""
         import builtins
 
-        from pyramids_lazy._kerchunk_facade import to_kerchunk
+        from pyramids_lazy.netcdf.kerchunk.facade import to_kerchunk
 
         real_import = builtins.__import__
 
@@ -166,7 +166,7 @@ class TestImportError:
 
     def test_kerchunk_backend_alias_warns_and_behaves_like_legacy(self, tmp_path):
         """`backend="kerchunk"` still works as a deprecated alias for `"legacy"`."""
-        from pyramids_lazy._kerchunk_facade import to_kerchunk
+        from pyramids_lazy.netcdf.kerchunk.facade import to_kerchunk
 
         pytest.importorskip("kerchunk")
         with pytest.warns(DeprecationWarning, match="backend='legacy'"):
@@ -182,7 +182,7 @@ class TestImportError:
         """Forcing the kerchunk backend on combine still requires kerchunk."""
         import builtins
 
-        from pyramids_lazy._kerchunk_facade import combine_kerchunk
+        from pyramids_lazy.netcdf.kerchunk.facade import combine_kerchunk
 
         real_import = builtins.__import__
 

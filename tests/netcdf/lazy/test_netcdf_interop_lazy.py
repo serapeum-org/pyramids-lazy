@@ -107,10 +107,12 @@ class TestToXarrayLazy:
             captured["orient"] = orient
             return object()  # stand-in lazy array; _lazy_var_data returns it unchanged
 
-        lazy_mod = pytest.importorskip("pyramids_lazy._lazy", exc_type=ImportError)
+        lazy_mod = pytest.importorskip(
+            "pyramids_lazy.netcdf.array", exc_type=ImportError
+        )
         if not hasattr(lazy_mod, "build_lazy_array"):
             pytest.skip(
-                "pyramids_lazy._lazy.build_lazy_array not present in this backend"
+                "pyramids_lazy.netcdf.array.build_lazy_array not present in this backend"
             )
         monkeypatch.setattr(lazy_mod, "build_lazy_array", _spy)
         nc = NetCDF.read_file(GEOG_3D_NC)

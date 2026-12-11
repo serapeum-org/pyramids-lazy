@@ -17,8 +17,8 @@ from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection
 
-from pyramids_lazy import _zarr as zarr_ops
-from pyramids_lazy._zarr import classify_zarr_store, is_cube_store
+from pyramids_lazy.raster import zarr as zarr_ops
+from pyramids_lazy.raster.zarr import classify_zarr_store, is_cube_store
 
 # These tests exercise real Zarr IO, so the whole module needs the lazy `zarr` stack; `zarr` is
 # imported directly (no graceful fallback) because the `lazy` marker already gates collection on it.

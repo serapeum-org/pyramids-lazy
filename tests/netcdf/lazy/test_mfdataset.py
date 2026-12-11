@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from pyramids.netcdf import NetCDF
 
-from pyramids_lazy._mfdataset import _resolve_paths
+from pyramids_lazy.netcdf.mfdataset import _resolve_paths
 from tests._marks import requires_dask
 from tests.netcdf.lazy.conftest import THREE_D_NC_FIXTURE as FIXTURE
 

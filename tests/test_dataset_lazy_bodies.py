@@ -17,7 +17,11 @@ import pytest
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 
-from pyramids_lazy import _collection_cube, _deferred, _focal, _raster_read, _reduce
+from pyramids_lazy._bootstrap import deferred as _deferred
+from pyramids_lazy.collection import cube as _collection_cube
+from pyramids_lazy.collection import reduce as _reduce
+from pyramids_lazy.raster import focal as _focal
+from pyramids_lazy.raster import read as _raster_read
 
 GEO = GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326)
 

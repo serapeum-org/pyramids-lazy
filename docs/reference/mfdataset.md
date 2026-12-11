@@ -6,7 +6,7 @@ single lazy `dask.array.Array` of shape `(n_files, *variable_shape)`.
 | | |
 |---|---|
 | Backend method | `open_mfdataset` |
-| Module | `pyramids_lazy._mfdataset` |
+| Module | `pyramids_lazy.netcdf.mfdataset` |
 | Returns | `dask.array.Array` of shape `(n_files, *variable_shape)` |
 
 It returns the stacked dask array itself, **not** a `NetCDF` wrapping it — there is no cube to call
@@ -33,7 +33,7 @@ eager `dask.delayed` fan-out.
 
 ## API
 
-::: pyramids_lazy._mfdataset.open_mfdataset
+::: pyramids_lazy.netcdf.mfdataset.open_mfdataset
     options:
         show_root_heading: true
         show_source: true

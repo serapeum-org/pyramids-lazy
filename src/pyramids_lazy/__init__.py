@@ -31,24 +31,24 @@ extra) to call time.
 # isort: off
 # Import order is load-bearing here and pinned against isort's regrouping.
 #
-# `_win_dll` MUST be imported before `_seam`. On the native Windows wheel it configures the DLL
-# search path for the bundled GDAL plugin (gdalplugins/ogr_Parquet.dll) as an import-time side
-# effect; `_seam` then imports `pyramids.lazy_support`, which triggers GDAL's driver AllRegister /
-# plugin auto-scan. If the search path is not set up first, GDAL's plain LoadLibrary of the plugin
-# cannot resolve its self-vendored Arrow DLLs or core's vendored GDAL core DLL and prints
-# `ERROR 1 ... ogr_Parquet.dll / 126` on every import (serapeum-org/pyramids-lazy#61). Off the
-# Windows wheel (source install, Linux, macOS) importing `_win_dll` is a no-op. The stdlib
+# `_bootstrap.win_dll` MUST be imported before `_bootstrap.seam`. On the native Windows wheel it
+# configures the DLL search path for the bundled GDAL plugin (gdalplugins/ogr_Parquet.dll) as an
+# import-time side effect; `_bootstrap.seam` then imports `pyramids.lazy_support`, which triggers
+# GDAL's driver AllRegister / plugin auto-scan. If the search path is not set up first, GDAL's plain
+# LoadLibrary of the plugin cannot resolve its self-vendored Arrow DLLs or core's vendored GDAL core
+# DLL and prints `ERROR 1 ... ogr_Parquet.dll / 126` on every import (serapeum-org/pyramids-lazy#61).
+# Off the Windows wheel (source install, Linux, macOS) importing `_bootstrap.win_dll` is a no-op. The stdlib
 # `importlib.metadata` and `typing` imports sort first only because they have no side effects and
 # no bearing on the DLL bootstrap.
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _get_version
 from typing import Any
 
-import pyramids_lazy._win_dll  # noqa: F401 - imported first for its import-time DLL-path side effect
-import pyramids_lazy._seam as _seam
-from pyramids_lazy._gateway import gateway_cluster
-from pyramids_lazy._lazy_cube import LazyNetCDF
-from pyramids_lazy._mesh_mfdataset import LazyMeshDataset
+import pyramids_lazy._bootstrap.win_dll  # noqa: F401 - imported first for its import-time DLL-path side effect
+import pyramids_lazy._bootstrap.seam as _seam
+from pyramids_lazy.scheduler.gateway import gateway_cluster
+from pyramids_lazy.netcdf.cube import LazyNetCDF
+from pyramids_lazy.mesh.mfdataset import LazyMeshDataset
 from pyramids_lazy.backend import LazyComputeBackend, backend
 
 # isort: on
@@ -85,9 +85,23 @@ def get_compute_backend() -> LazyComputeBackend:
 
 
 def __getattr__(name: str) -> Any:
-    """Resolve ``LazyFeatureCollection`` lazily (its module needs the ``[parquet]`` dask-geopandas)."""
+    """Resolve lazily: ``LazyFeatureCollection`` and the ``_vector_read`` back-compat alias.
+
+    Both reach ``pyramids_lazy.vector`` modules that hard-import ``dask_geopandas`` (the ``[parquet]``
+    extra), so they resolve on demand rather than at package import.
+    """
     if name == "LazyFeatureCollection":
-        from pyramids_lazy._lazy_collection import LazyFeatureCollection
+        from pyramids_lazy.vector.collection import LazyFeatureCollection
 
         return LazyFeatureCollection
+    if name == "_vector_read":
+        # Back-compat: pyramids-core (<= 0.87.0) sets the lazy-vector partition knob via
+        # `from pyramids_lazy import _vector_read` (pyramids/base/_configure.py), reaching the pre-#85
+        # module path instead of going through `backend`. Alias it to the relocated module so the
+        # assignment lands on the live `vector.read`. TEMPORARY: drop once core sets the knob through
+        # the backend (core follow-up); tests/test_package_layout.py::TestCoreCompatShim fails loudly
+        # if this is removed while core still needs it.
+        from pyramids_lazy.vector import read
+
+        return read
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

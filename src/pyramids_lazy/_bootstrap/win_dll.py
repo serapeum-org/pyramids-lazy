@@ -69,6 +69,20 @@ def plugin_dll_search_dirs(plugin_dir: Path, core_init_file: str | None) -> list
     return dirs
 
 
+def bundled_plugin_dir() -> Path:
+    """Return the installed ``gdalplugins`` directory (the package root, not this subpackage).
+
+    This module lives in the ``pyramids_lazy._bootstrap`` subpackage, so the package root -- where
+    the native wheel stages ``gdalplugins/`` -- is **two** parents up from this file, not one.
+    Computed lexically (no ``.resolve()``); the directory may not exist on a source/sdist install,
+    which the caller gates on.
+
+    Returns:
+        The ``<pyramids_lazy>/gdalplugins`` path.
+    """
+    return Path(__file__).parent.parent / "gdalplugins"
+
+
 def configure_windows_dll_search() -> None:  # pragma: no cover - windows wheel only
     """Put the bundled plugin's dependency directories on the Windows DLL search path.
 
@@ -82,7 +96,7 @@ def configure_windows_dll_search() -> None:  # pragma: no cover - windows wheel 
     """
     if sys.platform != "win32":
         return
-    plugin_dir = Path(__file__).parent / "gdalplugins"
+    plugin_dir = bundled_plugin_dir()
     if not plugin_dir.is_dir():
         return
     core_spec = importlib.util.find_spec("pyramids")
