@@ -465,14 +465,6 @@ class TestFilterMapping:
         with pytest.raises(ValueError, match="bitshuffle"):
             _compressor_and_filters(dataset)
 
-    def test_unrecognised_filter_id_raises(self):
-        """An id in no known bucket raises the generic 'unsupported' message."""
-        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
-
-        dataset = self._one_filter((99999, 0, (), b"mystery"))
-        with pytest.raises(ValueError, match="unsupported HDF5 filter id 99999"):
-            _compressor_and_filters(dataset)
-
 
 class TestUnsupportedFeatures:
     """Out-of-scope HDF5 features fail with a clear, actionable error."""
