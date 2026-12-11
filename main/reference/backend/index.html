@@ -949,6 +949,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        set_lazy_vector_partition_bytes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids_lazy.backend.LazyComputeBackend.stack_lazy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1957,6 +1968,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        set_lazy_vector_partition_bytes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids_lazy.backend.LazyComputeBackend.stack_lazy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2591,7 +2613,24 @@ member, so a backend predating it is not rejected by core's structural check.</p
 <span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-303">303</a></span>
 <span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-304">304</a></span>
 <span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-305">305</a></span>
-<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-306">306</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-35" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-35"></a><span class="k">class</span><span class="w"> </span><span class="nc">LazyComputeBackend</span><span class="p">:</span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-306">306</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-307">307</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-308">308</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-309">309</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-310">310</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-311">311</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-312">312</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-313">313</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-314">314</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-315">315</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-316">316</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-317">317</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-318">318</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-319">319</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-320">320</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-321">321</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-322">322</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-323">323</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-35" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-35"></a><span class="k">class</span><span class="w"> </span><span class="nc">LazyComputeBackend</span><span class="p">:</span>
 <a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-36" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-36"></a><span class="w">    </span><span class="sd">"""Concrete ``pyramids.compute_backend`` backend for the dask/zarr lazy layer.</span>
 <a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-37" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-37"></a>
 <a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-38" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-38"></a><span class="sd">    See ``pyramids.base._compute_backend.ComputeBackend`` for the authoritative method contract and</span>
@@ -2863,6 +2902,23 @@ member, so a backend predating it is not rejected by core's structural check.</p
 <a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-304" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-304"></a>        <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids_lazy.collection.reduce</span><span class="w"> </span><span class="kn">import</span> <span class="n">compute</span>
 <a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-305" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-305"></a>
 <a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-306" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-306"></a>        <span class="k">return</span> <span class="n">compute</span><span class="p">(</span><span class="o">*</span><span class="n">arrays</span><span class="p">)</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-307" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-307"></a>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-308" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-308"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">set_lazy_vector_partition_bytes</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-309" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-309"></a><span class="w">        </span><span class="sd">"""Set the lazy-vector dask partition-size target, in bytes.</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-310" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-310"></a>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-311" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-311"></a><span class="sd">        Backs ``pyramids.configure_lazy_vector(target_bytes_per_partition=...)``: core calls this</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-312" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-312"></a><span class="sd">        through the ``backend`` seam rather than importing the lazy-vector module by path. An</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-313" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-313"></a><span class="sd">        **additive, duck-typed** capability core reaches via ``getattr`` -- deliberately **not** a</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-314" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-314"></a><span class="sd">        ``ComputeBackend`` Protocol member, like :meth:`classify_zarr_store` / :meth:`focal_lazy`, so</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-315" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-315"></a><span class="sd">        a backend predating it is not rejected by core's structural ``isinstance`` check and</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-316" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-316"></a><span class="sd">        ``API_VERSION`` does not bump.</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-317" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-317"></a>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-318" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-318"></a><span class="sd">        Args:</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-319" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-319"></a><span class="sd">            value: Target bytes per dask partition. Coerced to ``int``.</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-320" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-320"></a><span class="sd">        """</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-321" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-321"></a>        <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids_lazy.vector</span><span class="w"> </span><span class="kn">import</span> <span class="n">read</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-322" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-322"></a>
+<a id="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-323" name="pyramids_lazy.backend.LazyComputeBackend--source--__codelineno-0-323"></a>        <span class="n">read</span><span class="o">.</span><span class="n">_LAZY_TARGET_BYTES_PER_PARTITION</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -3791,6 +3847,96 @@ which reads an MDArray <em>variable</em> (NetCDF); this reads classic raster ban
 <a id="pyramids_lazy.backend.LazyComputeBackend.resolve_dask_op--source--__codelineno-0-286" name="pyramids_lazy.backend.LazyComputeBackend.resolve_dask_op--source--__codelineno-0-286"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids_lazy.collection.reduce</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_dask_op</span>
 <a id="pyramids_lazy.backend.LazyComputeBackend.resolve_dask_op--source--__codelineno-0-287" name="pyramids_lazy.backend.LazyComputeBackend.resolve_dask_op--source--__codelineno-0-287"></a>
 <a id="pyramids_lazy.backend.LazyComputeBackend.resolve_dask_op--source--__codelineno-0-288" name="pyramids_lazy.backend.LazyComputeBackend.resolve_dask_op--source--__codelineno-0-288"></a>    <span class="k">return</span> <span class="n">resolve_dask_op</span><span class="p">(</span><span class="n">op_name</span><span class="p">,</span> <span class="n">skipna</span><span class="o">=</span><span class="n">skipna</span><span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes" class="doc doc-heading"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes" class="toclink">
+            <code class="highlight language-python"><span class="n">set_lazy_vector_partition_bytes</span><span class="p">(</span><span class="n">value</span><span class="p">)</span></code>
+
+</a><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes" class="headerlink" title="Permanent link">#</a></h4>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Set the lazy-vector dask partition-size target, in bytes.</p>
+<p>Backs <code>pyramids.configure_lazy_vector(target_bytes_per_partition=...)</code>: core calls this
+through the <code>backend</code> seam rather than importing the lazy-vector module by path. An
+<strong>additive, duck-typed</strong> capability core reaches via <code>getattr</code> -- deliberately <strong>not</strong> a
+<code>ComputeBackend</code> Protocol member, like :meth:<code>classify_zarr_store</code> / :meth:<code>focal_lazy</code>, so
+a backend predating it is not rejected by core's structural <code>isinstance</code> check and
+<code>API_VERSION</code> does not bump.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>value</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Target bytes per dask partition. Coerced to <code>int</code>.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/pyramids_lazy/backend.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-308">308</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-309">309</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-310">310</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-311">311</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-312">312</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-313">313</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-314">314</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-315">315</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-316">316</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-317">317</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-318">318</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-319">319</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-320">320</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-321">321</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-322">322</a></span>
+<span class="normal"><a href="#pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-323">323</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-308" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-308"></a><span class="k">def</span><span class="w"> </span><span class="nf">set_lazy_vector_partition_bytes</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-309" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-309"></a><span class="w">    </span><span class="sd">"""Set the lazy-vector dask partition-size target, in bytes.</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-310" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-310"></a>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-311" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-311"></a><span class="sd">    Backs ``pyramids.configure_lazy_vector(target_bytes_per_partition=...)``: core calls this</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-312" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-312"></a><span class="sd">    through the ``backend`` seam rather than importing the lazy-vector module by path. An</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-313" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-313"></a><span class="sd">    **additive, duck-typed** capability core reaches via ``getattr`` -- deliberately **not** a</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-314" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-314"></a><span class="sd">    ``ComputeBackend`` Protocol member, like :meth:`classify_zarr_store` / :meth:`focal_lazy`, so</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-315" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-315"></a><span class="sd">    a backend predating it is not rejected by core's structural ``isinstance`` check and</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-316" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-316"></a><span class="sd">    ``API_VERSION`` does not bump.</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-317" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-317"></a>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-318" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-318"></a><span class="sd">    Args:</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-319" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-319"></a><span class="sd">        value: Target bytes per dask partition. Coerced to ``int``.</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-320" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-320"></a><span class="sd">    """</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-321" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-321"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids_lazy.vector</span><span class="w"> </span><span class="kn">import</span> <span class="n">read</span>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-322" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-322"></a>
+<a id="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-323" name="pyramids_lazy.backend.LazyComputeBackend.set_lazy_vector_partition_bytes--source--__codelineno-0-323"></a>    <span class="n">read</span><span class="o">.</span><span class="n">_LAZY_TARGET_BYTES_PER_PARTITION</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
