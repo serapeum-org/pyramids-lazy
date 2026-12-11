@@ -116,12 +116,12 @@ def test_structural_match_against_core_protocol():
     assert backend.api_version >= compute_backend.COMPUTE_BACKEND_API_VERSION
 
 
-@pytest.mark.parquet
+@pytest.mark.parquet_lazy
 class TestSetLazyVectorPartitionBytes:
     """The additive, duck-typed knob core sets instead of importing vector.read by path (#90).
 
-    Marked `parquet` because the method imports `pyramids_lazy.vector.read`, which hard-imports
-    dask-geopandas; it runs in the extra-bearing env.
+    Marked `parquet_lazy` (the dask-geopandas guard, matching the sibling vector tests) because the
+    method imports `pyramids_lazy.vector.read`, which hard-imports dask-geopandas.
     """
 
     def test_sets_the_live_partition_constant(self):
