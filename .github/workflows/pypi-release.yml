@@ -53,12 +53,13 @@ jobs:
           ref: ${{ github.ref }}
 
       - name: Build and publish sdist only (emergency fallback)
-        # serapeum-org/github-actions is a monorepo: one commit carries the release tag for every
-        # action in it, so 961524 is the dereferenced commit for pypi-release/v1.0.4.
-        uses: serapeum-org/github-actions/actions/release/pypi@961524686fb512c05ca8e4c7bfe81ba68eef4dda # pypi-release/v1.0.4
+        # serapeum-org/github-actions is a monorepo; a tag names a commit per namespace. ef83a5f is the
+        # dereferenced commit for pypi-release/v1.1.0; other namespaces are on other commits now.
+        uses: serapeum-org/github-actions/actions/release/pypi@ef83a5f05b2d450406dc1da3c91dfa5e3f7701da # pypi-release/v1.1.0
         with:
           pypi-username: __token__
           pypi-password: ${{ secrets.PYPI_PUBLISH }}
           package-manager: 'pixi'
+          package-manager-version: 'v0.84.2'
           install-groups: 'dev'
           verify-lock: 'false'

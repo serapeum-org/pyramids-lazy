@@ -45,13 +45,13 @@ jobs:
       # `-e dev`, and leaving it unactivated keeps the system Python below as the one that runs
       # pre-commit itself).
       - name: Set up pixi dev env
-        uses: serapeum-org/github-actions/actions/python-setup/pixi@6c0a569b67c149c4648c75495544732cba2d0eca # pixi/v1.2.2
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a # pixi/v1.3.0
         with:
           environments: dev
           cache: true
           version: v0.84.2
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -87,7 +87,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python
-        uses: serapeum-org/github-actions/actions/python-setup/pixi@6c0a569b67c149c4648c75495544732cba2d0eca # pixi/v1.2.2
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a # pixi/v1.3.0
         with:
           environments: dev
           activate-environment: dev

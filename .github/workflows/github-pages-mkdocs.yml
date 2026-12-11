@@ -76,7 +76,7 @@ jobs:
       # The same pixi `docs` environment the deploy jobs install (`install-groups: 'docs'`), so the
       # gate and the deploy cannot drift onto different dependency sets.
       - name: Set up Python
-        uses: serapeum-org/github-actions/actions/python-setup/pixi@6c0a569b67c149c4648c75495544732cba2d0eca # pixi/v1.2.2
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a # pixi/v1.3.0
         with:
           environments: docs
           activate-environment: docs
@@ -94,7 +94,7 @@ jobs:
       # rendered pages download them here instead of from a gh-pages preview.
       - name: Upload the built site for review
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site-pr-${{ github.event.pull_request.number }}
           path: /tmp/site
@@ -117,12 +117,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: serapeum-org/github-actions/actions/mkdocs-deploy@38c111084f99d5ff5f4a1e63bedce48fe33a10c0 # mkdocs/v1.3.1
+      - uses: serapeum-org/github-actions/actions/mkdocs-deploy@71653ea9fc52dff9166b270614a41d7e42b3453a # mkdocs/v2.0.0
         with:
           trigger: 'main'
           package-manager: 'pixi'
           install-groups: 'docs'
-          deploy-token: ${{ secrets.ACTIONS_DEPLOY_TOKEN }}
 
   deploy-release:
     needs: build-strict
@@ -162,11 +161,10 @@ jobs:
           VERSION=$(grep -m1 '^version[[:space:]]*=' pyproject.toml | sed 's/.*"\(.*\)"/\1/')
           echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - uses: serapeum-org/github-actions/actions/mkdocs-deploy@38c111084f99d5ff5f4a1e63bedce48fe33a10c0 # mkdocs/v1.3.1
+      - uses: serapeum-org/github-actions/actions/mkdocs-deploy@71653ea9fc52dff9166b270614a41d7e42b3453a # mkdocs/v2.0.0
         with:
           trigger: 'release'
           package-manager: 'pixi'
           install-groups: 'docs'
-          deploy-token: ${{ secrets.ACTIONS_DEPLOY_TOKEN }}
           release-tag: ${{ github.event.release.tag_name || steps.version.outputs.tag }}
           mike-alias: 'latest'
