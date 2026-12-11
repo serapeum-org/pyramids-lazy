@@ -429,6 +429,50 @@ class TestFilterMapping:
         assert compressor == {"id": "zlib", "level": 4}
         assert filters == [{"id": "shuffle", "elementsize": 4}]
 
+    def test_blosc_short_cd_values_uses_defaults(self):
+        """An empty blosc cd_values falls back to clevel 5, shuffle 1, cname lz4.
+
+        A manifest can report a blosc filter with no cd_values; the mapping must
+        still emit a valid compressor rather than index past the sequence.
+        """
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32001, 0, (), b"blosc"))
+        compressor, filters = _compressor_and_filters(dataset)
+        assert compressor == {"id": "blosc", "cname": "lz4", "clevel": 5, "shuffle": 1}
+        assert filters is None
+
+    def test_blosc_unknown_compressor_code_falls_back_to_lz4(self):
+        """An unrecognised blosc compressor code maps ``cname`` to the lz4 default."""
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32001, 0, (0, 0, 4, 0, 7, 0, 99), b"blosc"))
+        compressor, _ = _compressor_and_filters(dataset)
+        assert compressor == {"id": "blosc", "cname": "lz4", "clevel": 7, "shuffle": 0}
+
+    def test_zstd_empty_cd_values_uses_default_level(self):
+        """A zstd filter with no cd_values maps to the default level 3."""
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32015, 0, (), b"zstd"))
+        assert _compressor_and_filters(dataset) == ({"id": "zstd", "level": 3}, None)
+
+    def test_bitshuffle_raises_naming_it_unmappable(self):
+        """Standalone bitshuffle (id 32008) raises, naming it as known-unmappable."""
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32008, 0, (), b"bitshuffle"))
+        with pytest.raises(ValueError, match="bitshuffle"):
+            _compressor_and_filters(dataset)
+
+    def test_unrecognised_filter_id_raises(self):
+        """An id in no known bucket raises the generic 'unsupported' message."""
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((99999, 0, (), b"mystery"))
+        with pytest.raises(ValueError, match="unsupported HDF5 filter id 99999"):
+            _compressor_and_filters(dataset)
+
 
 class TestUnsupportedFeatures:
     """Out-of-scope HDF5 features fail with a clear, actionable error."""
