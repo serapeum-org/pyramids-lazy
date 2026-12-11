@@ -450,6 +450,19 @@ class TestFilterMapping:
         compressor, _ = _compressor_and_filters(dataset)
         assert compressor == {"id": "blosc", "cname": "lz4", "clevel": 7, "shuffle": 0}
 
+    def test_blosc_compressor_code_selects_named_codec(self):
+        """cd_values[6] drives ``cname`` through _BLOSC_CNAMES, not just the default.
+
+        Compressor code 5 is zstd; a non-default clevel (8) and shuffle (0) confirm
+        those indices are read too, so the test distinguishes "reads cd_values" from
+        "returns the defaults".
+        """
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32001, 0, (0, 0, 4, 0, 8, 0, 5), b"blosc"))
+        compressor, _ = _compressor_and_filters(dataset)
+        assert compressor == {"id": "blosc", "cname": "zstd", "clevel": 8, "shuffle": 0}
+
     def test_zstd_empty_cd_values_uses_default_level(self):
         """A zstd filter with no cd_values maps to the default level 3."""
         from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
