@@ -305,6 +305,23 @@ class LazyComputeBackend:
 
         return compute(*arrays)
 
+    def set_lazy_vector_partition_bytes(self, value: int) -> None:
+        """Set the lazy-vector dask partition-size target, in bytes.
+
+        Backs ``pyramids.configure_lazy_vector(target_bytes_per_partition=...)``: core calls this
+        through the ``backend`` seam rather than importing the lazy-vector module by path. An
+        **additive, duck-typed** capability core reaches via ``getattr`` -- deliberately **not** a
+        ``ComputeBackend`` Protocol member, like :meth:`classify_zarr_store` / :meth:`focal_lazy`, so
+        a backend predating it is not rejected by core's structural ``isinstance`` check and
+        ``API_VERSION`` does not bump.
+
+        Args:
+            value: Target bytes per dask partition. Coerced to ``int``.
+        """
+        from pyramids_lazy.vector import read
+
+        read._LAZY_TARGET_BYTES_PER_PARTITION = int(value)
+
 
 #: The singleton core resolves through the entry point. A single object, per the Protocol contract.
 backend = LazyComputeBackend()

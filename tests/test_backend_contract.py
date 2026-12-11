@@ -114,3 +114,41 @@ def test_structural_match_against_core_protocol():
 
     assert isinstance(backend, protocol)
     assert backend.api_version >= compute_backend.COMPUTE_BACKEND_API_VERSION
+
+
+@pytest.mark.parquet
+class TestSetLazyVectorPartitionBytes:
+    """The additive, duck-typed knob core sets instead of importing vector.read by path (#90).
+
+    Marked `parquet` because the method imports `pyramids_lazy.vector.read`, which hard-imports
+    dask-geopandas; it runs in the extra-bearing env.
+    """
+
+    def test_sets_the_live_partition_constant(self):
+        """`set_lazy_vector_partition_bytes(n)` assigns n to vector.read's module constant."""
+        from pyramids_lazy.vector import read
+
+        saved = read._LAZY_TARGET_BYTES_PER_PARTITION
+        try:
+            backend.set_lazy_vector_partition_bytes(64 * 1024 * 1024)
+            assert read._LAZY_TARGET_BYTES_PER_PARTITION == 64 * 1024 * 1024
+        finally:
+            read._LAZY_TARGET_BYTES_PER_PARTITION = saved
+
+    def test_coerces_the_value_to_int(self):
+        """A float byte count is stored as an int."""
+        from pyramids_lazy.vector import read
+
+        saved = read._LAZY_TARGET_BYTES_PER_PARTITION
+        try:
+            backend.set_lazy_vector_partition_bytes(32.0 * 1024 * 1024)
+            assert read._LAZY_TARGET_BYTES_PER_PARTITION == 32 * 1024 * 1024
+            assert isinstance(read._LAZY_TARGET_BYTES_PER_PARTITION, int)
+        finally:
+            read._LAZY_TARGET_BYTES_PER_PARTITION = saved
+
+    def test_is_additive_and_leaves_api_version_unchanged(self):
+        """A duck-typed extension (reached via getattr), not a Protocol member — api_version stays."""
+        assert callable(getattr(backend, "set_lazy_vector_partition_bytes", None))
+        assert backend.api_version == API_VERSION
+        assert "set_lazy_vector_partition_bytes" not in _contract_methods()
