@@ -930,7 +930,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#pyramids_lazy._vector_read.read_file_dask" class="md-nav__link">
+  <a href="#pyramids_lazy.vector.read.read_file_dask" class="md-nav__link">
     <span class="md-ellipsis">
       
         read_file_dask
@@ -941,7 +941,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pyramids_lazy._vector_read.read_parquet_dask" class="md-nav__link">
+  <a href="#pyramids_lazy.vector.read.read_parquet_dask" class="md-nav__link">
     <span class="md-ellipsis">
       
         read_parquet_dask
@@ -1305,7 +1305,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#pyramids_lazy._vector_read.read_file_dask" class="md-nav__link">
+  <a href="#pyramids_lazy.vector.read.read_file_dask" class="md-nav__link">
     <span class="md-ellipsis">
       
         read_file_dask
@@ -1316,7 +1316,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pyramids_lazy._vector_read.read_parquet_dask" class="md-nav__link">
+  <a href="#pyramids_lazy.vector.read.read_parquet_dask" class="md-nav__link">
     <span class="md-ellipsis">
       
         read_parquet_dask
@@ -1382,7 +1382,7 @@
 </tr>
 <tr>
 <td>Module</td>
-<td><code>pyramids_lazy._vector_read</code></td>
+<td><code>pyramids_lazy.vector.read</code></td>
 </tr>
 <tr>
 <td>Needs</td>
@@ -1424,10 +1424,10 @@ branches stay in core, which is why a minimal install never evaluates this modul
 <div class="doc doc-object doc-function">
 
 
-<h3 id="pyramids_lazy._vector_read.read_file_dask" class="doc doc-heading"><a href="#pyramids_lazy._vector_read.read_file_dask" class="toclink">
-            <code class="highlight language-python"><span class="n">pyramids_lazy</span><span class="o">.</span><span class="n">_vector_read</span><span class="o">.</span><span class="n">read_file_dask</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">layer</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">bbox</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">npartitions</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">chunksize</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<h3 id="pyramids_lazy.vector.read.read_file_dask" class="doc doc-heading"><a href="#pyramids_lazy.vector.read.read_file_dask" class="toclink">
+            <code class="highlight language-python"><span class="n">pyramids_lazy</span><span class="o">.</span><span class="n">vector</span><span class="o">.</span><span class="n">read</span><span class="o">.</span><span class="n">read_file_dask</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">layer</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">bbox</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">npartitions</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">chunksize</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
-</a><a href="#pyramids_lazy._vector_read.read_file_dask" class="headerlink" title="Permanent link">#</a></h3>
+</a><a href="#pyramids_lazy.vector.read.read_file_dask" class="headerlink" title="Permanent link">#</a></h3>
 
 
     <div class="doc doc-contents first">
@@ -1436,74 +1436,74 @@ branches stay in core, which is why a minimal install never evaluates this modul
 
 
             <details class="mkdocstrings-source">
-              <summary>Source code in <code>src/pyramids_lazy/_vector_read.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-60">60</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-61">61</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-62">62</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-63">63</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-64">64</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-65">65</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-66">66</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-67">67</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-68">68</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-69">69</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-70">70</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-71">71</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-72">72</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-73">73</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-74">74</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-75">75</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-76">76</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-77">77</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-78">78</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-79">79</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-80">80</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-81">81</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-82">82</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-83">83</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-84">84</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-85">85</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-86">86</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-87">87</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-88">88</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-89">89</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-90">90</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-91">91</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-92">92</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-93">93</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-60" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-60"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_file_dask</span><span class="p">(</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-61" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-61"></a>    <span class="n">resolved</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-62" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-62"></a>    <span class="o">*</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-63" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-63"></a>    <span class="n">layer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-64" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-64"></a>    <span class="n">bbox</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-65" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-65"></a>    <span class="n">mask</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-66" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-66"></a>    <span class="n">rows</span><span class="p">:</span> <span class="nb">slice</span> <span class="o">|</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-67" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-67"></a>    <span class="n">columns</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-68" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-68"></a>    <span class="n">where</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-69" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-69"></a>    <span class="n">npartitions</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-70" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-70"></a>    <span class="n">chunksize</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-71" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-71"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">LazyFeatureCollection</span><span class="p">:</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-72" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-72"></a><span class="w">    </span><span class="sd">"""Dask backend for ``FeatureCollection.read_file``: reject unsupported filters, wrap as LazyFC."""</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-73" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-73"></a>    <span class="n">unsupported</span> <span class="o">=</span> <span class="p">{</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-74" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-74"></a>        <span class="s2">"bbox"</span><span class="p">:</span> <span class="n">bbox</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-75" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-75"></a>        <span class="s2">"mask"</span><span class="p">:</span> <span class="n">mask</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-76" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-76"></a>        <span class="s2">"rows"</span><span class="p">:</span> <span class="n">rows</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-77" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-77"></a>        <span class="s2">"columns"</span><span class="p">:</span> <span class="n">columns</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-78" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-78"></a>        <span class="s2">"where"</span><span class="p">:</span> <span class="n">where</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-79" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-79"></a>        <span class="s2">"layer"</span><span class="p">:</span> <span class="n">layer</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-80" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-80"></a>    <span class="p">}</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-81" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-81"></a>    <span class="n">supplied</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">unsupported</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">]</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-82" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-82"></a>    <span class="k">if</span> <span class="n">supplied</span><span class="p">:</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-83" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-83"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-84" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-84"></a>            <span class="sa">f</span><span class="s2">"backend='dask' does not support filter kwargs "</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-85" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-85"></a>            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">supplied</span><span class="si">}</span><span class="s2">. dask_geopandas.read_file has no "</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-86" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-86"></a>            <span class="s2">"pushdown story for these. Either omit them and "</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-87" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-87"></a>            <span class="s2">"filter post-load via .clip / .loc / .compute, or "</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-88" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-88"></a>            <span class="s2">"switch to read_parquet(backend='dask', filters=...)"</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-89" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-89"></a>        <span class="p">)</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-90" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-90"></a>    <span class="n">dask_geopandas</span> <span class="o">=</span> <span class="n">import_dask_geopandas</span><span class="p">()</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-91" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-91"></a>    <span class="n">partition_kwargs</span> <span class="o">=</span> <span class="n">_resolve_lazy_partitioning</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="n">npartitions</span><span class="p">,</span> <span class="n">chunksize</span><span class="p">)</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-92" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-92"></a>    <span class="n">dask_gdf</span> <span class="o">=</span> <span class="n">dask_geopandas</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="o">**</span><span class="n">partition_kwargs</span><span class="p">)</span>
-<a id="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-93" name="pyramids_lazy._vector_read.read_file_dask--source--__codelineno-0-93"></a>    <span class="k">return</span> <span class="n">LazyFeatureCollection</span><span class="o">.</span><span class="n">from_dask_gdf</span><span class="p">(</span><span class="n">dask_gdf</span><span class="p">)</span>
+              <summary>Source code in <code>src/pyramids_lazy/vector/read.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-60">60</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-61">61</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-62">62</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-63">63</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-64">64</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-65">65</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-66">66</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-67">67</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-68">68</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-69">69</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-70">70</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-71">71</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-72">72</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-73">73</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-74">74</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-75">75</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-76">76</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-77">77</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-78">78</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-79">79</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-80">80</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-81">81</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-82">82</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-83">83</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-84">84</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-85">85</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-86">86</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-87">87</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-88">88</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-89">89</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-90">90</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-91">91</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-92">92</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-93">93</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-60" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-60"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_file_dask</span><span class="p">(</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-61" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-61"></a>    <span class="n">resolved</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-62" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-62"></a>    <span class="o">*</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-63" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-63"></a>    <span class="n">layer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-64" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-64"></a>    <span class="n">bbox</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-65" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-65"></a>    <span class="n">mask</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-66" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-66"></a>    <span class="n">rows</span><span class="p">:</span> <span class="nb">slice</span> <span class="o">|</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-67" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-67"></a>    <span class="n">columns</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-68" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-68"></a>    <span class="n">where</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-69" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-69"></a>    <span class="n">npartitions</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-70" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-70"></a>    <span class="n">chunksize</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-71" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-71"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">LazyFeatureCollection</span><span class="p">:</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-72" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-72"></a><span class="w">    </span><span class="sd">"""Dask backend for ``FeatureCollection.read_file``: reject unsupported filters, wrap as LazyFC."""</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-73" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-73"></a>    <span class="n">unsupported</span> <span class="o">=</span> <span class="p">{</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-74" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-74"></a>        <span class="s2">"bbox"</span><span class="p">:</span> <span class="n">bbox</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-75" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-75"></a>        <span class="s2">"mask"</span><span class="p">:</span> <span class="n">mask</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-76" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-76"></a>        <span class="s2">"rows"</span><span class="p">:</span> <span class="n">rows</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-77" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-77"></a>        <span class="s2">"columns"</span><span class="p">:</span> <span class="n">columns</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-78" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-78"></a>        <span class="s2">"where"</span><span class="p">:</span> <span class="n">where</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-79" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-79"></a>        <span class="s2">"layer"</span><span class="p">:</span> <span class="n">layer</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-80" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-80"></a>    <span class="p">}</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-81" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-81"></a>    <span class="n">supplied</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">unsupported</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">]</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-82" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-82"></a>    <span class="k">if</span> <span class="n">supplied</span><span class="p">:</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-83" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-83"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-84" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-84"></a>            <span class="sa">f</span><span class="s2">"backend='dask' does not support filter kwargs "</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-85" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-85"></a>            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">supplied</span><span class="si">}</span><span class="s2">. dask_geopandas.read_file has no "</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-86" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-86"></a>            <span class="s2">"pushdown story for these. Either omit them and "</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-87" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-87"></a>            <span class="s2">"filter post-load via .clip / .loc / .compute, or "</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-88" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-88"></a>            <span class="s2">"switch to read_parquet(backend='dask', filters=...)"</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-89" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-89"></a>        <span class="p">)</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-90" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-90"></a>    <span class="n">dask_geopandas</span> <span class="o">=</span> <span class="n">import_dask_geopandas</span><span class="p">()</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-91" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-91"></a>    <span class="n">partition_kwargs</span> <span class="o">=</span> <span class="n">_resolve_lazy_partitioning</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="n">npartitions</span><span class="p">,</span> <span class="n">chunksize</span><span class="p">)</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-92" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-92"></a>    <span class="n">dask_gdf</span> <span class="o">=</span> <span class="n">dask_geopandas</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="o">**</span><span class="n">partition_kwargs</span><span class="p">)</span>
+<a id="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-93" name="pyramids_lazy.vector.read.read_file_dask--source--__codelineno-0-93"></a>    <span class="k">return</span> <span class="n">LazyFeatureCollection</span><span class="o">.</span><span class="n">from_dask_gdf</span><span class="p">(</span><span class="n">dask_gdf</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -1513,10 +1513,10 @@ branches stay in core, which is why a minimal install never evaluates this modul
 <div class="doc doc-object doc-function">
 
 
-<h3 id="pyramids_lazy._vector_read.read_parquet_dask" class="doc doc-heading"><a href="#pyramids_lazy._vector_read.read_parquet_dask" class="toclink">
-            <code class="highlight language-python"><span class="n">pyramids_lazy</span><span class="o">.</span><span class="n">_vector_read</span><span class="o">.</span><span class="n">read_parquet_dask</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">split_row_groups</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">filters</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">blocksize</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">storage_options</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">extra_kwargs</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<h3 id="pyramids_lazy.vector.read.read_parquet_dask" class="doc doc-heading"><a href="#pyramids_lazy.vector.read.read_parquet_dask" class="toclink">
+            <code class="highlight language-python"><span class="n">pyramids_lazy</span><span class="o">.</span><span class="n">vector</span><span class="o">.</span><span class="n">read</span><span class="o">.</span><span class="n">read_parquet_dask</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">split_row_groups</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">filters</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">blocksize</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">storage_options</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">extra_kwargs</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
-</a><a href="#pyramids_lazy._vector_read.read_parquet_dask" class="headerlink" title="Permanent link">#</a></h3>
+</a><a href="#pyramids_lazy.vector.read.read_parquet_dask" class="headerlink" title="Permanent link">#</a></h3>
 
 
     <div class="doc doc-contents first">
@@ -1525,56 +1525,56 @@ branches stay in core, which is why a minimal install never evaluates this modul
 
 
             <details class="mkdocstrings-source">
-              <summary>Source code in <code>src/pyramids_lazy/_vector_read.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-96"> 96</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-97"> 97</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-98"> 98</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-99"> 99</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-100">100</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-101">101</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-102">102</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-103">103</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-104">104</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-105">105</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-106">106</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-107">107</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-108">108</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-109">109</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-110">110</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-111">111</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-112">112</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-113">113</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-114">114</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-115">115</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-116">116</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-117">117</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-118">118</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-119">119</a></span>
-<span class="normal"><a href="#pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-120">120</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-96" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-96"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_parquet_dask</span><span class="p">(</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-97" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-97"></a>    <span class="n">resolved</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-98" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-98"></a>    <span class="o">*</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-99" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-99"></a>    <span class="n">columns</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-100" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-100"></a>    <span class="n">split_row_groups</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-101" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-101"></a>    <span class="n">filters</span><span class="p">:</span> <span class="nb">list</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-102" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-102"></a>    <span class="n">blocksize</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-103" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-103"></a>    <span class="n">storage_options</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-104" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-104"></a>    <span class="n">extra_kwargs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-105" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-105"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">LazyFeatureCollection</span><span class="p">:</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-106" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-106"></a><span class="w">    </span><span class="sd">"""Dask backend for ``FeatureCollection.read_parquet``: wrap dask_geopandas as a LazyFC."""</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-107" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-107"></a>    <span class="n">dask_geopandas</span> <span class="o">=</span> <span class="n">import_dask_geopandas</span><span class="p">()</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-108" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-108"></a>    <span class="n">dask_kwargs</span> <span class="o">=</span> <span class="n">_compact</span><span class="p">(</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-109" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-109"></a>        <span class="p">{</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-110" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-110"></a>            <span class="s2">"columns"</span><span class="p">:</span> <span class="n">columns</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-111" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-111"></a>            <span class="s2">"split_row_groups"</span><span class="p">:</span> <span class="n">split_row_groups</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-112" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-112"></a>            <span class="s2">"filters"</span><span class="p">:</span> <span class="n">filters</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-113" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-113"></a>            <span class="s2">"blocksize"</span><span class="p">:</span> <span class="n">blocksize</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-114" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-114"></a>            <span class="s2">"storage_options"</span><span class="p">:</span> <span class="n">storage_options</span><span class="p">,</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-115" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-115"></a>        <span class="p">}</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-116" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-116"></a>    <span class="p">)</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-117" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-117"></a>    <span class="n">dask_kwargs</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">extra_kwargs</span> <span class="ow">or</span> <span class="p">{})</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-118" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-118"></a>    <span class="n">_require_pyarrow</span><span class="p">()</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-119" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-119"></a>    <span class="n">dask_gdf</span> <span class="o">=</span> <span class="n">dask_geopandas</span><span class="o">.</span><span class="n">read_parquet</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="o">**</span><span class="n">dask_kwargs</span><span class="p">)</span>
-<a id="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-120" name="pyramids_lazy._vector_read.read_parquet_dask--source--__codelineno-0-120"></a>    <span class="k">return</span> <span class="n">LazyFeatureCollection</span><span class="o">.</span><span class="n">from_dask_gdf</span><span class="p">(</span><span class="n">dask_gdf</span><span class="p">)</span>
+              <summary>Source code in <code>src/pyramids_lazy/vector/read.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-96"> 96</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-97"> 97</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-98"> 98</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-99"> 99</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-100">100</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-101">101</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-102">102</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-103">103</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-104">104</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-105">105</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-106">106</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-107">107</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-108">108</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-109">109</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-110">110</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-111">111</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-112">112</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-113">113</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-114">114</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-115">115</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-116">116</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-117">117</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-118">118</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-119">119</a></span>
+<span class="normal"><a href="#pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-120">120</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-96" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-96"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_parquet_dask</span><span class="p">(</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-97" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-97"></a>    <span class="n">resolved</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-98" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-98"></a>    <span class="o">*</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-99" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-99"></a>    <span class="n">columns</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-100" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-100"></a>    <span class="n">split_row_groups</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-101" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-101"></a>    <span class="n">filters</span><span class="p">:</span> <span class="nb">list</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-102" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-102"></a>    <span class="n">blocksize</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-103" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-103"></a>    <span class="n">storage_options</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-104" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-104"></a>    <span class="n">extra_kwargs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-105" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-105"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">LazyFeatureCollection</span><span class="p">:</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-106" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-106"></a><span class="w">    </span><span class="sd">"""Dask backend for ``FeatureCollection.read_parquet``: wrap dask_geopandas as a LazyFC."""</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-107" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-107"></a>    <span class="n">dask_geopandas</span> <span class="o">=</span> <span class="n">import_dask_geopandas</span><span class="p">()</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-108" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-108"></a>    <span class="n">dask_kwargs</span> <span class="o">=</span> <span class="n">_compact</span><span class="p">(</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-109" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-109"></a>        <span class="p">{</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-110" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-110"></a>            <span class="s2">"columns"</span><span class="p">:</span> <span class="n">columns</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-111" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-111"></a>            <span class="s2">"split_row_groups"</span><span class="p">:</span> <span class="n">split_row_groups</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-112" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-112"></a>            <span class="s2">"filters"</span><span class="p">:</span> <span class="n">filters</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-113" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-113"></a>            <span class="s2">"blocksize"</span><span class="p">:</span> <span class="n">blocksize</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-114" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-114"></a>            <span class="s2">"storage_options"</span><span class="p">:</span> <span class="n">storage_options</span><span class="p">,</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-115" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-115"></a>        <span class="p">}</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-116" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-116"></a>    <span class="p">)</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-117" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-117"></a>    <span class="n">dask_kwargs</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">extra_kwargs</span> <span class="ow">or</span> <span class="p">{})</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-118" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-118"></a>    <span class="n">_require_pyarrow</span><span class="p">()</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-119" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-119"></a>    <span class="n">dask_gdf</span> <span class="o">=</span> <span class="n">dask_geopandas</span><span class="o">.</span><span class="n">read_parquet</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="o">**</span><span class="n">dask_kwargs</span><span class="p">)</span>
+<a id="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-120" name="pyramids_lazy.vector.read.read_parquet_dask--source--__codelineno-0-120"></a>    <span class="k">return</span> <span class="n">LazyFeatureCollection</span><span class="o">.</span><span class="n">from_dask_gdf</span><span class="p">(</span><span class="n">dask_gdf</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
