@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796930950311,
+  "lastUpdate": 1797021706849,
   "repoUrl": "https://github.com/serapeum-org/pyramids-lazy",
   "entries": {
     "Benchmark": [
@@ -1136,6 +1136,77 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.00040468789426035385",
             "extra": "mean: 11.340889066660667 msec\nrounds: 45"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Mostafa Farrag",
+            "username": "MAfarrag",
+            "email": "moah.farag@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "ac61459fbaaf840ffa3828eed7a9e6a66796b149",
+          "message": "ci: bring the shared composite and third-party action pins up to date (#89)\n\nComposite actions (serapeum-org/github-actions), resolved per namespace\n(one infra commit carries several namespace tags, so these diverge):\n\n- release/github      v1.5.0 -> v1.6.0  (e65132c)\n- release/pypi        v1.0.4 -> v1.1.0  (ef83a5f); pass the new\n  package-manager-version: v0.84.2 so the publish pins pixi\n- mkdocs-deploy       v1.3.1 -> v2.0.0  (71653ea); drop the deploy-token\n  input it removed\n- python-setup/pixi   v1.2.2 -> v1.3.0  (71653ea)\n\nThird-party actions:\n\n- actions/upload-artifact    v4.6.2 (x4) and v7.0.1 (x4) -> v7.0.2 (cf430e0),\n  collapsing the two majors that ran side by side\n- actions/setup-python       v7.0.0 (x9) -> v7.1.0 (6d4fd22)\n- actions/download-artifact  v8.0.1 (x3) -> v8.0.2 (9000827), the rest were\n  already v8.0.2\n\nBehaviour changes handled with their bump:\n\n- mkdocs/v2.0.0 removed deploy-token; the gh-pages push now authenticates\n  with the credential actions/checkout persists. Both deploy jobs keep\n  contents: write and leave checkout at its default persist-credentials, so\n  the removal is safe.\n- pixi/v1.3.0 flips the cache default false->true, but all 7 call sites\n  already set cache: true explicitly, so behaviour is unchanged.\n- github-release/v1.6.0's new skip-tag input is not adopted here; that\n  tag-after-merge model belongs to #51.\n\nCorrected the stale \"one commit carries the release tag for every action\"\ncomments in github-release.yml and pypi-release.yml, now that the namespaces\nsit on separate commits. actions/checkout was already current at v7.0.1\neverywhere.\n\nCloses #84",
+          "timestamp": "2026-12-11T19:54:40Z",
+          "url": "https://github.com/serapeum-org/pyramids-lazy/commit/ac61459fbaaf840ffa3828eed7a9e6a66796b149"
+        },
+        "date": 1797021705883,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_eager",
+            "value": 11327.052531629168,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00000787367661223428",
+            "extra": "mean: 88.28422020712304 usec\nrounds: 2475"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_build",
+            "value": 696.7708850065744,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0005204261278655705",
+            "extra": "mean: 1.4351920000081009 msec\nrounds: 5"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_compute",
+            "value": 347.4231421321853,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000492448104995645",
+            "extra": "mean: 2.87833445366609 msec\nrounds: 205"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_chunk_lazy_cube",
+            "value": 204.65391785026753,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00016710568074451915",
+            "extra": "mean: 4.886297855932753 msec\nrounds: 118"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr",
+            "value": 10.170787290617994,
+            "unit": "iter/sec",
+            "range": "stddev: 0.006541749932374553",
+            "extra": "mean: 98.32080560001941 msec\nrounds: 10"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr_with_overviews",
+            "value": 7.390315250523067,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0035846357095463636",
+            "extra": "mean: 135.31222500003943 msec\nrounds: 7"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_read_dataset_from_zarr",
+            "value": 53.674490564039054,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0013043709724340905",
+            "extra": "mean: 18.63082424241921 msec\nrounds: 33"
           }
         ]
       }
