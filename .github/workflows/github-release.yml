@@ -206,11 +206,12 @@ jobs:
           ref: ${{ needs.prepare.outputs.branch }}
 
       - name: Create GitHub Release with Commitizen
-        # serapeum-org/github-actions is a monorepo: one commit carries the release tag for every
-        # action in it, so 38c11108 is the dereferenced commit for github-release/v1.5.0,
-        # pypi-release/v1.0.3 and mkdocs/v1.3.1 alike. Verify with
+        # serapeum-org/github-actions is a monorepo; a tag names a commit per namespace. e65132c is
+        # the dereferenced commit for github-release/v1.6.0.
+        # As of these bumps the namespaces diverge: pypi-release/v1.1.0 is ef83a5f and mkdocs/v2.0.0 is
+        # 71653ea. Verify with
         #   git ls-remote --tags https://github.com/serapeum-org/github-actions
-        uses: serapeum-org/github-actions/actions/release/github@38c111084f99d5ff5f4a1e63bedce48fe33a10c0 # github-release/v1.5.0
+        uses: serapeum-org/github-actions/actions/release/github@e65132ca10fc27245cfd787c2148ddac3b44e668 # github-release/v1.6.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           increment: ${{ inputs.increment }}
@@ -323,7 +324,7 @@ jobs:
 
       - name: Upload the release ref for bundle-pypi-wheels
         if: ${{ inputs.draft != true && inputs.draft != 'true' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-ref
           path: release-ref.txt
