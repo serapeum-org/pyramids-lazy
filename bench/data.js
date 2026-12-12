@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797021706849,
+  "lastUpdate": 1797103681156,
   "repoUrl": "https://github.com/serapeum-org/pyramids-lazy",
   "entries": {
     "Benchmark": [
@@ -1207,6 +1207,77 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0013043709724340905",
             "extra": "mean: 18.63082424241921 msec\nrounds: 33"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Mostafa Farrag",
+            "username": "MAfarrag",
+            "email": "moah.farag@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "b27279b18d33aa3146748b1d05b2b5cd47c2d6d3",
+          "message": "feat(kerchunk): map blosc/zstd/lz4 HDF5 filter ids natively (#92)\n\nThe native kerchunk builder recognised only deflate/shuffle/fletcher32\nand raised for every other HDF5 filter id, which _native_or_fallback\ncaught and routed to the legacy kerchunk.hdf translator (the zarr-v3\ndeadlock path). NetCDF4/HDF5 products compressed with blosc, zstd or\nlz4 therefore fell back on every manifest build.\n\n- Map the registered filter ids that have a numcodecs equivalent to a\n  zarr-v2 compressor: blosc (32001), zstd (32015) and lz4 (32004); no\n  new dependency, since zarr>=3 already ships numcodecs.\n- Emit blosc as the compressor with its internal shuffle, never a\n  separate shuffle filter, so the data does not double-unshuffle.\n- Keep szip (4) and standalone bitshuffle (32008) raising and falling\n  back, now with a message that names them as unmappable rather than\n  merely unsupported.\n- Cover every new branch in TestFilterMapping, including the cd_values\n  default paths and the blosc compressor-code table.\n\nCloses #86",
+          "timestamp": "2026-12-12T15:17:13Z",
+          "url": "https://github.com/serapeum-org/pyramids-lazy/commit/b27279b18d33aa3146748b1d05b2b5cd47c2d6d3"
+        },
+        "date": 1797103680286,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_eager",
+            "value": 6618.279775322005,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000017310309204419683",
+            "extra": "mean: 151.09666468449444 usec\nrounds: 3027"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_build",
+            "value": 700.5654403781716,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00024338952843591633",
+            "extra": "mean: 1.4274184000001355 msec\nrounds: 5"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_compute",
+            "value": 349.43491388415316,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0004135411244283299",
+            "extra": "mean: 2.8617632648222617 msec\nrounds: 253"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_chunk_lazy_cube",
+            "value": 146.86348352619166,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0014942989361382028",
+            "extra": "mean: 6.80904453571442 msec\nrounds: 56"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr",
+            "value": 14.8289851550327,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0010983438834385446",
+            "extra": "mean: 67.43549808333427 msec\nrounds: 12"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr_with_overviews",
+            "value": 9.860150267769802,
+            "unit": "iter/sec",
+            "range": "stddev: 0.001783081566916584",
+            "extra": "mean: 101.41833266666664 msec\nrounds: 9"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_read_dataset_from_zarr",
+            "value": 82.4779266092432,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003001689993019065",
+            "extra": "mean: 12.124456095237623 msec\nrounds: 42"
           }
         ]
       }
