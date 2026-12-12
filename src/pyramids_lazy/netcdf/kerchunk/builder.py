@@ -50,10 +50,19 @@ _DROP_ATTRS = frozenset(
     }
 )
 
-# HDF5 filter ids (see H5Zpublic.h).
+# HDF5 filter ids (see H5Zpublic.h and the registered-filter list at
+# https://portal.hdfgroup.org/display/support/Registered+Filter+Plugins).
 _H5_DEFLATE = 1
 _H5_SHUFFLE = 2
 _H5_FLETCHER32 = 3
+_H5_SZIP = 4
+_H5_BLOSC = 32001
+_H5_LZ4 = 32004
+_H5_BITSHUFFLE = 32008
+_H5_ZSTD = 32015
+
+# c-blosc compressor codes (hdf5-blosc cd_values[6]) -> numcodecs Blosc ``cname``.
+_BLOSC_CNAMES = {0: "blosclz", 1: "lz4", 2: "lz4hc", 3: "snappy", 4: "zlib", 5: "zstd"}
 
 # zarr-v2 store metadata key suffixes.
 _ZARR_ARRAY = ".zarray"
@@ -249,9 +258,23 @@ def _encode_fill_value(dataset: Any) -> Any:
 def _compressor_and_filters(dataset: Any) -> tuple[dict | None, list[dict] | None]:
     """Map the HDF5 filter pipeline to a zarr v2 (compressor, filters) pair.
 
-    Supports deflate (-> zlib compressor) and shuffle (-> shuffle filter), and
-    silently drops the fletcher32 checksum (zarr has no equivalent; the data
-    remains readable). Any other filter id is unsupported.
+    Mapped to a numcodecs compressor (each has a faithful numcodecs equivalent):
+
+    - deflate (id 1) -> ``zlib``;
+    - blosc (id 32001) -> ``blosc`` (clevel/doshuffle/compressor-code read from
+      ``cd_values``; blosc carries its own internal shuffle, so it is emitted as
+      the compressor with no separate ``shuffle`` entry in ``filters``);
+    - zstd (id 32015) -> ``zstd``;
+    - lz4 (id 32004) -> ``lz4``.
+
+    Shuffle (id 2) maps to the zarr ``shuffle`` filter, and the fletcher32
+    checksum (id 3) is silently dropped (zarr has no equivalent; the data remains
+    readable).
+
+    Deliberately *not* mapped — these have no faithful numcodecs equivalent, so
+    they keep raising and the caller falls back to the kerchunk translator: szip
+    (id 4) and standalone bitshuffle (id 32008). Any other (unrecognised) id also
+    raises.
 
     zarr decodes the byte-compressor first, then reverses ``filters`` — so the
     mapping is only correct when shuffle is applied *before* deflate in the HDF5
@@ -278,11 +301,38 @@ def _compressor_and_filters(dataset: Any) -> tuple[dict | None, list[dict] | Non
             filters.append({"id": "shuffle", "elementsize": int(elementsize)})
         elif filter_id == _H5_FLETCHER32:
             continue
+        elif filter_id == _H5_BLOSC:
+            # hdf5-blosc cd_values layout: [4]=clevel, [5]=doshuffle, [6]=compressor code.
+            clevel = int(cd_values[4]) if len(cd_values) > 4 else 5
+            doshuffle = int(cd_values[5]) if len(cd_values) > 5 else 1
+            cname = _BLOSC_CNAMES.get(
+                int(cd_values[6]) if len(cd_values) > 6 else 1, "lz4"
+            )
+            compressor = {
+                "id": "blosc",
+                "cname": cname,
+                "clevel": clevel,
+                "shuffle": doshuffle,
+            }
+        elif filter_id == _H5_ZSTD:
+            level = int(cd_values[0]) if cd_values else 3
+            compressor = {"id": "zstd", "level": level}
+        elif filter_id == _H5_LZ4:
+            compressor = {"id": "lz4"}
+        elif filter_id in (_H5_SZIP, _H5_BITSHUFFLE):
+            name = "szip" if filter_id == _H5_SZIP else "bitshuffle"
+            raise ValueError(
+                f"Dataset {dataset.name!r} uses the HDF5 {name} filter (id "
+                f"{filter_id}), which has no faithful numcodecs equivalent; the "
+                "native kerchunk builder cannot map it. Use the kerchunk backend "
+                "for this file."
+            )
         else:
             raise ValueError(
                 f"Dataset {dataset.name!r} uses unsupported HDF5 filter id "
-                f"{filter_id}; native kerchunk builder handles deflate/shuffle "
-                "only. Open an issue or use the kerchunk backend for this file."
+                f"{filter_id}; native kerchunk builder handles deflate, shuffle, "
+                "fletcher32, blosc, zstd and lz4. Use the kerchunk backend for "
+                "this file."
             )
     return compressor, (filters or None)
 

@@ -363,6 +363,121 @@ class TestFilterMapping:
         with pytest.raises(ValueError, match="shuffle after deflate"):
             _compressor_and_filters(dataset)
 
+    @staticmethod
+    def _one_filter(filter_tuple, dtype="f4"):
+        """Build a mocked dataset whose dcpl reports a single HDF5 filter."""
+        dataset = Mock()
+        dataset.name = "/temperature"
+        dataset.dtype = np.dtype(dtype)
+        dcpl = dataset.id.get_create_plist.return_value
+        dcpl.get_nfilters.return_value = 1
+        dcpl.get_filter.return_value = filter_tuple
+        return dataset
+
+    def test_blosc_maps_to_blosc_compressor(self):
+        """A blosc-filtered variable (id 32001) maps to the numcodecs blosc compressor.
+
+        cd_values ``(0, 0, 4, 0, 5, 1, 1)`` encodes clevel 5, doshuffle 1, compressor
+        code 1 (lz4). The blosc codec is emitted as the *compressor* with no separate
+        ``shuffle`` entry in ``filters`` (blosc carries its own internal shuffle).
+        """
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32001, 0, (0, 0, 4, 0, 5, 1, 1), b"blosc"))
+        compressor, filters = _compressor_and_filters(dataset)
+        assert compressor == {"id": "blosc", "cname": "lz4", "clevel": 5, "shuffle": 1}
+        assert filters is None
+
+    def test_zstd_maps_to_zstd_compressor(self):
+        """A zstd-filtered variable (id 32015) maps to the numcodecs zstd compressor."""
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32015, 0, (3,), b"zstd"))
+        assert _compressor_and_filters(dataset) == ({"id": "zstd", "level": 3}, None)
+
+    def test_lz4_maps_to_lz4_compressor(self):
+        """An lz4-filtered variable (id 32004) maps to the numcodecs lz4 compressor."""
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32004, 0, (), b"lz4"))
+        assert _compressor_and_filters(dataset) == ({"id": "lz4"}, None)
+
+    def test_szip_raises_naming_it_unmappable(self):
+        """szip (id 4) still raises, and the message names szip as known-unmappable."""
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((4, 0, (), b"szip"))
+        with pytest.raises(ValueError, match="szip"):
+            _compressor_and_filters(dataset)
+
+    def test_deflate_shuffle_fletcher32_unchanged(self):
+        """The legacy deflate/shuffle/fletcher32 pipeline maps exactly as before."""
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = Mock()
+        dataset.name = "/v"
+        dataset.dtype = np.dtype("f4")
+        dcpl = dataset.id.get_create_plist.return_value
+        dcpl.get_nfilters.return_value = 3
+        # shuffle (2) before deflate (1), plus a fletcher32 (3) checksum to drop.
+        dcpl.get_filter.side_effect = [
+            (2, 0, (), b"shuffle"),
+            (1, 0, (4,), b"deflate"),
+            (3, 0, (), b"fletcher32"),
+        ]
+        compressor, filters = _compressor_and_filters(dataset)
+        assert compressor == {"id": "zlib", "level": 4}
+        assert filters == [{"id": "shuffle", "elementsize": 4}]
+
+    def test_blosc_short_cd_values_uses_defaults(self):
+        """An empty blosc cd_values falls back to clevel 5, shuffle 1, cname lz4.
+
+        A manifest can report a blosc filter with no cd_values; the mapping must
+        still emit a valid compressor rather than index past the sequence.
+        """
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32001, 0, (), b"blosc"))
+        compressor, filters = _compressor_and_filters(dataset)
+        assert compressor == {"id": "blosc", "cname": "lz4", "clevel": 5, "shuffle": 1}
+        assert filters is None
+
+    def test_blosc_unknown_compressor_code_falls_back_to_lz4(self):
+        """An unrecognised blosc compressor code maps ``cname`` to the lz4 default."""
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32001, 0, (0, 0, 4, 0, 7, 0, 99), b"blosc"))
+        compressor, _ = _compressor_and_filters(dataset)
+        assert compressor == {"id": "blosc", "cname": "lz4", "clevel": 7, "shuffle": 0}
+
+    def test_blosc_compressor_code_selects_named_codec(self):
+        """cd_values[6] drives ``cname`` through _BLOSC_CNAMES, not just the default.
+
+        Compressor code 5 is zstd; a non-default clevel (8) and shuffle (0) confirm
+        those indices are read too, so the test distinguishes "reads cd_values" from
+        "returns the defaults".
+        """
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32001, 0, (0, 0, 4, 0, 8, 0, 5), b"blosc"))
+        compressor, _ = _compressor_and_filters(dataset)
+        assert compressor == {"id": "blosc", "cname": "zstd", "clevel": 8, "shuffle": 0}
+
+    def test_zstd_empty_cd_values_uses_default_level(self):
+        """A zstd filter with no cd_values maps to the default level 3."""
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32015, 0, (), b"zstd"))
+        assert _compressor_and_filters(dataset) == ({"id": "zstd", "level": 3}, None)
+
+    def test_bitshuffle_raises_naming_it_unmappable(self):
+        """Standalone bitshuffle (id 32008) raises, naming it as known-unmappable."""
+        from pyramids_lazy.netcdf.kerchunk.builder import _compressor_and_filters
+
+        dataset = self._one_filter((32008, 0, (), b"bitshuffle"))
+        with pytest.raises(ValueError, match="bitshuffle"):
+            _compressor_and_filters(dataset)
+
 
 class TestUnsupportedFeatures:
     """Out-of-scope HDF5 features fail with a clear, actionable error."""
