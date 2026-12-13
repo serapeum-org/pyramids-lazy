@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # cibuildwheel macOS repair -- deliberately NOT delocate, mirroring the Linux repair (cibw-retag.sh,
 # which only retags and never runs auditwheel). build-macos.sh already self-vendored the Arrow
-# dylibs beside the plugin, pointed @rpath at @loader_path, rewrote core's libgdal to a
-# @loader_path-relative external ref, and re-signed every object ad-hoc. Running delocate on top of
+# dylibs beside the plugin, pointed @rpath at @loader_path, left core's libgdal to the host
+# process (no load command; -undefined dynamic_lookup), and re-signed every object ad-hoc.
+# Running delocate on top of
 # that only does harm: it re-vendors the already-in-wheel Arrow dylibs into pyramids_lazy.dylibs
 # and burns in a load path computed from the plugin's position inside the wheel archive
 # (pyramids_lazy-*.data/purelib/...), which resolves one level too high once the wheel installs to

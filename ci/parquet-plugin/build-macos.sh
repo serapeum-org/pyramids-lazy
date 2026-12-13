@@ -116,11 +116,29 @@ cmake --build . -j"$(sysctl -n hw.ncpu)" > "$WORK/arrow-build.log" 2>&1 \
     || { grep -nE "error:" "$WORK/arrow-build.log" | head; die "Arrow build"; }
 cmake --install . > /dev/null
 
-step "4. ogr_Parquet as a standalone plugin against the wheel's libgdal"
+step "4. ogr_Parquet as a standalone plugin, with libgdal left to the host process"
 PLUGIN_BUILD="$WORK/plugin-build"
 mkdir -p "$PLUGIN_BUILD" && cd "$PLUGIN_BUILD"
+# A GDAL plugin is dlopen'd BY libgdal, so it must NOT link a libgdal of its own: it should
+# resolve those symbols from the libgdal already resident in the host process, so one binary loads
+# in both layouts (pip platform wheel and conda/pixi core). Two things make that happen:
+#   1. -undefined dynamic_lookup: undefined (GDAL) symbols are looked up flat at load, not treated
+#      as link errors;
+#   2. macos-host-gdal.cmake (injected via CMAKE_PROJECT_ogr_Parquet_INCLUDE): pre-creates
+#      GDAL::GDAL as a HEADER-ONLY INTERFACE target, so GdalDriverHelper's unconditional
+#      `target_link_libraries(... GDAL::GDAL)` adds include paths but no library -> the MODULE
+#      records NO libgdal load command. (dynamic_lookup alone is NOT enough: CMake still links
+#      GDAL::GDAL's IMPORTED_LOCATION and the symbols bind two-level -- the 2026-12 CI iteration
+#      proved the `.dylibs` hop survived.)
+# The inject reads GEN_INCLUDE / CORE_GDAL / GDAL_VERSION from the environment; CORE_GDAL only
+# satisfies find_package's variable check and is never linked. The step-5 otool gate is the ground
+# truth: a surviving libgdal load command fails the build rather than shipping (#97).
+export GEN_INCLUDE CORE_GDAL GDAL_VERSION
 cmake "$GDAL_SRC/ogr/ogrsf_frmts/parquet" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$ARROW_PREFIX" \
+    -DCMAKE_PROJECT_ogr_Parquet_INCLUDE="$SCRIPT_DIR/macos-host-gdal.cmake" \
+    -DCMAKE_MODULE_LINKER_FLAGS="-Wl,-undefined,dynamic_lookup" \
+    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-undefined,dynamic_lookup" \
     -DGDAL_INCLUDE_DIR="$GEN_INCLUDE" -DGDAL_LIBRARY="$CORE_GDAL" \
     -DArrow_DIR="$ARROW_PREFIX/lib/cmake/Arrow" -DParquet_DIR="$ARROW_PREFIX/lib/cmake/Parquet" \
     -DArrowDataset_DIR="$ARROW_PREFIX/lib/cmake/ArrowDataset" \
@@ -167,17 +185,23 @@ for obj in "$PKG_PLUGINS/$PLUGIN_NAME" "$PKG_PLUGINS"/libarrow*.dylib "$PKG_PLUG
         || echo "  (@loader_path rpath already present on $(basename "$obj"))"
 done
 echo "  vendored ${#arrow_libs[@]} Arrow dylib entries beside the plugin; @rpath -> @loader_path"
-# Core's libgdal stays EXTERNAL -- loaded at runtime from the installed pyramids-core, not
-# bundled. The plugin linked it by core's own install_name (an absolute path that will not
-# exist on the user's machine); rewrite that to a path relative to the plugin so it resolves:
-# <site-packages>/pyramids_lazy/gdalplugins/ -> ../../<core dylib dir>/libgdal. delocate then
-# leaves it alone (--exclude libgdal) and --ignore-missing-dependencies accepts it unresolved
-# at repair time (pyramids-core is not in this wheel).
-CORE_GDAL_BASENAME="$(basename "$CORE_GDAL")"
-CORE_REL_DIR="$(dirname "${CORE_GDAL#"$WORK"/core/}")"
-LIBGDAL_REF="@loader_path/../../$CORE_REL_DIR/$CORE_GDAL_BASENAME"
-install_name_tool -change "$CORE_INSTALL_NAME" "$LIBGDAL_REF" "$PKG_PLUGINS/$PLUGIN_NAME"
-echo "staged $PLUGIN_NAME; libgdal -> $LIBGDAL_REF"
+# Core's libgdal is NOT recorded as a dependency at all. A GDAL plugin is dlopen'd BY libgdal
+# into a process where it is already resident, so step 4's -undefined dynamic_lookup resolves the
+# GDAL symbols from that host at load time and the driver carries no libgdal load command. This
+# is what lets ONE binary load in both layouts; the old approach rewrote the dependency to
+# @loader_path/../../<core dylib dir>/libgdal, a hop into pyramids-core's private .dylibs that
+# exists only in a pip platform wheel and fails in any conda/pixi core (#97). delocate leaves the
+# (absent) libgdal alone via --exclude libgdal / --ignore-missing-dependencies at repair time.
+#
+# Ground-truth gate: the staged driver must show no libgdal load command. If one survived the
+# link, dynamic_lookup did not keep the library off the MODULE's load commands and the step-4
+# configuration has to stop linking libgdal into it (e.g. drop -DGDAL_LIBRARY from the link).
+GDAL_LOADS="$(otool -L "$PKG_PLUGINS/$PLUGIN_NAME" | awk 'NR > 1 {print $1}' | grep -i 'libgdal' || true)"
+if [ -n "$GDAL_LOADS" ]; then
+    printf '  libgdal load command: %s\n' "$GDAL_LOADS" >&2
+    die "the plugin still records a libgdal load command; it must resolve libgdal from the host (see #97)"
+fi
+echo "staged $PLUGIN_NAME; libgdal resolved from the host process (no load command)"
 # install_name_tool invalidates the ad-hoc code signature, and the arm64 loader (dyld) refuses an
 # unsigned/invalidly-signed dylib with "code signature ... not valid". delocate re-signs objects
 # it rewrites, but it leaves these already-in-wheel libs alone, so re-sign them here. Ad-hoc

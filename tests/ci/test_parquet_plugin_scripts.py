@@ -1195,11 +1195,12 @@ class TestVerifyLinkCheck:
 
 
 class TestVerifyLinkCheckMacho:
-    """check_link's macOS branch, read from otool load commands (``_macho_deps`` mocked).
+    """check_link's macOS branch under the host-resolution contract (``_macho_deps`` mocked).
 
-    Mach-O carries no DT_SONAME, so the ELF soname match becomes a file-name match. The decision
-    logic is what matters here; the load-command reader is mocked so the test runs on any host,
-    and a real otool read is covered separately where a dylib exists.
+    A GDAL plugin must carry no libgdal load command of its own: the
+    ``@loader_path/../../pyramids/.dylibs/libgdal.<ver>.dylib`` hop a delocate layout records is
+    now a failure, not a requirement. The load-command reader is mocked so the logic runs on any
+    host; a real otool read is covered separately where a dylib exists.
     """
 
     @pytest.fixture(autouse=True)
@@ -1208,78 +1209,53 @@ class TestVerifyLinkCheckMacho:
         monkeypatch.setattr(verify.sys, "platform", "darwin")
 
     @pytest.fixture
-    def installed(self, monkeypatch, tmp_path: Path):
-        """Fake a core libgdal dylib + plugin, with the plugin's load commands supplied.
+    def plugin_with(self, monkeypatch, tmp_path: Path):
+        """Build a plugin directory and supply the load commands otool would report for it.
 
         Returns:
-            Callable[[str, list[str]], Path]: Takes the installed dylib name and the load
-                commands otool would report for the plugin, and returns the plugin directory.
+            Callable[[list[str]], Path]: Takes the plugin's load commands and returns the plugin
+                directory. The core's own libraries are not created -- the macOS contract no
+                longer reads them.
         """
 
-        def _make(core_name: str, plugin_loads: list[str]) -> Path:
-            libs = tmp_path / "pyramids_core.libs"
-            libs.mkdir(exist_ok=True)
-            (libs / core_name).write_bytes(b"\xcf\xfa\xed\xfe")
+        def _make(plugin_loads: list[str]) -> Path:
             plugins = tmp_path / "gdalplugins"
             plugins.mkdir(exist_ok=True)
             (plugins / "ogr_Parquet.so").write_bytes(b"\xcf\xfa\xed\xfe")
-            monkeypatch.setattr(verify, "_core_libs", lambda: libs)
             monkeypatch.setattr(verify, "_macho_deps", lambda path: list(plugin_loads))
             return plugins
 
         return _make
 
-    def test_a_matching_pair_passes(self, installed, capsys):
-        """The plugin loads core's libgdal by an @loader_path path of the same file name."""
-        plugins = installed(
-            "libgdal.39.3.13.3.dylib",
+    def test_a_plugin_with_no_libgdal_load_passes(self, plugin_with, capsys):
+        """Host resolution: the plugin loads its Arrow siblings but records no libgdal."""
+        plugins = plugin_with(["@rpath/libarrow.2600.dylib"])
+
+        assert verify.check_link(plugins) == "libgdal resolved from host"
+        assert "OK (libgdal host-resolved)" in capsys.readouterr().out
+
+    def test_a_libgdal_load_command_is_refused(self, plugin_with):
+        """The defect: the @loader_path hop into core's private .dylibs must be rejected."""
+        plugins = plugin_with(
             [
                 "@loader_path/../../pyramids/.dylibs/libgdal.39.3.13.3.dylib",
                 "@rpath/libarrow.2600.dylib",
-            ],
+            ]
         )
 
-        assert verify.check_link(plugins) == "libgdal.39.3.13.3.dylib"
-        assert "link check          : OK" in capsys.readouterr().out
-
-    def test_a_mismatched_pair_is_refused(self, installed):
-        """A plugin built against a different core build names a libgdal core does not ship."""
-        plugins = installed(
-            "libgdal.39.3.13.3.dylib",
-            ["@loader_path/../../pyramids/.dylibs/libgdal.38.3.12.4.dylib"],
-        )
-
-        with pytest.raises(SystemExit, match="different core build"):
+        with pytest.raises(SystemExit, match="records a libgdal load command"):
             verify.check_link(plugins)
 
-    def test_a_python_dependency_is_refused(self, installed):
+    def test_a_python_dependency_is_refused(self, plugin_with):
         """No staged object may load libpython; the py3-none tag promises it."""
-        plugins = installed(
-            "libgdal.39.3.13.3.dylib",
-            [
-                "@loader_path/../../pyramids/.dylibs/libgdal.39.3.13.3.dylib",
-                "@rpath/libpython3.12.dylib",
-            ],
-        )
+        plugins = plugin_with(["@rpath/libpython3.12.dylib"])
 
         with pytest.raises(SystemExit, match="py3-none tag is a lie"):
             verify.check_link(plugins)
 
-    def test_a_core_without_libgdal_is_refused(self, monkeypatch, tmp_path: Path):
-        """An empty vendored directory must not silently pass."""
-        libs = tmp_path / "pyramids_core.libs"
-        libs.mkdir()
-        plugins = tmp_path / "gdalplugins"
-        plugins.mkdir()
-        (plugins / "ogr_Parquet.so").write_bytes(b"\xcf\xfa\xed\xfe")
-        monkeypatch.setattr(verify, "_core_libs", lambda: libs)
-
-        with pytest.raises(SystemExit, match="no libgdal in"):
-            verify.check_link(plugins)
-
-    def test_a_directory_holding_no_loadable_driver_is_refused(self, installed):
+    def test_a_directory_holding_no_loadable_driver_is_refused(self, plugin_with):
         """Only ``.so``/``.dylib`` count as the driver; a debug sidecar is not one."""
-        plugins = installed("libgdal.39.3.13.3.dylib", [])
+        plugins = plugin_with([])
         (plugins / "ogr_Parquet.so").rename(plugins / "ogr_Parquet.so.debug")
 
         with pytest.raises(SystemExit, match="no ogr_Parquet"):
@@ -1836,6 +1812,80 @@ class TestSourceFetchRetries:
 
         assert url.endswith("libgdal-core-3.13.3-h2_2.tar.bz2")
         assert seen["n"] == 2, "resolve must retry the transient repodata failure"
+
+
+class TestHostResolvedLibgdal:
+    """macOS resolves libgdal from the host; the build must not record a load command (#97).
+
+    This PR fixes macOS only. macOS is the one platform with a clean plugin-side host resolution
+    (flat-namespace ``-undefined dynamic_lookup``). Linux (#100, blocked on core ``RTLD_GLOBAL``)
+    and Windows (#99, delay-load) are their own issues and stay on their existing per-layout
+    linkage here. Building the plugin needs a full `Bundle PyPI Wheels` run, so the macOS link
+    configuration is pinned here as static assertions, where reverting the fix fails the check.
+    """
+
+    @staticmethod
+    def _text(script: str) -> str:
+        """Return a build script's source text."""
+        return (CI_DIR / script).read_text(encoding="utf-8")
+
+    def test_macos_links_with_flat_namespace_dynamic_lookup(self):
+        """macOS resolves the GDAL symbols from the host via -undefined dynamic_lookup."""
+        text = self._text("build-macos.sh")
+
+        assert "-Wl,-undefined,dynamic_lookup" in text
+
+    def test_macos_records_no_loader_path_hop_into_cores_dylibs(self):
+        """The defect is gone: no install_name rewrite into core's private .dylibs."""
+        text = self._text("build-macos.sh")
+
+        assert "@loader_path/../../$CORE_REL_DIR" not in text
+        assert 'install_name_tool -change "$CORE_INSTALL_NAME"' not in text
+        assert "LIBGDAL_REF=" not in text
+
+    def test_macos_gates_on_a_surviving_libgdal_load_command(self):
+        """If dynamic_lookup fails to drop the dependency, the build must die, not ship it."""
+        text = self._text("build-macos.sh")
+
+        assert "otool -L" in text
+        assert "still records a libgdal load command" in text
+
+    def test_macos_links_gdal_as_a_header_only_interface(self):
+        """GDAL::GDAL is injected header-only so the MODULE links no libgdal (the real fix).
+
+        Test scenario:
+            dynamic_lookup alone left the libgdal load command in place, because GdalDriverHelper
+            links GDAL::GDAL's IMPORTED_LOCATION unconditionally. The build injects a header-only
+            INTERFACE GDAL::GDAL before find_package so nothing is linked; pin both the wiring and
+            the injected target so reverting either brings the hop back.
+        """
+        build = self._text("build-macos.sh")
+        assert "CMAKE_PROJECT_ogr_Parquet_INCLUDE" in build
+        assert "macos-host-gdal.cmake" in build
+
+        inject = (CI_DIR / "macos-host-gdal.cmake").read_text(encoding="utf-8")
+        assert "add_library(GDAL::GDAL INTERFACE IMPORTED" in inject
+
+    def test_ci_verifies_the_conda_layout_on_macos_and_gates_the_release_on_it(self):
+        """macOS's conda layout is checked and gates the publish (DoD #97).
+
+        Test scenario:
+            The pip-wheel verify-* jobs could never see this failure. The macOS conda leg installs
+            core from conda-forge and must block the release, so dropping it (or leaving it out of
+            the release gate) would let a non-loading macOS wheel ship again. Linux has no conda
+            leg: it cannot host-resolve plugin-side (see the class docstring), so its conda support
+            is upstream, not gated here.
+        """
+        workflow = (
+            CI_DIR.parents[1] / ".github" / "workflows" / "bundle-pypi-wheels.yml"
+        ).read_text(encoding="utf-8")
+
+        assert "verify-conda-macos:" in workflow
+        assert "verify-conda-linux:" not in workflow
+        # pyramids-core is on conda-forge under the name `pyramids` (not its PyPI name).
+        assert "conda-forge python=3.12 pyramids geopandas" in workflow
+        # In the release job's needs list (gates the publish), not merely defined.
+        assert "verify-conda-macos" in workflow
 
 
 class TestVerifyCli:

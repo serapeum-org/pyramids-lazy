@@ -3,9 +3,17 @@
 Four assertions, run against an environment where ``pyramids-core`` and the freshly built
 ``pyramids-lazy-parquet`` are both installed:
 
-1. the plugin's ``DT_NEEDED`` names the soname of the ``libgdal`` **actually present** in the
-   installed core wheel -- the one failure mode that cannot be caught by inspecting either
-   artefact alone;
+1. the plugin resolves libgdal correctly -- read per platform, because only macOS has a clean
+   plugin-side host resolution. On **macOS** the driver carries **no** libgdal load command and
+   resolves those symbols from the host that ``dlopen``-ed it (``-undefined dynamic_lookup``), so a
+   recorded ``@loader_path/.../pyramids/.dylibs`` hop is now a failure, not a requirement. On
+   **Linux** the driver must keep a ``DT_NEEDED`` on the installed core's libgdal soname -- ELF has
+   no flat-namespace lookup and ``osgeo`` is loaded ``RTLD_LOCAL``, so dropping it fails at
+   ``dlopen`` (``undefined symbol``); conda-layout host resolution there is tracked in #100 (blocked
+   on the core ``RTLD_GLOBAL`` change, serapeum-org/pyramids-core#1813), so for now this asserts the
+   soname matches the installed core. On **Windows** the driver imports core's hashed
+   ``gdal-<hash>.dll`` and this asserts it matches the installed core, with conda-layout
+   host resolution tracked in #99;
 2. nothing in the wheel links ``libpython``, which the ``py3-none`` tag promises;
 3. GDAL registers the Parquet driver once the plugin directory is on ``GDAL_DRIVER_PATH``;
 4. a real ``.parquet`` round-trips through core's own GDAL and reaches a ``GeoDataFrame``.
@@ -72,6 +80,10 @@ def _plugin_dir() -> Path:
 def _core_libs() -> Path:
     """Locate the installed core wheel's private native library directory.
 
+    Only the Linux (ELF) link check consults this: on Linux the plugin links core's libgdal soname
+    and must be checked against the libgdal the installed core actually ships. macOS and Windows
+    resolve libgdal from the host and never read it.
+
     Returns:
         pathlib.Path: ``pyramids_core.libs`` (or the older ``pyramids/.libs``).
 
@@ -130,29 +142,29 @@ def _macho_deps(path: Path) -> list[str]:
     return deps
 
 
-def _check_link_macho(plugins: Path, libs: Path) -> str:
+def _check_link_macho(plugins: Path) -> str:
     """macOS counterpart of :func:`check_link`, read from Mach-O load commands.
 
-    Same two assertions as the ELF path, translated to Mach-O: the plugin must load core's
-    libgdal (the ELF soname match becomes a file-name match, since an install_name carries no
-    soname), and nothing staged in the wheel may load a Python library.
+    The host-resolution contract: a GDAL plugin is ``dlopen``-ed **by** libgdal, into a process
+    where libgdal is already resident, so it must carry **no** libgdal load command of its own and
+    resolve those symbols from the host (built with ``-undefined dynamic_lookup``). The old
+    ``@loader_path/../../pyramids/.dylibs/libgdal.<ver>.dylib`` hop a delocate layout records
+    points into a *sibling distribution's* private directory, which exists only in a pip
+    platform-wheel core and is absent in any conda/source-GDAL core -- so it is now a failure, not
+    a requirement. The core wheel's vendored directory is therefore no longer consulted; this runs
+    unchanged in a conda env that has none.
 
     Args:
         plugins: The installed ``gdalplugins`` directory.
-        libs: The core wheel's vendored library directory (``pyramids/.dylibs``).
 
     Returns:
-        str: The file name of the installed libgdal the plugin was proved against.
+        str: A short description of how the plugin resolves libgdal, for ``main`` to print.
 
     Raises:
-        SystemExit: If the core carries no libgdal, the plugin directory holds no
-            ``ogr_Parquet.{so,dylib}``, the plugin loads a libgdal the installed core does not
-            provide, or a staged object loads ``libpython`` / the Python framework.
+        SystemExit: If the plugin directory holds no ``ogr_Parquet.{so,dylib}``, the plugin
+            records any libgdal load command (it must resolve libgdal from the host instead), or a
+            staged object loads ``libpython`` / the Python framework.
     """
-    installed = sorted(libs.glob("libgdal*.dylib"))
-    if not installed:
-        raise SystemExit(f"no libgdal in {libs}")
-    installed_names = {lib.name for lib in installed}
     drivers = [
         p
         for p in sorted(plugins.glob("ogr_Parquet.*"))
@@ -163,20 +175,24 @@ def _check_link_macho(plugins: Path, libs: Path) -> str:
     plugin_deps = _macho_deps(drivers[0])
     gdal_refs = [dep for dep in plugin_deps if "libgdal" in Path(dep).name]
 
-    print(f"  installed libgdal   : {', '.join(sorted(installed_names))}")
-    print(f"  plugin libgdal load : {', '.join(gdal_refs) or '(none)'}")
-    if not any(Path(ref).name in installed_names for ref in gdal_refs):
+    print(
+        f"  plugin libgdal load : {', '.join(gdal_refs) or '(none -- host-resolved)'}"
+    )
+    if gdal_refs:
         raise SystemExit(
-            f"plugin loads {gdal_refs!r} but the installed core provides "
-            f"{sorted(installed_names)!r} -- this wheel was built against a different core build"
+            f"plugin records a libgdal load command {gdal_refs!r}; a GDAL plugin is dlopened by "
+            "libgdal into a process where it is already resident, so it must resolve those "
+            "symbols from the host (link with -undefined dynamic_lookup), not load its own copy "
+            "-- a recorded @loader_path/../../pyramids/.dylibs hop exists only in a pip "
+            "platform-wheel layout and breaks in any conda/source-GDAL core"
         )
     staged = sorted(plugins.glob("*.dylib")) + sorted(plugins.glob("*.so"))
     for obj in staged:
         for dep in _macho_deps(obj):
             if "libpython" in dep or "Python.framework" in dep:
                 raise SystemExit(f"{obj.name} loads {dep}; py3-none tag is a lie")
-    print("  link check          : OK")
-    return sorted(installed_names)[0]
+    print("  link check          : OK (libgdal host-resolved)")
+    return "libgdal resolved from host"
 
 
 def _pe_imports(path: Path) -> list[str]:
@@ -260,7 +276,8 @@ def _check_link_pe(plugins: Path, libs: Path) -> str:
     Same two assertions as the ELF path, translated to PE: the plugin must import core's hashed
     ``gdal-<hash>.dll`` (the soname match becomes a file-name match, case-insensitive), and nothing
     staged in the wheel may import a Python DLL. The hashed name changes between core releases, so
-    this is exactly the mismatch neither artefact can catch alone on Windows.
+    this is exactly the mismatch neither artefact can catch alone on Windows. Conda-layout host
+    resolution on Windows (delay-load) is tracked separately in #99; this PR leaves Windows as-is.
 
     Args:
         plugins: The installed ``gdalplugins`` directory.
@@ -304,37 +321,52 @@ def _check_link_pe(plugins: Path, libs: Path) -> str:
 
 
 def check_link(plugins: Path) -> str:
-    """Assertion 1 + 2: the plugin links the installed libgdal, and no interpreter.
+    """Assertion 1 + 2: the plugin resolves libgdal correctly, and links no interpreter.
 
-    This is the check neither artefact can make alone: a plugin wheel and a core wheel can each
-    be valid and still be unusable together, because the plugin names a soname the installed
-    core does not provide.
+    How "correctly" is read differs by platform, because only macOS has a clean plugin-side host
+    resolution:
+
+    * **macOS** -- the plugin records **no** libgdal load command and resolves those symbols from
+      the host via ``-undefined dynamic_lookup`` (:func:`_check_link_macho`).
+    * **Linux** -- the plugin **must** keep a ``DT_NEEDED`` on the installed core's libgdal soname.
+      ELF has no flat-namespace lookup and CPython loads ``osgeo`` with ``RTLD_LOCAL``, so a plugin
+      with no libgdal ``DT_NEEDED`` fails to resolve the GDAL symbols at ``dlopen``
+      (``undefined symbol: _ZTI8OGRLayer``). Conda-layout host resolution here is tracked in #100,
+      blocked on core loading libgdal ``RTLD_GLOBAL`` (serapeum-org/pyramids-core#1813); for now the
+      plugin links core's vendored soname and this asserts it matches the installed core.
+    * **Windows** -- PE cannot leave the symbols unresolved, so the plugin imports core's hashed
+      ``gdal-<hash>.dll`` and this asserts it matches the installed core (:func:`_check_link_pe`).
+      Conda-layout host resolution there (delay-load) is tracked in #99.
 
     Args:
         plugins: The installed ``gdalplugins`` directory.
 
     Returns:
-        str: The ``DT_SONAME`` of the libgdal actually installed, falling back to its file name
-            when it declares none. ``main`` prints it, so the run records which core build the
-            plugin was proved against.
+        str: A short description of how the plugin resolves libgdal, for ``main`` to print. On
+            Linux this is the installed libgdal's ``DT_SONAME`` (or its file name when it declares
+            none), recording which core build the plugin was proved against.
 
     Raises:
-        SystemExit: If the core carries no libgdal, that libgdal or the plugin is not an ELF
-            object, the plugin directory holds no ``ogr_Parquet.so`` / ``.dylib``, the sonames
-            disagree, or a staged object links ``libpython``.
-            A damaged object -- ELF magic but truncated, 32-bit or corrupt -- is reported the
-            same way, by :func:`_parsed_needed` / :func:`_parsed_soname`, rather than escaping
-            as the parser's ``ValueError``.
+        SystemExit: If the plugin directory holds no ``ogr_Parquet.so`` / ``.dylib``; and, on
+            Linux, if the core carries no libgdal, that libgdal or the plugin is not an ELF object,
+            the plugin's soname does not match the installed core, or a staged object links
+            ``libpython``. A damaged object -- ELF magic but truncated, 32-bit or corrupt -- is
+            reported the same way, by :func:`_parsed_needed` / :func:`_parsed_soname`, rather than
+            escaping as the parser's ``ValueError``.
     """
-    libs = _core_libs()
     if sys.platform == "darwin":
-        # macOS carries no DT_SONAME; the ELF parser rejects Mach-O outright. Assert the same
-        # two things (links the installed libgdal, links no interpreter) from otool instead.
-        return _check_link_macho(plugins, libs)
+        # macOS carries no DT_SONAME; the ELF parser rejects Mach-O outright. Assert the
+        # host-resolution contract (no libgdal load command, no interpreter) from otool instead.
+        return _check_link_macho(plugins)
     if sys.platform.startswith("win"):
-        # Windows PE is neither ELF nor Mach-O; assert the same two things from the plugin's
-        # import table (which names core's hashed gdal-<hash>.dll) instead.
-        return _check_link_pe(plugins, libs)
+        # Windows PE is neither ELF nor Mach-O; the plugin imports core's hashed gdal-<hash>.dll,
+        # so assert that import matches the installed core, from the PE import table. Conda-layout
+        # host resolution on Windows (delay-load) is its own change, tracked in #99.
+        return _check_link_pe(plugins, _core_libs())
+    # ELF / Linux: the plugin links core's libgdal soname (it cannot host-resolve -- see the
+    # docstring), so assert it matches the installed core, the one check neither artefact can make
+    # alone.
+    libs = _core_libs()
     installed = sorted(libs.glob("libgdal*.so*")) + sorted(libs.glob("libgdal*.dylib"))
     if not installed:
         raise SystemExit(f"no libgdal in {libs}")
@@ -665,10 +697,10 @@ def main(argv: list[str]) -> int:
     plugins = _plugin_dir()
     print(f"plugin directory: {plugins}")
     print("--- link ---")
-    installed_soname = check_link(plugins)
+    resolution = check_link(plugins)
     print("--- runtime ---")
     check_driver(plugins, args.via_entry_point)
-    print(f"\nALL CHECKS PASSED (linked against {installed_soname})")
+    print(f"\nALL CHECKS PASSED ({resolution})")
     return 0
 
 
