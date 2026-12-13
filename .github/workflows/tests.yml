@@ -54,12 +54,21 @@ jobs:
           cache: true
           version: v0.84.2
 
-      # The `main` task runs the suite with coverage (--cov-report=xml); --locked asserts the
-      # committed pixi.lock matches pyproject (catches a drifted lock at setup).
+      # Coverage run with the no-silent-skip gate armed (--strict-extra-skips, baked into the
+      # main-strict/main-base tasks). The deps-complete legs (py311-py315: parquet+interop+viz) use
+      # main-strict, where a missing-optional-dependency skip is never legitimate and fails the job.
+      # base has no [parquet], so it uses main-base, which deselects the parquet markers it lacks
+      # (they run armed on the fat legs) and arms the gate on the rest. --locked asserts the committed
+      # pixi.lock matches pyproject (catches a drifted lock at setup).
       - name: Run tests with coverage
         env:
           MPLBACKEND: Agg
-        run: pixi run --locked -e ${{ matrix.environment }} main
+        run: |
+          if [ "${{ matrix.environment }}" = "base" ]; then
+            pixi run --locked -e base main-base
+          else
+            pixi run --locked -e "${{ matrix.environment }}" main-strict
+          fi
 
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

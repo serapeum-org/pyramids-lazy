@@ -272,6 +272,14 @@ test = { cmd = "pytest -vvv", description = "Run the test suite" }
 # mirroring the shared pixi task names across the org's repos.
 main = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin -m 'not live' --cov-report=xml", description = "Run the main test suite with coverage" }
 test-all = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin --cov-report=xml --cov-report=term-missing", description = "Run the whole suite with coverage" }
+# main-strict / main-base: the no-silent-skip gate (--strict-extra-skips) armed in CI. A skip for a
+# missing optional dependency is otherwise folded into "N skipped" and hides a mis-marked/mis-routed
+# test. main-strict runs the deps-complete legs (py311-py315: parquet+interop+viz), where such a skip
+# is never legitimate. main-base runs the no-[parquet] base env: it deselects the parquet markers it
+# lacks (so they do not silently skip there -- they run armed on the fat legs) and arms the gate on
+# the rest. See docs/how-to/testing.md and tests/_skip_guard.py.
+main-strict = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin -m 'not live' --cov-report=xml --strict-extra-skips", description = "main suite, no-silent-skip gate armed (deps-complete envs)" }
+main-base = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin -m 'not live and not parquet and not parquet_lazy' --cov-report=xml --strict-extra-skips", description = "main suite for the no-[parquet] base env: deselect parquet, gate armed" }
 lint = { cmd = "ruff check . && ruff format --check .", description = "Lint and format check" }
 pydocstyle = { cmd = "pydocstyle --convention=google --add-ignore=D403 src/pyramids_lazy", description = "Docstring style check" }
 precommit = { cmd = "pre-commit run --all-files", description = "Run all pre-commit hooks" }
