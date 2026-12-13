@@ -15,8 +15,8 @@
 # the `LIBRARY $($coreGdal.Name)` line is load-bearing. What this build CANNOT fix plugin-side is
 # the per-release hash and conda-forge's unhashed `gdal.dll`: a single import name cannot match
 # both a pip-wheel `gdal-<hash>.dll` and a conda `gdal.dll`. Unpinning that needs core to expose a
-# stable import name (or a delay-load shim), tracked upstream; until then the conda-layout verify
-# leg runs on macOS and Linux only.
+# stable import name (or a delay-load shim), tracked upstream in serapeum-org/pyramids-core#1813;
+# until then the conda-layout verify leg runs on macOS and Linux only.
 #
 # Reads the same contract as build.sh via env: CORE_VERSION, PLAT (win_amd64), PYTAG, OUTPUT,
 # ARROW_VERSION. Stages the plugin into src/pyramids_lazy/gdalplugins/ for the wheel build.
