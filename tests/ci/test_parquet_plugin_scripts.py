@@ -1684,6 +1684,44 @@ class TestSourceFetchRetries:
         assert seen["n"] == 2, "resolve must retry the transient repodata failure"
 
 
+class TestHostResolvedLibgdal:
+    """The build scripts must leave libgdal to the host, never link a core-private copy (#97).
+
+    A GDAL plugin is dlopen'd by libgdal into a process where it is already resident, so the
+    driver must not hard-code a path into pyramids-core's private vendored directory
+    (`pyramids/.dylibs` on macOS, `pyramids_core.libs` via rpath on Linux) -- that path exists
+    only in a pip platform wheel and fails in a conda/pixi core. Building the plugin needs a full
+    `Bundle PyPI Wheels` run, so the link configuration is pinned here as static assertions, where
+    reverting the fix fails the check.
+    """
+
+    @staticmethod
+    def _text(script: str) -> str:
+        """Return a build script's source text."""
+        return (CI_DIR / script).read_text(encoding="utf-8")
+
+    def test_macos_links_with_flat_namespace_dynamic_lookup(self):
+        """macOS resolves the GDAL symbols from the host via -undefined dynamic_lookup."""
+        text = self._text("build-macos.sh")
+
+        assert "-Wl,-undefined,dynamic_lookup" in text
+
+    def test_macos_records_no_loader_path_hop_into_cores_dylibs(self):
+        """The defect is gone: no install_name rewrite into core's private .dylibs."""
+        text = self._text("build-macos.sh")
+
+        assert "@loader_path/../../$CORE_REL_DIR" not in text
+        assert 'install_name_tool -change "$CORE_INSTALL_NAME"' not in text
+        assert "LIBGDAL_REF=" not in text
+
+    def test_macos_gates_on_a_surviving_libgdal_load_command(self):
+        """If dynamic_lookup fails to drop the dependency, the build must die, not ship it."""
+        text = self._text("build-macos.sh")
+
+        assert "otool -L" in text
+        assert "still records a libgdal load command" in text
+
+
 class TestVerifyCli:
     """The verifier's own flow, with the runtime half stubbed.
 
