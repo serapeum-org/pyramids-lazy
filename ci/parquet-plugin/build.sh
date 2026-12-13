@@ -106,6 +106,7 @@ rm -rf "$WORK/core" && mkdir -p "$WORK/core"
 # unexplained cmake error. `-print -quit` also avoids the SIGPIPE that `| head -1` risks.
 CORE_GDAL="$(find "$WORK/core" \( -name 'libgdal-*.so.*' -o -name 'libgdal.so.*' \) -print -quit)"
 [ -n "$CORE_GDAL" ] || die "no libgdal found in the core wheel"
+CORE_LIBS="$(dirname "$CORE_GDAL")"
 CORE_SONAME="$("$PY" "$SCRIPT_DIR/soname.py" "$CORE_GDAL")"
 echo "vendored libgdal : $(basename "$CORE_GDAL")"
 echo "its DT_SONAME    : $CORE_SONAME"
@@ -279,9 +280,8 @@ mkdir -p "$PLUGIN_BUILD" && cd "$PLUGIN_BUILD"
 GDAL_INCLUDE_DIRS="$GEN_INCLUDE"
 # GDAL's driver CMakeLists sets up a standalone project when PROJECT_SOURCE_DIR is undefined
 # (see ogr/ogrsf_frmts/parquet/CMakeLists.txt: standalone_driver_finalize). It needs to find a
-# GDAL to link; we point it at the wheel's own .so plus the source tree's headers. The build
-# records the wheel's mangled soname in DT_NEEDED, which step 5 then removes with patchelf so the
-# GDAL symbols resolve from the host libgdal at dlopen instead (see #97 and the step-5 comment).
+# GDAL to link; we point it at the wheel's own .so plus the source tree's headers, so the
+# resulting DT_NEEDED is the wheel's mangled soname with no post-processing.
 cmake "$GDAL_SRC/ogr/ogrsf_frmts/parquet" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$ARROW_PREFIX" \
@@ -359,15 +359,10 @@ for syslib in libatomic.so.1; do
         echo "  staged $syslib (non-base system dep)"
     fi
 done
-# Core's libgdal is NOT recorded as a dependency. The plugin is dlopen'd by libgdal into a
-# process where it is already resident, so its GDAL symbols resolve from that host at load time.
-# Drop the DT_NEEDED the standalone build recorded (the wheel's mangled soname), and with it the
-# need to reach core's private lib directory at all. The old approach kept that soname and added
-# an rpath hop into <site-packages>/<core libs> -- a directory that exists only in a pip platform
-# wheel and is absent in a conda/pixi core, where the plugin could then never load (#97).
-patchelf --remove-needed "$CORE_SONAME" "$STAGE/ogr_Parquet.so" \
-    || die "could not drop the libgdal DT_NEEDED ($CORE_SONAME) from the plugin"
-patchelf --set-rpath "\$ORIGIN" "$STAGE/ogr_Parquet.so"
+CORE_LIBS_NAME="$(basename "$CORE_LIBS")"
+CORE_RPATH="$(rpath_for_core_libs "$CORE_LIBS_NAME")"
+echo "core lib dir: $CORE_LIBS_NAME -> RPATH $CORE_RPATH"
+patchelf --set-rpath "$CORE_RPATH" "$STAGE/ogr_Parquet.so"
 # Every vendored lib beside the plugin finds its siblings via $ORIGIN (Arrow libs + libatomic).
 for so in "$STAGE"/*.so*; do
     [ -f "$so" ] || continue
@@ -392,11 +387,9 @@ final_needs="$(patchelf --print-needed "$STAGE/ogr_Parquet.so" | tr -d '\r')" \
     || die "patchelf --print-needed failed on the staged plugin"
 echo "DT_NEEDED of the plugin:"
 printf '%s\n' "$final_needs" | sed 's/^/  /'
-case "$final_needs" in
-    *libgdal*)
-        printf '%s\n' "$final_needs" | grep -i libgdal | sed 's/^/  libgdal DT_NEEDED: /' >&2
-        die "plugin still links a libgdal soname; it must resolve libgdal from the host (#97)" ;;
-esac
+if ! needs_contains "$final_needs" "$CORE_SONAME"; then
+    die "plugin does not link the wheel's libgdal soname ($CORE_SONAME)"
+fi
 case "$final_needs" in
     *libpython*) die "plugin links libpython; it must stay interpreter-independent" ;;
 esac

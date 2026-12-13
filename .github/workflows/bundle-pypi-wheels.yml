@@ -459,50 +459,16 @@ jobs:
 
   # The conda/pixi layout -- the one the pip-wheel verify-* jobs above cannot see, and where #97's
   # failure actually lived. pyramids-core + GDAL come from conda-forge (no private vendored
-  # pyramids_core.libs / pyramids/.dylibs), so a plugin that hard-linked that directory could never
-  # load here. The plugin wheel is installed --no-deps so it loads BESIDE the conda core, never
-  # dragging in a pip core wheel. Uses the runner's preinstalled conda ($CONDA) so no setup action
-  # is pinned. Windows is absent on purpose: PE needs a name-bind to core's gdal DLL and conda
-  # ships an unhashed gdal.dll a wheel-built plugin cannot match (see build-windows.ps1 / #97).
-  verify-conda-linux:
-    name: verify conda layout (linux)
-    needs: [resolve-ref, build-linux-wheels]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ needs.resolve-ref.outputs.ref }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: wheels-linux-x86_64
-          path: wheelhouse
-      - name: Install core + GDAL from conda-forge, then the plugin wheel, and verify
-        shell: bash
-        run: |
-          set -euo pipefail
-          [ -n "${CONDA:-}" ] || { echo "no preinstalled conda ($CONDA) on this runner" >&2; exit 1; }
-          source "$CONDA/etc/profile.d/conda.sh"
-          # geopandas is pulled explicitly: --no-deps (below) keeps a pip core out, but verify.py's
-          # round-trip builds a GeoDataFrame via datasource_to_gdf, which needs geopandas from the
-          # same conda-forge GDAL stack.
-          conda create -y -n verify -c conda-forge python=3.12 pyramids-core geopandas
-          conda activate verify
-          # --no-deps: prove the plugin loads beside the CONDA core, not a pip core wheel.
-          pip install "$(ls wheelhouse/*.whl)" --no-deps --only-binary=:all:
-          python - <<'PY'
-          import pathlib
-          import pyramids
-          pkg = pathlib.Path(pyramids.__file__).resolve().parent
-          # A conda/source core has no delocate/auditwheel private lib dir -- the layout #97 broke.
-          for stale in (pkg.parent / "pyramids_core.libs", pkg / ".dylibs", pkg / ".libs"):
-              assert not stale.is_dir(), f"unexpected vendored dir in a conda core: {stale}"
-          print("conda core OK (no private vendored libgdal dir):", pkg)
-          PY
-          # Explicit GDAL_DRIVER_PATH route (verify.py default): works against any core version.
-          python ci/parquet-plugin/verify.py
-
+  # pyramids/.dylibs), so the old plugin that hard-linked that directory could never load here. The
+  # plugin wheel is installed --no-deps so it loads BESIDE the conda core, never dragging in a pip
+  # core wheel; geopandas is pulled explicitly for verify.py's GeoDataFrame round-trip. Uses the
+  # runner's preinstalled conda ($CONDA) so no setup action is pinned.
+  #
+  # macOS only: it is the single platform with a clean plugin-side host resolution (flat-namespace
+  # -undefined dynamic_lookup). Linux cannot -- ELF has no flat lookup and osgeo loads RTLD_LOCAL,
+  # so a plugin with no libgdal DT_NEEDED fails at dlopen (undefined symbol) -- and Windows PE needs
+  # a name-bind to core's gdal DLL that conda's unhashed gdal.dll cannot satisfy; both need an
+  # upstream core change (serapeum-org/pyramids-core#1813), so neither has a conda leg here.
   verify-conda-macos:
     name: verify conda layout (macos ${{ matrix.arch }})
     needs: [resolve-ref, build-macos-wheels]
@@ -703,7 +669,7 @@ jobs:
     needs:
       [build-linux-wheels, build-macos-wheels, build-windows-wheels, sdist,
        verify-debian12, verify-rocky9, verify-rocky9-aarch64, verify-macos, verify-windows,
-       verify-conda-linux, verify-conda-macos,
+       verify-conda-macos,
        test-native-wheel, verify-sdist-pure-backend]
     runs-on: ubuntu-latest
     timeout-minutes: 15
