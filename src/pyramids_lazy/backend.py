@@ -322,6 +322,22 @@ class LazyComputeBackend:
 
         read._LAZY_TARGET_BYTES_PER_PARTITION = int(value)
 
+    def block_store(self, *, mode: str = "evict", scratch_dir: Any = None) -> Any:
+        """Create a per-block intermediate store for a multi-pass block computation.
+
+        Gives a caller somewhere to park phase-one per-block arrays that a later pass reads back --
+        the piece ``map_blocks_lazy`` / ``focal_lazy`` (one pass, one function) cannot carry. ``mode``
+        is ``"retain"`` (RAM), ``"cache"`` (spill ``.npy`` to ``scratch_dir``) or ``"evict"`` (keep
+        nothing). An **additive, duck-typed** capability core would reach via ``getattr`` -- not a
+        ``ComputeBackend`` Protocol member, like :meth:`classify_zarr_store` / :meth:`focal_lazy`, so a
+        backend predating it is not rejected by core's structural ``isinstance`` check and
+        ``API_VERSION`` does not bump. Returns a
+        :class:`~pyramids_lazy.scheduler.block_store.BlockStore`; see serapeum-org/pyramids-lazy#80.
+        """
+        from pyramids_lazy.scheduler.block_store import BlockStore
+
+        return BlockStore(mode=mode, scratch_dir=scratch_dir)
+
 
 #: The singleton core resolves through the entry point. A single object, per the Protocol contract.
 backend = LazyComputeBackend()
