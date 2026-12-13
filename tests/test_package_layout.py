@@ -87,13 +87,22 @@ class TestDomainLayout:
     def test_top_level_holds_no_underscore_modules(self):
         """Only `__init__.py` and `backend.py` remain directly under the package root.
 
-        Every op module moved into a domain package. The `_vector_read` back-compat alias core
-        still needs is served by the package `__getattr__` (see `TestCoreCompatShim`), not a flat
-        module file, so no top-level underscore module survives.
+        Every op module moved into a domain package, so no top-level underscore module survives.
         """
         root = pathlib.Path(pyramids_lazy.__file__).parent
         flat = sorted(p.name for p in root.glob("_*.py") if not p.name.startswith("__"))
         assert flat == [], flat
+
+    def test_vector_read_alias_is_gone(self):
+        """The temporary `_vector_read` back-compat alias no longer resolves (#93).
+
+        pyramids-core >= 0.88.0 sets the lazy-vector partition knob through
+        `backend.set_lazy_vector_partition_bytes`, so core no longer imports the private path. The
+        alias that bridged core <= 0.87.0 is removed: accessing it must now raise, not alias
+        `vector.read`.
+        """
+        with pytest.raises(AttributeError):
+            _ = pyramids_lazy._vector_read
 
 
 @pytest.mark.parquet
@@ -107,35 +116,3 @@ class TestVectorLayout:
     def test_vector_collection_module_importable(self):
         """The relocated `vector/collection` module imports under its new path."""
         assert importlib.import_module("pyramids_lazy.vector.collection") is not None
-
-
-@pytest.mark.parquet
-class TestCoreCompatShim:
-    """pyramids-core (<= 0.87.0) sets the lazy-vector partition knob via the old module path.
-
-    In `pyramids.base._configure._set_lazy_backend_partition_bytes` core does
-    `from pyramids_lazy import _vector_read` and assigns `_LAZY_TARGET_BYTES_PER_PARTITION` on it,
-    rather than going through `backend`. The `_vector_read` shim keeps that path working after #85
-    moved the module to `vector.read`. Core *swallows* the ImportError, so dropping the shim would
-    make `configure_lazy_vector(target_bytes_per_partition=...)` silently stop working -- these
-    tests fail loudly instead, until core reaches the knob through the backend (core follow-up).
-    """
-
-    def test_old_vector_read_path_aliases_the_relocated_module(self):
-        """`from pyramids_lazy import _vector_read` resolves to the same object as `vector.read`."""
-        from pyramids_lazy import _vector_read
-        from pyramids_lazy.vector import read
-
-        assert _vector_read is read
-
-    def test_setting_the_knob_via_the_old_path_mutates_the_live_module(self):
-        """An assignment through the old path lands on the module the partitioning code reads."""
-        from pyramids_lazy import _vector_read
-        from pyramids_lazy.vector import read
-
-        saved = read._LAZY_TARGET_BYTES_PER_PARTITION
-        try:
-            _vector_read._LAZY_TARGET_BYTES_PER_PARTITION = 12345
-            assert read._LAZY_TARGET_BYTES_PER_PARTITION == 12345
-        finally:
-            read._LAZY_TARGET_BYTES_PER_PARTITION = saved

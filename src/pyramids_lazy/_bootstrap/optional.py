@@ -3,7 +3,7 @@
 Core's ``extra_hint`` composes hints for *core's* extras, so it names ``pyramids-core[parquet]``.
 The lazy-vector path ships in THIS distribution's ``[parquet]`` extra, so its hints have to name
 ``pyramids-lazy[parquet]`` instead. The guards live in their own module so a module-scope import can
-be branded without ``_vector_read`` and ``_lazy_collection`` importing each other.
+be branded without ``vector.read`` and ``vector.collection`` importing each other.
 """
 
 from __future__ import annotations
