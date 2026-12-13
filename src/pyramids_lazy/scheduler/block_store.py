@@ -65,7 +65,7 @@ class BlockStore:
         self.mode = mode
         self.scratch_dir = Path(scratch_dir) if scratch_dir is not None else None
         if self.mode == "cache":
-            self.scratch_dir.mkdir(parents=True, exist_ok=True)
+            self._cache_dir().mkdir(parents=True, exist_ok=True)
         self._memory: dict[int, dict[str, np.ndarray]] = {}
 
     def put(self, block_id: int, **arrays: np.ndarray) -> None:
@@ -84,7 +84,7 @@ class BlockStore:
             # Clear the block's existing files first so a re-put with a different name set fully
             # replaces it, matching `retain` (the modes are interchangeable spill policies) rather
             # than leaving stale names from an earlier put on disk for `get` to read back.
-            for stale in self.scratch_dir.glob(f"block_{block_id}_*.npy"):
+            for stale in self._cache_dir().glob(f"block_{block_id}_*.npy"):
                 stale.unlink()
             for name, a in arrays.items():
                 np.save(self._cache_path(block_id, name), np.asarray(a))
@@ -106,12 +106,22 @@ class BlockStore:
         if self.mode == "cache":
             prefix = f"block_{block_id}_"
             out: dict[str, np.ndarray] = {}
-            for path in sorted(self.scratch_dir.glob(f"{prefix}*.npy")):
+            for path in sorted(self._cache_dir().glob(f"{prefix}*.npy")):
                 name = path.name[len(prefix) : -len(".npy")]
                 out[name] = np.load(path)
             return out
         return {}
 
+    def _cache_dir(self) -> Path:
+        """Return the scratch directory, which ``__init__`` guarantees is set in ``cache`` mode.
+
+        Narrows ``scratch_dir`` from ``Path | None`` to ``Path`` in one place: every cache-mode path
+        goes through here, and the assert documents the ``mode == "cache"`` => ``scratch_dir is not
+        None`` invariant ``__init__`` enforces.
+        """
+        assert self.scratch_dir is not None
+        return self.scratch_dir
+
     def _cache_path(self, block_id: int, name: str) -> Path:
         """Return the ``.npy`` path a cached ``(block_id, name)`` array is written to."""
-        return self.scratch_dir / f"block_{block_id}_{name}.npy"
+        return self._cache_dir() / f"block_{block_id}_{name}.npy"
