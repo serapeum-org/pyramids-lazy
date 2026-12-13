@@ -3,9 +3,12 @@
 Four assertions, run against an environment where ``pyramids-core`` and the freshly built
 ``pyramids-lazy-parquet`` are both installed:
 
-1. the plugin's ``DT_NEEDED`` names the soname of the ``libgdal`` **actually present** in the
-   installed core wheel -- the one failure mode that cannot be caught by inspecting either
-   artefact alone;
+1. the plugin carries **no** libgdal of its own and resolves those symbols from the host process
+   that ``dlopen``-ed it -- no ``@loader_path/.../pyramids/.dylibs`` load command on macOS, no
+   core-private ``DT_NEEDED`` soname on Linux. Both exist only in a pip platform-wheel core and
+   break in any conda/source-GDAL core, which is the failure this now catches rather than
+   enforcing. Windows is the one exception -- PE cannot leave the imports unresolved -- so there
+   the plugin imports the gdal DLL the host has loaded by name;
 2. nothing in the wheel links ``libpython``, which the ``py3-none`` tag promises;
 3. GDAL registers the Parquet driver once the plugin directory is on ``GDAL_DRIVER_PATH``;
 4. a real ``.parquet`` round-trips through core's own GDAL and reaches a ``GeoDataFrame``.
@@ -69,33 +72,6 @@ def _plugin_dir() -> Path:
     return Path(next(iter(spec.submodule_search_locations))) / "gdalplugins"
 
 
-def _core_libs() -> Path:
-    """Locate the installed core wheel's private native library directory.
-
-    Returns:
-        pathlib.Path: ``pyramids_core.libs`` (or the older ``pyramids/.libs``).
-
-    Raises:
-        SystemExit: If pyramids-core is absent, or is a source/editable install with no
-            vendored libraries to link against.
-    """
-    spec = importlib.util.find_spec("pyramids")
-    if spec is None or not spec.submodule_search_locations:
-        raise SystemExit("pyramids-core is not installed")
-    package = Path(next(iter(spec.submodule_search_locations)))
-    # pyramids_core.libs is auditwheel's (Linux), .dylibs is delocate's (macOS), .libs is the
-    # older layout. macOS core ships libgdal in <package>/.dylibs, so that case must be listed
-    # or check_link reports "no vendored library directory" before it can read anything.
-    for candidate in (
-        package.parent / "pyramids_core.libs",
-        package / ".dylibs",
-        package / ".libs",
-    ):
-        if candidate.is_dir():
-            return candidate
-    raise SystemExit(f"no vendored library directory beside {package}")
-
-
 def _macho_deps(path: Path) -> list[str]:
     """Read a Mach-O object's ``LC_LOAD_DYLIB`` paths via ``otool -L``.
 
@@ -130,29 +106,29 @@ def _macho_deps(path: Path) -> list[str]:
     return deps
 
 
-def _check_link_macho(plugins: Path, libs: Path) -> str:
+def _check_link_macho(plugins: Path) -> str:
     """macOS counterpart of :func:`check_link`, read from Mach-O load commands.
 
-    Same two assertions as the ELF path, translated to Mach-O: the plugin must load core's
-    libgdal (the ELF soname match becomes a file-name match, since an install_name carries no
-    soname), and nothing staged in the wheel may load a Python library.
+    The host-resolution contract: a GDAL plugin is ``dlopen``-ed **by** libgdal, into a process
+    where libgdal is already resident, so it must carry **no** libgdal load command of its own and
+    resolve those symbols from the host (built with ``-undefined dynamic_lookup``). The old
+    ``@loader_path/../../pyramids/.dylibs/libgdal.<ver>.dylib`` hop a delocate layout records
+    points into a *sibling distribution's* private directory, which exists only in a pip
+    platform-wheel core and is absent in any conda/source-GDAL core -- so it is now a failure, not
+    a requirement. The core wheel's vendored directory is therefore no longer consulted; this runs
+    unchanged in a conda env that has none.
 
     Args:
         plugins: The installed ``gdalplugins`` directory.
-        libs: The core wheel's vendored library directory (``pyramids/.dylibs``).
 
     Returns:
-        str: The file name of the installed libgdal the plugin was proved against.
+        str: A short description of how the plugin resolves libgdal, for ``main`` to print.
 
     Raises:
-        SystemExit: If the core carries no libgdal, the plugin directory holds no
-            ``ogr_Parquet.{so,dylib}``, the plugin loads a libgdal the installed core does not
-            provide, or a staged object loads ``libpython`` / the Python framework.
+        SystemExit: If the plugin directory holds no ``ogr_Parquet.{so,dylib}``, the plugin
+            records any libgdal load command (it must resolve libgdal from the host instead), or a
+            staged object loads ``libpython`` / the Python framework.
     """
-    installed = sorted(libs.glob("libgdal*.dylib"))
-    if not installed:
-        raise SystemExit(f"no libgdal in {libs}")
-    installed_names = {lib.name for lib in installed}
     drivers = [
         p
         for p in sorted(plugins.glob("ogr_Parquet.*"))
@@ -163,20 +139,24 @@ def _check_link_macho(plugins: Path, libs: Path) -> str:
     plugin_deps = _macho_deps(drivers[0])
     gdal_refs = [dep for dep in plugin_deps if "libgdal" in Path(dep).name]
 
-    print(f"  installed libgdal   : {', '.join(sorted(installed_names))}")
-    print(f"  plugin libgdal load : {', '.join(gdal_refs) or '(none)'}")
-    if not any(Path(ref).name in installed_names for ref in gdal_refs):
+    print(
+        f"  plugin libgdal load : {', '.join(gdal_refs) or '(none -- host-resolved)'}"
+    )
+    if gdal_refs:
         raise SystemExit(
-            f"plugin loads {gdal_refs!r} but the installed core provides "
-            f"{sorted(installed_names)!r} -- this wheel was built against a different core build"
+            f"plugin records a libgdal load command {gdal_refs!r}; a GDAL plugin is dlopened by "
+            "libgdal into a process where it is already resident, so it must resolve those "
+            "symbols from the host (link with -undefined dynamic_lookup), not load its own copy "
+            "-- a recorded @loader_path/../../pyramids/.dylibs hop exists only in a pip "
+            "platform-wheel layout and breaks in any conda/source-GDAL core"
         )
     staged = sorted(plugins.glob("*.dylib")) + sorted(plugins.glob("*.so"))
     for obj in staged:
         for dep in _macho_deps(obj):
             if "libpython" in dep or "Python.framework" in dep:
                 raise SystemExit(f"{obj.name} loads {dep}; py3-none tag is a lie")
-    print("  link check          : OK")
-    return sorted(installed_names)[0]
+    print("  link check          : OK (libgdal host-resolved)")
+    return "libgdal resolved from host"
 
 
 def _pe_imports(path: Path) -> list[str]:
@@ -254,30 +234,30 @@ def _pe_imports(path: Path) -> list[str]:
         raise SystemExit(f"{path.name} is not a readable PE object: {exc}") from exc
 
 
-def _check_link_pe(plugins: Path, libs: Path) -> str:
+def _check_link_pe(plugins: Path) -> str:
     """Windows counterpart of :func:`check_link`, read from the PE import table.
 
-    Same two assertions as the ELF path, translated to PE: the plugin must import core's hashed
-    ``gdal-<hash>.dll`` (the soname match becomes a file-name match, case-insensitive), and nothing
-    staged in the wheel may import a Python DLL. The hashed name changes between core releases, so
-    this is exactly the mismatch neither artefact can catch alone on Windows.
+    PE has no flat-namespace / dynamic-lookup equivalent: a loaded DLL cannot carry unresolved
+    imports, so the plugin **must** name a gdal DLL in its import table, and the loader binds that
+    import to the gdal module already resident in the process (core's, loaded first). Host
+    resolution on Windows is therefore this name bind, not an absence of the import. The old
+    exact-match against core's vendored ``gdal-<hash>.dll`` is dropped: the hash changes every
+    core release -- pinning the plugin to one build -- and could never match conda-forge's
+    unhashed ``gdal.dll``. Assert only that the plugin imports *some* gdal DLL (so it is wired to
+    the host's GDAL at all) and that nothing staged imports a Python DLL. The residual
+    per-release-hash pin is a core-side naming concern, tracked upstream.
 
     Args:
         plugins: The installed ``gdalplugins`` directory.
-        libs: The core wheel's vendored library directory (``pyramids_core.libs``).
 
     Returns:
-        str: The file name of the installed gdal DLL the plugin was proved against.
+        str: The gdal DLL the plugin imports, for ``main`` to print.
 
     Raises:
-        SystemExit: If the core carries no gdal DLL, the plugin directory holds no
-            ``ogr_Parquet.dll``, the plugin imports a gdal DLL the installed core does not provide,
-            or a staged object imports a ``python3*.dll``.
+        SystemExit: If the plugin directory holds no ``ogr_Parquet.dll``, the plugin imports no
+            gdal DLL at all (it must import the host's), or a staged object imports a
+            ``python3*.dll``.
     """
-    installed = sorted(libs.glob("gdal*.dll")) + sorted(libs.glob("libgdal*.dll"))
-    if not installed:
-        raise SystemExit(f"no gdal DLL in {libs}")
-    installed_lower = {lib.name.lower() for lib in installed}
     drivers = [
         p for p in sorted(plugins.glob("ogr_Parquet.*")) if p.suffix.lower() == ".dll"
     ]
@@ -286,72 +266,72 @@ def _check_link_pe(plugins: Path, libs: Path) -> str:
     plugin_imports = _pe_imports(drivers[0])
     gdal_imports = [dep for dep in plugin_imports if "gdal" in dep.lower()]
 
-    print(f"  installed gdal DLL  : {', '.join(sorted(lib.name for lib in installed))}")
     print(f"  plugin gdal import  : {', '.join(gdal_imports) or '(none)'}")
-    if not any(dep.lower() in installed_lower for dep in gdal_imports):
+    if not gdal_imports:
         raise SystemExit(
-            f"plugin imports {gdal_imports!r} but the installed core provides "
-            f"{sorted(lib.name for lib in installed)!r} -- this wheel was built against a "
-            "different core build"
+            "plugin imports no gdal DLL; on Windows a GDAL plugin must import the gdal DLL the "
+            "host has loaded (PE cannot leave the symbols unresolved), so an import table with no "
+            "gdal entry means the driver was linked wrong"
         )
     for obj in sorted(plugins.glob("*.dll")):
         for dep in _pe_imports(obj):
             low = dep.lower()
             if low.startswith("python3") and low.endswith(".dll"):
                 raise SystemExit(f"{obj.name} imports {dep}; py3-none tag is a lie")
-    print("  link check          : OK")
-    return sorted(lib.name for lib in installed)[0]
+    print("  link check          : OK (gdal host-resolved by name)")
+    return f"gdal import {gdal_imports[0]}"
 
 
 def check_link(plugins: Path) -> str:
-    """Assertion 1 + 2: the plugin links the installed libgdal, and no interpreter.
+    """Assertion 1 + 2: the plugin carries no libgdal of its own, and links no interpreter.
 
-    This is the check neither artefact can make alone: a plugin wheel and a core wheel can each
-    be valid and still be unusable together, because the plugin names a soname the installed
-    core does not provide.
+    The host-resolution contract. A GDAL plugin is ``dlopen``-ed **by** libgdal, into a process
+    where libgdal is already resident, so it must not locate or load a libgdal copy: on macOS it
+    records no load command (``-undefined dynamic_lookup``), on Linux no ``DT_NEEDED`` naming a
+    core-private soname reachable only through an rpath into ``pyramids_core.libs``. Both of those
+    exist only in a pip platform-wheel core and break in any conda/source-GDAL core, which is the
+    defect this verifier now catches instead of enforcing. The core wheel's vendored directory is
+    no longer consulted, so this runs unchanged in a conda env that has none. Windows is the one
+    exception -- PE cannot leave the symbols unresolved -- and is handled in :func:`_check_link_pe`.
 
     Args:
         plugins: The installed ``gdalplugins`` directory.
 
     Returns:
-        str: The ``DT_SONAME`` of the libgdal actually installed, falling back to its file name
-            when it declares none. ``main`` prints it, so the run records which core build the
-            plugin was proved against.
+        str: A short description of how the plugin resolves libgdal, for ``main`` to print.
 
     Raises:
-        SystemExit: If the core carries no libgdal, that libgdal or the plugin is not an ELF
-            object, the plugin directory holds no ``ogr_Parquet.so`` / ``.dylib``, the sonames
-            disagree, or a staged object links ``libpython``.
-            A damaged object -- ELF magic but truncated, 32-bit or corrupt -- is reported the
-            same way, by :func:`_parsed_needed` / :func:`_parsed_soname`, rather than escaping
-            as the parser's ``ValueError``.
+        SystemExit: If the plugin directory holds no ``ogr_Parquet.so`` / ``.dylib``, the plugin
+            is not a readable ELF object, the plugin carries a libgdal ``DT_NEEDED`` (it must
+            resolve libgdal from the host instead), or a staged object links ``libpython``.
+            A damaged object -- ELF magic but truncated, 32-bit or corrupt -- is reported the same
+            way, by :func:`_parsed_needed`, rather than escaping as the parser's ``ValueError``.
     """
-    libs = _core_libs()
     if sys.platform == "darwin":
-        # macOS carries no DT_SONAME; the ELF parser rejects Mach-O outright. Assert the same
-        # two things (links the installed libgdal, links no interpreter) from otool instead.
-        return _check_link_macho(plugins, libs)
+        # macOS carries no DT_SONAME; the ELF parser rejects Mach-O outright. Assert the
+        # host-resolution contract (no libgdal load command, no interpreter) from otool instead.
+        return _check_link_macho(plugins)
     if sys.platform.startswith("win"):
-        # Windows PE is neither ELF nor Mach-O; assert the same two things from the plugin's
-        # import table (which names core's hashed gdal-<hash>.dll) instead.
-        return _check_link_pe(plugins, libs)
-    installed = sorted(libs.glob("libgdal*.so*")) + sorted(libs.glob("libgdal*.dylib"))
-    if not installed:
-        raise SystemExit(f"no libgdal in {libs}")
-    installed_soname = _parsed_soname(installed[0]) or installed[0].name
+        # Windows PE is neither ELF nor Mach-O, and cannot leave imports unresolved; assert the
+        # name-bind form of host resolution from the plugin's import table instead.
+        return _check_link_pe(plugins)
     drivers = sorted(plugins.glob("ogr_Parquet.*"))
     drivers = [p for p in drivers if p.suffix in {".so", ".dylib"}]
     if not drivers:
         raise SystemExit(f"no ogr_Parquet.so or .dylib in {plugins}")
     plugin_needs = _parsed_needed(drivers[0])
+    gdal_needs = [need for need in plugin_needs if "libgdal" in need]
 
-    print(f"  installed libgdal   : {installed[0].name}")
-    print(f"  its DT_SONAME       : {installed_soname}")
-    print(f"  plugin DT_NEEDED    : {', '.join(plugin_needs)}")
-    if installed_soname not in plugin_needs:
+    print(f"  plugin DT_NEEDED    : {', '.join(plugin_needs) or '(none)'}")
+    print(
+        f"  libgdal DT_NEEDED   : {', '.join(gdal_needs) or '(none -- host-resolved)'}"
+    )
+    if gdal_needs:
         raise SystemExit(
-            f"plugin links {plugin_needs!r} but the installed core provides "
-            f"{installed_soname!r} -- this wheel was built against a different core build"
+            f"plugin links {gdal_needs!r} in DT_NEEDED; a GDAL plugin is dlopened by libgdal and "
+            "must resolve those symbols from the already-loaded host, not name a core-private "
+            "soname (libgdal-<hash>.so.NN) reachable only through an rpath into the pip wheel's "
+            "pyramids_core.libs -- that rpath does not exist in a conda/source-GDAL core"
         )
     # Both suffixes: globbing only *.so* meant that on a macOS layout this check scanned
     # nothing and the libpython assertion passed by examining an empty set.
@@ -362,8 +342,8 @@ def check_link(plugins: Path) -> str:
                 raise SystemExit(
                     f"{obj.name} links {dependency}; py3-none tag is a lie"
                 )
-    print("  link check          : OK")
-    return installed_soname
+    print("  link check          : OK (libgdal host-resolved)")
+    return "libgdal resolved from host"
 
 
 # Resolved once, at import. Inserting it per call grew sys.path with duplicates and
@@ -447,29 +427,6 @@ def _parsed_needed(path: Path) -> list[str]:
 
     try:
         return needed(str(path))
-    except ValueError as exc:
-        raise SystemExit(f"{path.name} is not a readable ELF object: {exc}") from exc
-
-
-def _parsed_soname(path: Path) -> str | None:
-    """Read an object's ``DT_SONAME``, reporting a damaged file as a diagnosis.
-
-    Args:
-        path: The object to read.
-
-    Returns:
-        str | None: Its ``DT_SONAME``, or ``None`` when it declares none. A GDAL driver plugin
-            declares none, so ``None`` is a normal answer.
-
-    Raises:
-        SystemExit: If it is not ELF, or is ELF but cannot be parsed.
-        OSError: If ``path`` cannot be read, which :func:`_require_elf` raises first.
-    """
-    _require_elf(path)
-    from soname import soname as read_soname
-
-    try:
-        return read_soname(str(path))
     except ValueError as exc:
         raise SystemExit(f"{path.name} is not a readable ELF object: {exc}") from exc
 
@@ -665,10 +622,10 @@ def main(argv: list[str]) -> int:
     plugins = _plugin_dir()
     print(f"plugin directory: {plugins}")
     print("--- link ---")
-    installed_soname = check_link(plugins)
+    resolution = check_link(plugins)
     print("--- runtime ---")
     check_driver(plugins, args.via_entry_point)
-    print(f"\nALL CHECKS PASSED (linked against {installed_soname})")
+    print(f"\nALL CHECKS PASSED ({resolution})")
     return 0
 
 
