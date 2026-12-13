@@ -1740,6 +1740,24 @@ class TestHostResolvedLibgdal:
 
         assert "still links a libgdal soname" in text
 
+    def test_windows_import_lib_is_named_for_cores_actual_dll(self):
+        """PE binds by name, so the plugin must import the host's gdal DLL by its real name.
+
+        Test scenario:
+            The import library's LIBRARY line names core's own `gdal-<hash>.dll`; dropping it to
+            the default `gdal.dll` would bind to a module the pip-wheel core does not ship, so the
+            Windows form of host resolution (name-bind to the resident module) is pinned here.
+        """
+        text = self._text("build-windows.ps1")
+
+        assert 'LIBRARY $($coreGdal.Name)' in text
+
+    def test_windows_documents_the_host_resolution_contract(self):
+        """The host-resolution rationale (and its upstream limitation) stays recorded."""
+        text = self._text("build-windows.ps1")
+
+        assert "#97" in text
+
 
 class TestVerifyCli:
     """The verifier's own flow, with the runtime half stubbed.

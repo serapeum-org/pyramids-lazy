@@ -7,6 +7,17 @@
 # is a duckdb.dll dependency; both will surface here first. cpl_config.h comes from conda-forge
 # win-64 libgdal-core via fetch_cpl_config.py (already tested on osx-arm64).
 #
+# Host resolution on Windows (#97): PE cannot leave an import unresolved the way macOS
+# (-undefined dynamic_lookup) and Linux (no libgdal DT_NEEDED) can, so the plugin MUST import a
+# gdal DLL by name and the loader binds it to the gdal module already resident in the process
+# (core's, loaded first). The import library below is therefore named for core's ACTUAL DLL so
+# the bind lands on the host's module -- that is the Windows form of "resolve from the host", and
+# the `LIBRARY $($coreGdal.Name)` line is load-bearing. What this build CANNOT fix plugin-side is
+# the per-release hash and conda-forge's unhashed `gdal.dll`: a single import name cannot match
+# both a pip-wheel `gdal-<hash>.dll` and a conda `gdal.dll`. Unpinning that needs core to expose a
+# stable import name (or a delay-load shim), tracked upstream; until then the conda-layout verify
+# leg runs on macOS and Linux only.
+#
 # Reads the same contract as build.sh via env: CORE_VERSION, PLAT (win_amd64), PYTAG, OUTPUT,
 # ARROW_VERSION. Stages the plugin into src/pyramids_lazy/gdalplugins/ for the wheel build.
 $ErrorActionPreference = "Stop"
