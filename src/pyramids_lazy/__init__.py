@@ -85,23 +85,13 @@ def get_compute_backend() -> LazyComputeBackend:
 
 
 def __getattr__(name: str) -> Any:
-    """Resolve lazily: ``LazyFeatureCollection`` and the ``_vector_read`` back-compat alias.
+    """Resolve ``LazyFeatureCollection`` lazily.
 
-    Both reach ``pyramids_lazy.vector`` modules that hard-import ``dask_geopandas`` (the ``[parquet]``
-    extra), so they resolve on demand rather than at package import.
+    Its module hard-imports ``dask_geopandas`` (the ``[parquet]`` extra), so it resolves on demand
+    rather than at package import.
     """
     if name == "LazyFeatureCollection":
         from pyramids_lazy.vector.collection import LazyFeatureCollection
 
         return LazyFeatureCollection
-    if name == "_vector_read":
-        # Back-compat: pyramids-core (<= 0.87.0) sets the lazy-vector partition knob via
-        # `from pyramids_lazy import _vector_read` (pyramids/base/_configure.py), reaching the pre-#85
-        # module path instead of going through `backend`. Alias it to the relocated module so the
-        # assignment lands on the live `vector.read`. TEMPORARY: drop once core sets the knob through
-        # the backend (core follow-up); tests/test_package_layout.py::TestCoreCompatShim fails loudly
-        # if this is removed while core still needs it.
-        from pyramids_lazy.vector import read
-
-        return read
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
