@@ -1263,13 +1263,11 @@ class TestVerifyLinkCheckMacho:
 
 
 class TestVerifyLinkCheckPE:
-    """check_link's Windows branch under the host-resolution contract (``_pe_imports`` mocked).
+    """check_link's Windows branch, read from the PE import table (``_pe_imports`` mocked).
 
-    PE cannot leave the symbols unresolved, so the plugin must import *some* gdal DLL -- the
-    loader binds it to the gdal module the host has already loaded. The old exact-match against
-    core's hashed ``gdal-<hash>.dll`` is dropped (it pinned the plugin to one core build and never
-    matched conda-forge's unhashed ``gdal.dll``). The reader is mocked so the logic runs on any
-    host; a real PE parse is covered separately on Windows.
+    The soname match becomes a case-insensitive file-name match against core's hashed
+    ``gdal-<hash>.dll``. The reader is mocked so the logic runs on any host; a real PE parse is
+    covered separately on Windows.
     """
 
     @pytest.fixture(autouse=True)
@@ -1278,19 +1276,22 @@ class TestVerifyLinkCheckPE:
         monkeypatch.setattr(verify.sys, "platform", "win32")
 
     @pytest.fixture
-    def plugin_with(self, monkeypatch, tmp_path: Path):
-        """Build a plugin directory and supply its import table.
+    def installed(self, monkeypatch, tmp_path: Path):
+        """Fake a core gdal DLL + plugin, with the plugin's import table supplied.
 
         Returns:
-            Callable[[list[str]], Path]: Takes the plugin's imported DLL names and returns the
-                plugin directory. The core's own DLL is not created -- the contract no longer
-                reads it.
+            Callable[[str, list[str]], Path]: Takes the installed DLL name and the plugin's
+                imported DLL names, and returns the plugin directory.
         """
 
-        def _make(plugin_imports: list[str]) -> Path:
+        def _make(core_name: str, plugin_imports: list[str]) -> Path:
+            libs = tmp_path / "pyramids_core.libs"
+            libs.mkdir(exist_ok=True)
+            (libs / core_name).write_bytes(b"MZ")
             plugins = tmp_path / "gdalplugins"
             plugins.mkdir(exist_ok=True)
             (plugins / "ogr_Parquet.dll").write_bytes(b"MZ")
+            monkeypatch.setattr(verify, "_core_libs", lambda: libs)
             monkeypatch.setattr(
                 verify, "_pe_imports", lambda path: list(plugin_imports)
             )
@@ -1298,36 +1299,44 @@ class TestVerifyLinkCheckPE:
 
         return _make
 
-    def test_a_plugin_importing_a_hashed_gdal_dll_passes(self, plugin_with, capsys):
-        """The pip-wheel layout: the plugin imports core's hashed gdal DLL by name."""
-        plugins = plugin_with(["gdal-2c0038e2.dll", "arrow.dll", "KERNEL32.dll"])
+    def test_a_matching_pair_passes(self, installed, capsys):
+        """The plugin imports exactly the hashed gdal DLL core ships."""
+        plugins = installed(
+            "gdal-2c0038e2.dll", ["gdal-2c0038e2.dll", "arrow.dll", "KERNEL32.dll"]
+        )
 
-        assert verify.check_link(plugins) == "gdal import gdal-2c0038e2.dll"
-        assert "OK (gdal host-resolved by name)" in capsys.readouterr().out
+        assert verify.check_link(plugins) == "gdal-2c0038e2.dll"
+        assert "link check          : OK" in capsys.readouterr().out
 
-    def test_a_plugin_importing_an_unhashed_gdal_dll_passes(self, plugin_with):
-        """The conda layout: conda-forge ships an unhashed gdal.dll, now also accepted."""
-        plugins = plugin_with(["gdal.dll", "arrow.dll"])
+    def test_the_unmangled_gdal_dll_is_refused(self, installed):
+        """The exact hazard the LIBRARY fix prevents: importing the bare gdal.dll."""
+        plugins = installed("gdal-2c0038e2.dll", ["gdal.dll", "arrow.dll"])
 
-        assert verify.check_link(plugins) == "gdal import gdal.dll"
-
-    def test_a_plugin_importing_no_gdal_dll_is_refused(self, plugin_with):
-        """PE must bind a gdal DLL; an import table with none means a mislinked driver."""
-        plugins = plugin_with(["arrow.dll", "KERNEL32.dll"])
-
-        with pytest.raises(SystemExit, match="imports no gdal DLL"):
+        with pytest.raises(SystemExit, match="different core build"):
             verify.check_link(plugins)
 
-    def test_a_python_dependency_is_refused(self, plugin_with):
+    def test_a_python_dependency_is_refused(self, installed):
         """No staged object may import a python3*.dll."""
-        plugins = plugin_with(["gdal-2c0038e2.dll", "python312.dll"])
+        plugins = installed("gdal-2c0038e2.dll", ["gdal-2c0038e2.dll", "python312.dll"])
 
         with pytest.raises(SystemExit, match="py3-none tag is a lie"):
             verify.check_link(plugins)
 
-    def test_a_directory_holding_no_loadable_driver_is_refused(self, plugin_with):
+    def test_a_core_without_a_gdal_dll_is_refused(self, monkeypatch, tmp_path: Path):
+        """An empty vendored directory must not silently pass."""
+        libs = tmp_path / "pyramids_core.libs"
+        libs.mkdir()
+        plugins = tmp_path / "gdalplugins"
+        plugins.mkdir()
+        (plugins / "ogr_Parquet.dll").write_bytes(b"MZ")
+        monkeypatch.setattr(verify, "_core_libs", lambda: libs)
+
+        with pytest.raises(SystemExit, match="no gdal DLL in"):
+            verify.check_link(plugins)
+
+    def test_a_directory_holding_no_loadable_driver_is_refused(self, installed):
         """Only ``.dll`` counts as the driver; a stray .pdb is not one."""
-        plugins = plugin_with([])
+        plugins = installed("gdal-2c0038e2.dll", [])
         (plugins / "ogr_Parquet.dll").rename(plugins / "ogr_Parquet.pdb")
 
         with pytest.raises(SystemExit, match="no ogr_Parquet"):
@@ -1808,13 +1817,11 @@ class TestSourceFetchRetries:
 class TestHostResolvedLibgdal:
     """macOS resolves libgdal from the host; the build must not record a load command (#97).
 
-    Only macOS has a clean plugin-side host resolution (flat-namespace ``-undefined
-    dynamic_lookup``). Linux keeps linking core's libgdal soname -- ELF has no equivalent and
-    ``osgeo`` loads ``RTLD_LOCAL``, so dropping the ``DT_NEEDED`` fails at ``dlopen`` -- and
-    Windows binds the gdal DLL by name; both need an upstream core change for the conda layout
-    (serapeum-org/pyramids-core#1813). Building the plugin needs a full `Bundle PyPI Wheels` run,
-    so the link configuration is pinned here as static assertions, where reverting the fix fails
-    the check.
+    This PR fixes macOS only. macOS is the one platform with a clean plugin-side host resolution
+    (flat-namespace ``-undefined dynamic_lookup``). Linux (#100, blocked on core ``RTLD_GLOBAL``)
+    and Windows (#99, delay-load) are their own issues and stay on their existing per-layout
+    linkage here. Building the plugin needs a full `Bundle PyPI Wheels` run, so the macOS link
+    configuration is pinned here as static assertions, where reverting the fix fails the check.
     """
 
     @staticmethod
@@ -1842,24 +1849,6 @@ class TestHostResolvedLibgdal:
 
         assert "otool -L" in text
         assert "still records a libgdal load command" in text
-
-    def test_windows_import_lib_is_named_for_cores_actual_dll(self):
-        """PE binds by name, so the plugin must import the host's gdal DLL by its real name.
-
-        Test scenario:
-            The import library's LIBRARY line names core's own `gdal-<hash>.dll`; dropping it to
-            the default `gdal.dll` would bind to a module the pip-wheel core does not ship, so the
-            Windows form of host resolution (name-bind to the resident module) is pinned here.
-        """
-        text = self._text("build-windows.ps1")
-
-        assert 'LIBRARY $($coreGdal.Name)' in text
-
-    def test_windows_documents_the_host_resolution_contract(self):
-        """The host-resolution rationale (and its upstream limitation) stays recorded."""
-        text = self._text("build-windows.ps1")
-
-        assert "#97" in text
 
     def test_ci_verifies_the_conda_layout_on_macos_and_gates_the_release_on_it(self):
         """macOS's conda layout is checked and gates the publish (DoD #97).

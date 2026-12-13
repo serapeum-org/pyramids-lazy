@@ -9,9 +9,11 @@ Four assertions, run against an environment where ``pyramids-core`` and the fres
    recorded ``@loader_path/.../pyramids/.dylibs`` hop is now a failure, not a requirement. On
    **Linux** the driver must keep a ``DT_NEEDED`` on the installed core's libgdal soname -- ELF has
    no flat-namespace lookup and ``osgeo`` is loaded ``RTLD_LOCAL``, so dropping it fails at
-   ``dlopen`` (``undefined symbol``); conda-layout host resolution there is an upstream change
-   (serapeum-org/pyramids-core#1813), so for now this asserts the soname matches the installed
-   core. On **Windows** the driver imports the gdal DLL the host has loaded, by name;
+   ``dlopen`` (``undefined symbol``); conda-layout host resolution there is tracked in #100 (blocked
+   on the core ``RTLD_GLOBAL`` change, serapeum-org/pyramids-core#1813), so for now this asserts the
+   soname matches the installed core. On **Windows** the driver imports core's hashed
+   ``gdal-<hash>.dll`` and this asserts it matches the installed core, with conda-layout
+   host resolution tracked in #99;
 2. nothing in the wheel links ``libpython``, which the ``py3-none`` tag promises;
 3. GDAL registers the Parquet driver once the plugin directory is on ``GDAL_DRIVER_PATH``;
 4. a real ``.parquet`` round-trips through core's own GDAL and reaches a ``GeoDataFrame``.
@@ -268,30 +270,31 @@ def _pe_imports(path: Path) -> list[str]:
         raise SystemExit(f"{path.name} is not a readable PE object: {exc}") from exc
 
 
-def _check_link_pe(plugins: Path) -> str:
+def _check_link_pe(plugins: Path, libs: Path) -> str:
     """Windows counterpart of :func:`check_link`, read from the PE import table.
 
-    PE has no flat-namespace / dynamic-lookup equivalent: a loaded DLL cannot carry unresolved
-    imports, so the plugin **must** name a gdal DLL in its import table, and the loader binds that
-    import to the gdal module already resident in the process (core's, loaded first). Host
-    resolution on Windows is therefore this name bind, not an absence of the import. The old
-    exact-match against core's vendored ``gdal-<hash>.dll`` is dropped: the hash changes every
-    core release -- pinning the plugin to one build -- and could never match conda-forge's
-    unhashed ``gdal.dll``. Assert only that the plugin imports *some* gdal DLL (so it is wired to
-    the host's GDAL at all) and that nothing staged imports a Python DLL. The residual
-    per-release-hash pin is a core-side naming concern, tracked upstream.
+    Same two assertions as the ELF path, translated to PE: the plugin must import core's hashed
+    ``gdal-<hash>.dll`` (the soname match becomes a file-name match, case-insensitive), and nothing
+    staged in the wheel may import a Python DLL. The hashed name changes between core releases, so
+    this is exactly the mismatch neither artefact can catch alone on Windows. Conda-layout host
+    resolution on Windows (delay-load) is tracked separately in #99; this PR leaves Windows as-is.
 
     Args:
         plugins: The installed ``gdalplugins`` directory.
+        libs: The core wheel's vendored library directory (``pyramids_core.libs``).
 
     Returns:
-        str: The gdal DLL the plugin imports, for ``main`` to print.
+        str: The file name of the installed gdal DLL the plugin was proved against.
 
     Raises:
-        SystemExit: If the plugin directory holds no ``ogr_Parquet.dll``, the plugin imports no
-            gdal DLL at all (it must import the host's), or a staged object imports a
-            ``python3*.dll``.
+        SystemExit: If the core carries no gdal DLL, the plugin directory holds no
+            ``ogr_Parquet.dll``, the plugin imports a gdal DLL the installed core does not provide,
+            or a staged object imports a ``python3*.dll``.
     """
+    installed = sorted(libs.glob("gdal*.dll")) + sorted(libs.glob("libgdal*.dll"))
+    if not installed:
+        raise SystemExit(f"no gdal DLL in {libs}")
+    installed_lower = {lib.name.lower() for lib in installed}
     drivers = [
         p for p in sorted(plugins.glob("ogr_Parquet.*")) if p.suffix.lower() == ".dll"
     ]
@@ -300,20 +303,21 @@ def _check_link_pe(plugins: Path) -> str:
     plugin_imports = _pe_imports(drivers[0])
     gdal_imports = [dep for dep in plugin_imports if "gdal" in dep.lower()]
 
+    print(f"  installed gdal DLL  : {', '.join(sorted(lib.name for lib in installed))}")
     print(f"  plugin gdal import  : {', '.join(gdal_imports) or '(none)'}")
-    if not gdal_imports:
+    if not any(dep.lower() in installed_lower for dep in gdal_imports):
         raise SystemExit(
-            "plugin imports no gdal DLL; on Windows a GDAL plugin must import the gdal DLL the "
-            "host has loaded (PE cannot leave the symbols unresolved), so an import table with no "
-            "gdal entry means the driver was linked wrong"
+            f"plugin imports {gdal_imports!r} but the installed core provides "
+            f"{sorted(lib.name for lib in installed)!r} -- this wheel was built against a "
+            "different core build"
         )
     for obj in sorted(plugins.glob("*.dll")):
         for dep in _pe_imports(obj):
             low = dep.lower()
             if low.startswith("python3") and low.endswith(".dll"):
                 raise SystemExit(f"{obj.name} imports {dep}; py3-none tag is a lie")
-    print("  link check          : OK (gdal host-resolved by name)")
-    return f"gdal import {gdal_imports[0]}"
+    print("  link check          : OK")
+    return sorted(lib.name for lib in installed)[0]
 
 
 def check_link(plugins: Path) -> str:
@@ -327,11 +331,12 @@ def check_link(plugins: Path) -> str:
     * **Linux** -- the plugin **must** keep a ``DT_NEEDED`` on the installed core's libgdal soname.
       ELF has no flat-namespace lookup and CPython loads ``osgeo`` with ``RTLD_LOCAL``, so a plugin
       with no libgdal ``DT_NEEDED`` fails to resolve the GDAL symbols at ``dlopen``
-      (``undefined symbol: _ZTI8OGRLayer``). Conda-layout host resolution here needs an upstream
-      change (serapeum-org/pyramids-core#1813); for now the plugin links core's vendored soname and
-      this asserts it matches the installed core.
-    * **Windows** -- PE cannot leave the symbols unresolved, so the plugin imports the host's gdal
-      DLL by name (:func:`_check_link_pe`).
+      (``undefined symbol: _ZTI8OGRLayer``). Conda-layout host resolution here is tracked in #100,
+      blocked on core loading libgdal ``RTLD_GLOBAL`` (serapeum-org/pyramids-core#1813); for now the
+      plugin links core's vendored soname and this asserts it matches the installed core.
+    * **Windows** -- PE cannot leave the symbols unresolved, so the plugin imports core's hashed
+      ``gdal-<hash>.dll`` and this asserts it matches the installed core (:func:`_check_link_pe`).
+      Conda-layout host resolution there (delay-load) is tracked in #99.
 
     Args:
         plugins: The installed ``gdalplugins`` directory.
@@ -354,9 +359,10 @@ def check_link(plugins: Path) -> str:
         # host-resolution contract (no libgdal load command, no interpreter) from otool instead.
         return _check_link_macho(plugins)
     if sys.platform.startswith("win"):
-        # Windows PE is neither ELF nor Mach-O, and cannot leave imports unresolved; assert the
-        # name-bind form of host resolution from the plugin's import table instead.
-        return _check_link_pe(plugins)
+        # Windows PE is neither ELF nor Mach-O; the plugin imports core's hashed gdal-<hash>.dll,
+        # so assert that import matches the installed core, from the PE import table. Conda-layout
+        # host resolution on Windows (delay-load) is its own change, tracked in #99.
+        return _check_link_pe(plugins, _core_libs())
     # ELF / Linux: the plugin links core's libgdal soname (it cannot host-resolve -- see the
     # docstring), so assert it matches the installed core, the one check neither artefact can make
     # alone.
