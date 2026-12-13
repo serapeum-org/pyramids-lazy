@@ -1882,7 +1882,8 @@ class TestHostResolvedLibgdal:
 
         assert "verify-conda-macos:" in workflow
         assert "verify-conda-linux:" not in workflow
-        assert "conda-forge python=3.12 pyramids-core" in workflow
+        # pyramids-core is on conda-forge under the name `pyramids` (not its PyPI name).
+        assert "conda-forge python=3.12 pyramids geopandas" in workflow
         # In the release job's needs list (gates the publish), not merely defined.
         assert "verify-conda-macos" in workflow
 

@@ -506,10 +506,12 @@ jobs:
           curl -Ls "https://micro.mamba.pm/api/micromamba/${mm_plat}/latest" | tar -xvj bin/micromamba
           export MAMBA_ROOT_PREFIX="$PWD/.mamba"
           eval "$(./bin/micromamba shell hook -s bash)"
-          # geopandas is pulled explicitly: --no-deps (below) keeps a pip core out, but verify.py's
-          # round-trip builds a GeoDataFrame via datasource_to_gdf, which needs geopandas from the
-          # same conda-forge GDAL stack.
-          micromamba create -y -n verify -c conda-forge python=3.12 pyramids-core geopandas
+          # pyramids-core is published to conda-forge under the name `pyramids` (its PyPI name is
+          # pyramids-core); installing it brings GDAL from conda-forge -- the conda layout #97 is
+          # about. geopandas is pulled explicitly: --no-deps (below) keeps a pip core out, but
+          # verify.py's round-trip builds a GeoDataFrame via datasource_to_gdf, which needs
+          # geopandas from the same conda-forge GDAL stack.
+          micromamba create -y -n verify -c conda-forge python=3.12 pyramids geopandas
           micromamba activate verify
           pip install "$(ls wheelhouse/*.whl)" --no-deps --only-binary=:all:
           python - <<'PY'
