@@ -484,7 +484,10 @@ jobs:
           set -euo pipefail
           [ -n "${CONDA:-}" ] || { echo "no preinstalled conda ($CONDA) on this runner" >&2; exit 1; }
           source "$CONDA/etc/profile.d/conda.sh"
-          conda create -y -n verify -c conda-forge python=3.12 pyramids-core
+          # geopandas is pulled explicitly: --no-deps (below) keeps a pip core out, but verify.py's
+          # round-trip builds a GeoDataFrame via datasource_to_gdf, which needs geopandas from the
+          # same conda-forge GDAL stack.
+          conda create -y -n verify -c conda-forge python=3.12 pyramids-core geopandas
           conda activate verify
           # --no-deps: prove the plugin loads beside the CONDA core, not a pip core wheel.
           pip install "$(ls wheelhouse/*.whl)" --no-deps --only-binary=:all:
@@ -528,7 +531,10 @@ jobs:
           set -euo pipefail
           [ -n "${CONDA:-}" ] || { echo "no preinstalled conda ($CONDA) on this runner" >&2; exit 1; }
           source "$CONDA/etc/profile.d/conda.sh"
-          conda create -y -n verify -c conda-forge python=3.12 pyramids-core
+          # geopandas is pulled explicitly: --no-deps (below) keeps a pip core out, but verify.py's
+          # round-trip builds a GeoDataFrame via datasource_to_gdf, which needs geopandas from the
+          # same conda-forge GDAL stack.
+          conda create -y -n verify -c conda-forge python=3.12 pyramids-core geopandas
           conda activate verify
           pip install "$(ls wheelhouse/*.whl)" --no-deps --only-binary=:all:
           python - <<'PY'
