@@ -1721,6 +1721,25 @@ class TestHostResolvedLibgdal:
         assert "otool -L" in text
         assert "still records a libgdal load command" in text
 
+    def test_linux_removes_the_libgdal_dt_needed(self):
+        """Linux drops the recorded libgdal soname so the symbols resolve from the host."""
+        text = self._text("build.sh")
+
+        assert 'patchelf --remove-needed "$CORE_SONAME"' in text
+
+    def test_linux_sets_no_core_private_rpath(self):
+        """The rpath hop into core's private lib directory is gone."""
+        text = self._text("build.sh")
+
+        assert "rpath_for_core_libs" not in text
+        assert "CORE_RPATH" not in text
+
+    def test_linux_rejects_a_surviving_libgdal_dt_needed(self):
+        """Step 6 now fails on any libgdal in DT_NEEDED instead of requiring the core soname."""
+        text = self._text("build.sh")
+
+        assert "still links a libgdal soname" in text
+
 
 class TestVerifyCli:
     """The verifier's own flow, with the runtime half stubbed.
