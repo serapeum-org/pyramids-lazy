@@ -46,9 +46,13 @@ class TestBackendWriteRasterArrayLazy:
         """A whole-raster write (region=None) lands every cell; read-back equals the array."""
         ds = _raster(tmp_path)
         target = ds.io.write_target(band=0, lock=False)
-        result = backend.write_raster_array_lazy(da.ones((4, 4), dtype="float32", chunks=(2, 2)), target)
+        result = backend.write_raster_array_lazy(
+            da.ones((4, 4), dtype="float32", chunks=(2, 2)), target
+        )
         assert result is None  # compute=True returns nothing
-        assert np.array_equal(np.asarray(ds.io.read_array()), np.ones((4, 4), dtype="float32"))
+        assert np.array_equal(
+            np.asarray(ds.io.read_array()), np.ones((4, 4), dtype="float32")
+        )
 
     def test_writes_into_an_absolute_window_region(self, tmp_path):
         """A `region` of absolute (row_slice, col_slice) offsets writes only that window."""
@@ -62,7 +66,9 @@ class TestBackendWriteRasterArrayLazy:
         )
         got = np.asarray(ds.io.read_array())
         assert np.array_equal(got[2:6, 1:5], np.full((4, 4), 5.0, dtype="float32"))
-        assert got[0, 0] == pytest.approx(-9999.0)  # outside the window: untouched no-data
+        assert got[0, 0] == pytest.approx(
+            -9999.0
+        )  # outside the window: untouched no-data
 
     def test_compute_false_returns_a_lazy_graph_that_performs_the_write(self, tmp_path):
         """compute=False returns a lazy dask collection; the write happens only when it is computed."""
@@ -71,10 +77,16 @@ class TestBackendWriteRasterArrayLazy:
         deferred = backend.write_raster_array_lazy(
             da.ones((4, 4), dtype="float32", chunks=(2, 2)), target, compute=False
         )
-        assert dask.is_dask_collection(deferred)  # foldable into a larger graph, not yet run
-        assert not np.array_equal(np.asarray(ds.io.read_array()), np.ones((4, 4)))  # not yet written
+        assert dask.is_dask_collection(
+            deferred
+        )  # foldable into a larger graph, not yet run
+        assert not np.array_equal(
+            np.asarray(ds.io.read_array()), np.ones((4, 4))
+        )  # not yet written
         deferred.compute()
-        assert np.array_equal(np.asarray(ds.io.read_array()), np.ones((4, 4), dtype="float32"))
+        assert np.array_equal(
+            np.asarray(ds.io.read_array()), np.ones((4, 4), dtype="float32")
+        )
 
 
 class TestEndToEndThroughCore:
@@ -87,13 +99,17 @@ class TestEndToEndThroughCore:
             da.ones((4, 4), dtype="float32", chunks=(2, 2)),
             window=Window(col_off=0, row_off=0, cols=4, rows=4),
         )
-        assert np.array_equal(np.asarray(ds.io.read_array())[0:4, 0:4], np.ones((4, 4), dtype="float32"))
+        assert np.array_equal(
+            np.asarray(ds.io.read_array())[0:4, 0:4], np.ones((4, 4), dtype="float32")
+        )
 
     def test_capability_is_reachable_via_require_backend_method(self):
         """Core can resolve the write capability duck-typed (the positive side of the branded guard)."""
         from pyramids.base._compute_backend import require_backend_method
 
-        resolved = require_backend_method("write_raster_array_lazy", "write_array(dask array)")
+        resolved = require_backend_method(
+            "write_raster_array_lazy", "write_array(dask array)"
+        )
         assert callable(resolved)
 
 
@@ -108,6 +124,8 @@ class TestConcurrency:
             target = ds.io.write_target(band=0, lock=False)
             with dask.config.set(scheduler="threads", num_workers=4):
                 backend.write_raster_array_lazy(
-                    da.from_array(pattern, chunks=(2, 2)), target, lock=ds.io.write_lock()
+                    da.from_array(pattern, chunks=(2, 2)),
+                    target,
+                    lock=ds.io.write_lock(),
                 )
             assert np.array_equal(np.asarray(ds.io.read_array()), pattern)

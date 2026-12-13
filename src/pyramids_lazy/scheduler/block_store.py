@@ -20,7 +20,6 @@ threaded scheduler every worker shares the one in-memory ``retain`` dict; under 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
@@ -51,11 +50,18 @@ class BlockStore:
         {}
     """
 
-    def __init__(self, mode: str = "evict", scratch_dir: str | Path | None = None) -> None:
+    def __init__(
+        self, mode: str = "evict", scratch_dir: str | Path | None = None
+    ) -> None:
+        """Validate ``mode``, prepare the spill location, and ready the store (see class docstring)."""
         if mode not in VALID_MODES:
-            raise ValueError(f"BlockStore mode must be one of {VALID_MODES}, got {mode!r}")
+            raise ValueError(
+                f"BlockStore mode must be one of {VALID_MODES}, got {mode!r}"
+            )
         if mode == "cache" and scratch_dir is None:
-            raise ValueError("BlockStore(mode='cache') requires a scratch_dir to spill .npy files to")
+            raise ValueError(
+                "BlockStore(mode='cache') requires a scratch_dir to spill .npy files to"
+            )
         self.mode = mode
         self.scratch_dir = Path(scratch_dir) if scratch_dir is not None else None
         if self.mode == "cache":
