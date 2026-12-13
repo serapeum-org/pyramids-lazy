@@ -495,13 +495,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [ -n "${CONDA:-}" ] || { echo "no preinstalled conda ($CONDA) on this runner" >&2; exit 1; }
-          source "$CONDA/etc/profile.d/conda.sh"
+          # GitHub's macos-15 (arm64) runner ships NO preinstalled conda ($CONDA is unset), so fetch
+          # micromamba (the official static binary) instead of depending on $CONDA or pinning a setup
+          # action. Pick the build matching this leg's arch.
+          case "${{ matrix.arch }}" in
+            arm64) mm_plat=osx-arm64 ;;
+            x86_64) mm_plat=osx-64 ;;
+            *) echo "unknown arch ${{ matrix.arch }}" >&2; exit 1 ;;
+          esac
+          curl -Ls "https://micro.mamba.pm/api/micromamba/${mm_plat}/latest" | tar -xvj bin/micromamba
+          export MAMBA_ROOT_PREFIX="$PWD/.mamba"
+          eval "$(./bin/micromamba shell hook -s bash)"
           # geopandas is pulled explicitly: --no-deps (below) keeps a pip core out, but verify.py's
           # round-trip builds a GeoDataFrame via datasource_to_gdf, which needs geopandas from the
           # same conda-forge GDAL stack.
-          conda create -y -n verify -c conda-forge python=3.12 pyramids-core geopandas
-          conda activate verify
+          micromamba create -y -n verify -c conda-forge python=3.12 pyramids-core geopandas
+          micromamba activate verify
           pip install "$(ls wheelhouse/*.whl)" --no-deps --only-binary=:all:
           python - <<'PY'
           import pathlib
