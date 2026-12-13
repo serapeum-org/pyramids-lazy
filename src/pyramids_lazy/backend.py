@@ -240,6 +240,35 @@ class LazyComputeBackend:
 
         return read_raster_array_lazy(read_chunk, **kwargs)
 
+    def write_raster_array_lazy(
+        self,
+        array: Any,
+        target: Any,
+        *,
+        region: Any = None,
+        lock: Any = None,
+        compute: bool = True,
+    ) -> Any:
+        """Store a dask array into a window-addressable raster target.
+
+        The write mirror of :meth:`read_raster_array_lazy`. Drives ``dask.array.store`` into core's
+        one-band ``WriteTarget`` at ``region`` (absolute ``(row_slice, col_slice)`` cell offsets),
+        serialising block writes under ``lock`` because a GDAL handle is not write-concurrent
+        (``lock=None`` uses dask's own per-store lock; core passes the dataset's real mutex). With
+        ``compute=False`` returns the lazy store graph (a dask collection) so a caller can fold the
+        write into a larger graph.
+        Additive, duck-typed capability reached via ``getattr`` (``require_backend_method``) — not a
+        ``ComputeBackend`` Protocol member, like :meth:`read_raster_array_lazy` / :meth:`focal_lazy`,
+        so a backend predating it is not rejected by core's structural check and ``API_VERSION`` does
+        not bump. See :func:`pyramids_lazy.raster.write.write_raster_array_lazy`;
+        serapeum-org/pyramids-core#1774.
+        """
+        from pyramids_lazy.raster.write import write_raster_array_lazy
+
+        return write_raster_array_lazy(
+            array, target, region=region, lock=lock, compute=compute
+        )
+
     def map_blocks_lazy(self, func: Any, source: Any, **kwargs: Any) -> Any:
         """Back ``Dataset.map_blocks(chunks=)``.
 
