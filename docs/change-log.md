@@ -1,3 +1,15 @@
+## 0.5.0 (2026-12-13)
+
+### Feat
+
+- **backend**: add write_raster_array_lazy and BlockStore (#94)
+- **kerchunk**: map blosc/zstd/lz4 HDF5 filter ids natively (#92)
+
+### Refactor
+
+- **backend**: add set_lazy_vector_partition_bytes (#91)
+- **layout**: reorganize src/pyramids_lazy into domain subpackages (#88)
+
 ## 0.4.1 (2026-12-09)
 
 ## 0.4.0 (2026-12-04)
