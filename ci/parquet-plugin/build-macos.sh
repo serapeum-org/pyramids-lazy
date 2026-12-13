@@ -119,16 +119,24 @@ cmake --install . > /dev/null
 step "4. ogr_Parquet as a standalone plugin, with libgdal left to the host process"
 PLUGIN_BUILD="$WORK/plugin-build"
 mkdir -p "$PLUGIN_BUILD" && cd "$PLUGIN_BUILD"
-# -undefined dynamic_lookup (flat-namespace resolution) leaves the GDAL symbols unresolved at
-# link time and binds them, at load time, to the libgdal already resident in the process that
-# dlopen'd the plugin -- so the driver records NO libgdal load command of its own and the one
-# binary loads in both layouts (pip platform wheel and conda/pixi core). GDAL_LIBRARY is still
-# passed so configure can find the library for its feature probes; the flag is what keeps it off
-# the final MODULE's load commands. The step-5 otool gate is the ground truth: if a libgdal load
-# command survives here, the link configuration below is what has to change (e.g. stop passing
-# the library into the link altogether), per #97.
+# A GDAL plugin is dlopen'd BY libgdal, so it must NOT link a libgdal of its own: it should
+# resolve those symbols from the libgdal already resident in the host process, so one binary loads
+# in both layouts (pip platform wheel and conda/pixi core). Two things make that happen:
+#   1. -undefined dynamic_lookup: undefined (GDAL) symbols are looked up flat at load, not treated
+#      as link errors;
+#   2. macos-host-gdal.cmake (injected via CMAKE_PROJECT_ogr_Parquet_INCLUDE): pre-creates
+#      GDAL::GDAL as a HEADER-ONLY INTERFACE target, so GdalDriverHelper's unconditional
+#      `target_link_libraries(... GDAL::GDAL)` adds include paths but no library -> the MODULE
+#      records NO libgdal load command. (dynamic_lookup alone is NOT enough: CMake still links
+#      GDAL::GDAL's IMPORTED_LOCATION and the symbols bind two-level -- the 2026-12 CI iteration
+#      proved the `.dylibs` hop survived.)
+# The inject reads GEN_INCLUDE / CORE_GDAL / GDAL_VERSION from the environment; CORE_GDAL only
+# satisfies find_package's variable check and is never linked. The step-5 otool gate is the ground
+# truth: a surviving libgdal load command fails the build rather than shipping (#97).
+export GEN_INCLUDE CORE_GDAL GDAL_VERSION
 cmake "$GDAL_SRC/ogr/ogrsf_frmts/parquet" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$ARROW_PREFIX" \
+    -DCMAKE_PROJECT_ogr_Parquet_INCLUDE="$SCRIPT_DIR/macos-host-gdal.cmake" \
     -DCMAKE_MODULE_LINKER_FLAGS="-Wl,-undefined,dynamic_lookup" \
     -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-undefined,dynamic_lookup" \
     -DGDAL_INCLUDE_DIR="$GEN_INCLUDE" -DGDAL_LIBRARY="$CORE_GDAL" \

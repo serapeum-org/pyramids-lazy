@@ -1850,6 +1850,22 @@ class TestHostResolvedLibgdal:
         assert "otool -L" in text
         assert "still records a libgdal load command" in text
 
+    def test_macos_links_gdal_as_a_header_only_interface(self):
+        """GDAL::GDAL is injected header-only so the MODULE links no libgdal (the real fix).
+
+        Test scenario:
+            dynamic_lookup alone left the libgdal load command in place, because GdalDriverHelper
+            links GDAL::GDAL's IMPORTED_LOCATION unconditionally. The build injects a header-only
+            INTERFACE GDAL::GDAL before find_package so nothing is linked; pin both the wiring and
+            the injected target so reverting either brings the hop back.
+        """
+        build = self._text("build-macos.sh")
+        assert "CMAKE_PROJECT_ogr_Parquet_INCLUDE" in build
+        assert "macos-host-gdal.cmake" in build
+
+        inject = (CI_DIR / "macos-host-gdal.cmake").read_text(encoding="utf-8")
+        assert "add_library(GDAL::GDAL INTERFACE IMPORTED" in inject
+
     def test_ci_verifies_the_conda_layout_on_macos_and_gates_the_release_on_it(self):
         """macOS's conda layout is checked and gates the publish (DoD #97).
 
