@@ -80,9 +80,11 @@ Passing `--strict-extra-skips` turns such a skip into a session failure, so the 
 `store_true` with `default=False`, so an ordinary or partial-install run still skips cleanly. The decision lives in
 `tests/_skip_guard.py` (wired up in `tests/conftest.py`) and is unit-tested by `tests/test_skip_guard.py`.
 
-**No workflow passes the flag today** ([#37](https://github.com/serapeum-org/pyramids-lazy/issues/37)) — it is
-available for a per-extra job but not yet armed in CI, so for now it is a local check. Note that `-m` still
-applies, so this arms the gate for the `parquet_lazy` tests only and deselects the rest:
+CI arms the flag on every `tests.yml` leg (see [#37](https://github.com/serapeum-org/pyramids-lazy/issues/37)):
+the deps-complete legs (`py311`–`py315`) run the `main-strict` task, and the no-`[parquet]` `base` leg runs
+`main-base`, which deselects the parquet markers it lacks so they run armed on the fat legs rather than skipping
+silently on `base`. Locally you can arm it for one marker — `-m` still applies, so this gates `parquet_lazy`
+only and deselects the rest:
 
 ```bash
 pixi run -e dev python -m pytest tests -m parquet_lazy --strict-extra-skips
