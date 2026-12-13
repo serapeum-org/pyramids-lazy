@@ -84,3 +84,47 @@ jobs:
           rc=$?
           if [ $rc -eq 4 ] || [ $rc -eq 5 ]; then exit 0; fi
           exit $rc
+
+  # The dedicated live job: it stands up a dask-gateway server (LocalBackend, ci/gateway-config.py)
+  # and runs the one @pytest.mark.live round-trip against it, so the `live` marker executes in an
+  # environment that has its dependency rather than being deselected forever. --strict-extra-skips
+  # is armed here too: the live env installs dask-gateway, so the test must RUN, not importorskip.
+  live:
+    name: live (dask-gateway round-trip)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a # pixi/v1.3.0
+        with:
+          environments: live
+          activate-environment: live
+          cache: true
+          version: v0.84.2
+
+      - name: Start a local dask-gateway server
+        shell: bash
+        run: |
+          set -euo pipefail
+          nohup pixi run --locked -e live dask-gateway-server -f ci/gateway-config.py > gateway.log 2>&1 &
+          # Wait for the proxy to accept connections before the test connects.
+          for _ in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/api/health >/dev/null 2>&1; then
+              echo "dask-gateway is up"; break
+            fi
+            sleep 2
+          done
+
+      - name: Run the live suite with the gate armed
+        env:
+          PYRAMIDS_LAZY_GATEWAY_ADDRESS: http://127.0.0.1:8000
+        run: pixi run --locked -e live python -m pytest tests -m live --strict-extra-skips -p no:cacheprovider
+
+      - name: Gateway server log
+        if: always()
+        shell: bash
+        run: cat gateway.log || true

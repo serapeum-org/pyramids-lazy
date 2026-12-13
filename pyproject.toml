@@ -248,6 +248,21 @@ python = { version = "3.14.*", build = "*_cp314" }
 [tool.pixi.feature.py315.dependencies]
 python = { version = "3.15.*", build = "*_cp315" }
 
+# The `live` feature backs the dedicated live CI job (and local `-m live` runs): it installs the
+# dask-gateway CLIENT plus a dask-gateway-server, so the one gateway round-trip test can run against
+# a LocalBackend server stood up in the job. Kept in its own `live` solve-group (below) so it never
+# perturbs the test-matrix locks -- the mock-based gateway unit tests still require dask-gateway
+# ABSENT from the matrix envs, which this does not change.
+# linux-64 only: dask-gateway-server is a PyPI-only server with no Windows/macOS wheels, and the
+# live CI job runs on ubuntu. Restricting the feature keeps it out of the cross-platform solve for
+# the other envs.
+[tool.pixi.feature.live]
+platforms = ["linux-64"]
+
+[tool.pixi.feature.live.pypi-dependencies]
+dask-gateway = ">=2024.1.0"
+dask-gateway-server = ">=2024.1.0"
+
 [tool.pixi.pypi-dependencies]
 pyramids-lazy = { path = ".", editable = true }
 
@@ -265,6 +280,7 @@ py313 = { features = ["dev", "parquet", "py313", "interop", "viz"], solve-group 
 py314 = { features = ["dev", "parquet", "py314", "interop", "viz"], solve-group = "py314" }
 py315 = { features = ["dev", "parquet", "py315", "interop", "viz"], solve-group = "py315" }
 docs = { features = ["dev", "docs"], solve-group = "docs" }
+live = { features = ["dev", "live"], solve-group = "live" }
 
 [tool.pixi.feature.dev.tasks]
 test = { cmd = "pytest -vvv", description = "Run the test suite" }
