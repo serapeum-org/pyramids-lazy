@@ -16,7 +16,12 @@ from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
 
 from tests._marks import requires_dask_dataframe
 
-pytestmark = pytest.mark.netcdf_lazy
+# Every test here calls `to_dask_dataframe`, which imports `dask.dataframe` and therefore needs
+# pyarrow (the `[parquet]` extra). Tag `parquet` so the no-[parquet] `base` leg DESELECTS these
+# (`-m "not parquet"`) instead of skipping them — a silent skip there trips `--strict-extra-skips`.
+# The per-test `@requires_dask_dataframe` stays as the safety-net skip for any env that neither
+# installs pyarrow nor deselects the marker.
+pytestmark = [pytest.mark.netcdf_lazy, pytest.mark.parquet]
 
 GEO = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
 FIX = (
