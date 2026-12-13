@@ -1758,6 +1758,24 @@ class TestHostResolvedLibgdal:
 
         assert "#97" in text
 
+    def test_ci_verifies_the_conda_layout_and_gates_the_release_on_it(self):
+        """Both layouts are checked: the conda legs exist and gate the publish (DoD #97).
+
+        Test scenario:
+            The pip-wheel verify-* jobs could never see this failure. The conda legs install core
+            from conda-forge and must block the release, so dropping them (or leaving them out of
+            the release gate) would let a non-loading wheel ship again.
+        """
+        workflow = (
+            CI_DIR.parents[1] / ".github" / "workflows" / "bundle-pypi-wheels.yml"
+        ).read_text(encoding="utf-8")
+
+        assert "verify-conda-linux:" in workflow
+        assert "verify-conda-macos:" in workflow
+        assert "conda-forge python=3.12 pyramids-core" in workflow
+        # In the release job's needs list (gates the publish), not merely defined.
+        assert "verify-conda-linux, verify-conda-macos" in workflow
+
 
 class TestVerifyCli:
     """The verifier's own flow, with the runtime half stubbed.
