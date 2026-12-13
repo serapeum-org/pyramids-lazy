@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-# _vector_read imports _lazy_collection, which hard-imports dask-geopandas at module scope, so this
+# vector.read imports vector.collection, which hard-imports dask-geopandas at module scope, so this
 # import runs at collection time — before the parquet_lazy marker can skip. importorskip it (with
 # exc_type=ImportError, since the backend's guard raises a branded ImportError subclass) so a
 # no-[parquet] env skips this module instead of erroring during collection.
