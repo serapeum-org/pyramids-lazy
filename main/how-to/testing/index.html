@@ -1576,9 +1576,11 @@ never legitimate — it means the test was mis-marked or mis-routed.</p>
 <p>Passing <code>--strict-extra-skips</code> turns such a skip into a session failure, so the gap becomes loud instead. It is
 <code>store_true</code> with <code>default=False</code>, so an ordinary or partial-install run still skips cleanly. The decision lives in
 <code>tests/_skip_guard.py</code> (wired up in <code>tests/conftest.py</code>) and is unit-tested by <code>tests/test_skip_guard.py</code>.</p>
-<p><strong>No workflow passes the flag today</strong> (<a href="https://github.com/serapeum-org/pyramids-lazy/issues/37">#37</a>) — it is
-available for a per-extra job but not yet armed in CI, so for now it is a local check. Note that <code>-m</code> still
-applies, so this arms the gate for the <code>parquet_lazy</code> tests only and deselects the rest:</p>
+<p>CI arms the flag on every <code>tests.yml</code> leg (see <a href="https://github.com/serapeum-org/pyramids-lazy/issues/37">#37</a>):
+the deps-complete legs (<code>py311</code>–<code>py315</code>) run the <code>main-strict</code> task, and the no-<code>[parquet]</code> <code>base</code> leg runs
+<code>main-base</code>, which deselects the parquet markers it lacks so they run armed on the fat legs rather than skipping
+silently on <code>base</code>. Locally you can arm it for one marker — <code>-m</code> still applies, so this gates <code>parquet_lazy</code>
+only and deselects the rest:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>dev<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests<span class="w"> </span>-m<span class="w"> </span>parquet_lazy<span class="w"> </span>--strict-extra-skips
 </code></pre></div>
 <p>A skip is counted as a dependency-skip when its reason matches one of three canonical shapes:</p>
