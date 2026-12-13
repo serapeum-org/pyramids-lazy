@@ -36,11 +36,13 @@ def _mesh(values, units=None, nodata=None, location="face"):
 class TestToDaskDataframe:
     """The lazy sibling of the tidy frame."""
 
+    @pytest.mark.parquet
     def test_it_returns_a_dask_dataframe(self):
         dd = pytest.importorskip("dask.dataframe")
         frame = _mesh([1.0, 2.0]).interop.to_dask_dataframe()
         assert isinstance(frame, dd.DataFrame)
 
+    @pytest.mark.parquet
     def test_it_computes_to_the_same_rows_as_to_dataframe(self):
         """The lazy and eager paths must agree, or one of them is wrong."""
         pytest.importorskip("dask.dataframe")
@@ -50,6 +52,7 @@ class TestToDaskDataframe:
         assert list(lazy.columns) == list(eager.columns)
         assert len(lazy) == len(eager)
 
+    @pytest.mark.parquet
     def test_partitions_are_honoured(self):
         pytest.importorskip("dask.dataframe")
         assert (

@@ -63,6 +63,9 @@ jobs:
       - name: Run tests with coverage
         env:
           MPLBACKEND: Agg
+        # windows-latest defaults to PowerShell, which cannot parse this bash `if`; pin bash on
+        # every OS so the main-base/main-strict branch runs identically across the matrix.
+        shell: bash
         run: |
           if [ "${{ matrix.environment }}" = "base" ]; then
             pixi run --locked -e base main-base

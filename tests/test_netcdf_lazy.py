@@ -89,6 +89,7 @@ def test_build_lazy_cube_returns_lazy_view(nc_file):
     assert computed is not None
 
 
+@pytest.mark.parquet
 def test_to_dask_dataframe_tidy_frame(nc_file):
     """to_dask_dataframe returns a tidy dask frame with dim columns beside the value column."""
     pytest.importorskip("dask.dataframe")
