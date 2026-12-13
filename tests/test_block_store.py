@@ -59,6 +59,15 @@ class TestCache:
         """A block never written returns an empty dict rather than raising."""
         assert BlockStore(mode="cache", scratch_dir=tmp_path).get(5) == {}
 
+    def test_reput_fully_replaces_the_block_like_retain(self, tmp_path):
+        """Re-putting a block with a different name set drops the old names (parity with retain)."""
+        store = BlockStore(mode="cache", scratch_dir=tmp_path)
+        store.put(0, a=np.array([1.0]), b=np.array([2.0]))
+        store.put(0, a=np.array([9.0]))  # no 'b' this time
+        got = store.get(0)
+        assert set(got) == {"a"}, got  # stale 'b' must not survive the re-put
+        assert got["a"].tolist() == [9.0]
+
 
 class TestEvict:
     """`evict` keeps nothing; get always returns an empty dict."""

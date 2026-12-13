@@ -75,6 +75,11 @@ class BlockStore:
         if self.mode == "retain":
             self._memory[block_id] = {name: np.asarray(a) for name, a in arrays.items()}
         elif self.mode == "cache":
+            # Clear the block's existing files first so a re-put with a different name set fully
+            # replaces it, matching `retain` (the modes are interchangeable spill policies) rather
+            # than leaving stale names from an earlier put on disk for `get` to read back.
+            for stale in self.scratch_dir.glob(f"block_{block_id}_*.npy"):
+                stale.unlink()
             for name, a in arrays.items():
                 np.save(self._cache_path(block_id, name), np.asarray(a))
 
