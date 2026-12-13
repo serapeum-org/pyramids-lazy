@@ -17,6 +17,8 @@
 #
 # `c` is the traitlets config object dask-gateway-server injects into this file (jupyter-style).
 
+import sys
+
 c.DaskGateway.backend_class = "dask_gateway_server.backends.local.UnsafeLocalBackend"  # noqa: F821
 c.DaskGateway.authenticator_class = "dask_gateway_server.auth.SimpleAuthenticator"  # noqa: F821
 
@@ -29,3 +31,11 @@ c.ClusterConfig.worker_cores = 1  # noqa: F821
 c.ClusterConfig.worker_memory = "512 M"  # noqa: F821
 c.ClusterConfig.scheduler_cores = 1  # noqa: F821
 c.ClusterConfig.scheduler_memory = "512 M"  # noqa: F821
+
+# distributed >=2025 dropped the standalone `dask-scheduler` / `dask-worker` console scripts (the
+# UnsafeLocalBackend's default commands) in favour of the `dask scheduler` / `dask worker`
+# subcommands, so the bare names are no longer on PATH and the backend fails with
+# `FileNotFoundError: 'dask-scheduler'`. Launch them via the interpreter + module instead, which is
+# PATH-independent and version-proof (`python -m distributed.cli.dask_scheduler` still exists).
+c.ClusterConfig.scheduler_cmd = [sys.executable, "-m", "distributed.cli.dask_scheduler"]  # noqa: F821
+c.ClusterConfig.worker_cmd = [sys.executable, "-m", "distributed.cli.dask_worker"]  # noqa: F821
