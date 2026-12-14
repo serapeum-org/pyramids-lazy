@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797188293827,
+  "lastUpdate": 1797280845210,
   "repoUrl": "https://github.com/serapeum-org/pyramids-lazy",
   "entries": {
     "Benchmark": [
@@ -1349,6 +1349,77 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0005862971880751442",
             "extra": "mean: 12.618567116279605 msec\nrounds: 43"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Mostafa Farrag",
+            "username": "MAfarrag",
+            "email": "moah.farag@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "27ed431d8a86eb4ff5a5a49d8ee5a6a5208bb6d5",
+          "message": "fix(parquet-plugin): delay-load GDAL on Windows so the driver host-resolves (#101)\n\nThe bundled Windows ogr_Parquet.dll name-bound its libgdal imports to core's\ncontent-hashed gdal-<hash>.dll. That name exists only in a pip platform-wheel\npyramids-core, and only for the one core release the hash came from. In a\nconda/pixi environment (GDAL from conda-forge as an unhashed gdal.dll) the\ndlopen failed with error 126 -- and because core calls gdal.AllRegister() at\nimport, it took down `import pyramids`.\n\nResolve the GDAL imports from the libgdal already resident in the host process\ninstead of binding a fixed DLL name:\n\n- windows-delayload-hook.c: a __pfnDliNotifyHook2 that, on\n  dliNotePreLoadLibrary, returns the resident libgdal module -- found by the\n  GDALAllRegister export, not by name -- so every delayed GDAL import binds to\n  it for any DLL name (gdal-<hash>.dll or conda's gdal.dll) and any release.\n- build-windows.ps1 + windows-delayload.cmake: the plugin still imports core's\n  gdal DLL via the generated import lib; the inject (CMAKE_PROJECT_ogr_Parquet\n  _INCLUDE, deferred with cmake_language(DEFER) to when the ogr_Parquet target\n  exists) compiles the hook in, links delayimp.lib + psapi.lib, and converts\n  that import to a delay import with /DELAYLOAD:<core gdal dll>.\n- verify.py: add _pe_delay_imports (PE data directory 13) and invert\n  _check_link_pe to require GDAL in the delay-load directory and NOT as a\n  direct bound import; it no longer reads the core's vendored dir, so it runs\n  in a conda layout.\n- bundle-pypi-wheels.yml: a verify-conda-windows leg installs conda-forge\n  pyramids + geopandas and proves `import pyramids` and a Parquet read succeed;\n  it gates the release.\n\nLinux (#100, blocked on core RTLD_GLOBAL) and macOS (#97) are unchanged here.\n\nCloses #99",
+          "timestamp": "2026-12-14T18:57:20Z",
+          "url": "https://github.com/serapeum-org/pyramids-lazy/commit/27ed431d8a86eb4ff5a5a49d8ee5a6a5208bb6d5"
+        },
+        "date": 1797280844399,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_eager",
+            "value": 6641.938772039343,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00001191492747712033",
+            "extra": "mean: 150.55844901939074 usec\nrounds: 3060"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_build",
+            "value": 750.7518780055032,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00024241696849835003",
+            "extra": "mean: 1.3319980000005671 msec\nrounds: 5"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_read_array_lazy_compute",
+            "value": 372.2754314630749,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00021102260177172192",
+            "extra": "mean: 2.686183173759044 msec\nrounds: 282"
+          },
+          {
+            "name": "benchmarks/test_bench_netcdf.py::test_chunk_lazy_cube",
+            "value": 167.30954248141077,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0002904687301078721",
+            "extra": "mean: 5.9769453981449185 msec\nrounds: 108"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr",
+            "value": 14.347753134629526,
+            "unit": "iter/sec",
+            "range": "stddev: 0.004088145569543588",
+            "extra": "mean: 69.69732407692565 msec\nrounds: 13"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr_with_overviews",
+            "value": 10.185562605339067,
+            "unit": "iter/sec",
+            "range": "stddev: 0.001642246467622744",
+            "extra": "mean: 98.17818011111336 msec\nrounds: 9"
+          },
+          {
+            "name": "benchmarks/test_bench_zarr.py::test_read_dataset_from_zarr",
+            "value": 85.66084591741154,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0006556762587787153",
+            "extra": "mean: 11.673944954549402 msec\nrounds: 44"
           }
         ]
       }
