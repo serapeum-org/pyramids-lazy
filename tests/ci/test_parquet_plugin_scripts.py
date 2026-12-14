@@ -1957,26 +1957,29 @@ class TestHostResolvedLibgdal:
         assert "__pfnDliNotifyHook2" in hook
         assert 'GetProcAddress(modules[i], "GDALAllRegister")' in hook
 
-    def test_ci_verifies_the_conda_layout_on_macos_and_gates_the_release_on_it(self):
-        """macOS's conda layout is checked and gates the publish (DoD #97).
+    def test_ci_verifies_the_conda_layout_on_macos_and_windows_and_gates_the_release(
+        self,
+    ):
+        """The conda layout is checked on macOS and Windows and gates the publish (#97, #99).
 
         Test scenario:
-            The pip-wheel verify-* jobs could never see this failure. The macOS conda leg installs
-            core from conda-forge and must block the release, so dropping it (or leaving it out of
-            the release gate) would let a non-loading macOS wheel ship again. Linux has no conda
-            leg: it cannot host-resolve plugin-side (see the class docstring), so its conda support
-            is upstream, not gated here.
+            The pip-wheel verify-* jobs could never see these failures. The macOS (#97) and Windows
+            (#99) conda legs install core from conda-forge and must block the release, so dropping
+            either (or leaving it out of the release gate) would let a non-loading wheel ship again.
+            Linux has no conda leg: it cannot host-resolve plugin-side (see the class docstring), so
+            its conda support is upstream (#100), not gated here.
         """
         workflow = (
             CI_DIR.parents[1] / ".github" / "workflows" / "bundle-pypi-wheels.yml"
         ).read_text(encoding="utf-8")
 
         assert "verify-conda-macos:" in workflow
+        assert "verify-conda-windows:" in workflow
         assert "verify-conda-linux:" not in workflow
         # pyramids-core is on conda-forge under the name `pyramids` (not its PyPI name).
         assert "conda-forge python=3.12 pyramids geopandas" in workflow
-        # In the release job's needs list (gates the publish), not merely defined.
-        assert "verify-conda-macos" in workflow
+        # Both conda legs are in the release job's needs list (they gate the publish).
+        assert "verify-conda-macos, verify-conda-windows" in workflow
 
 
 class TestVerifyCli:
