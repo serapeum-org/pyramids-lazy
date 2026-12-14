@@ -11,9 +11,9 @@ Four assertions, run against an environment where ``pyramids-core`` and the fres
    no flat-namespace lookup and ``osgeo`` is loaded ``RTLD_LOCAL``, so dropping it fails at
    ``dlopen`` (``undefined symbol``); conda-layout host resolution there is tracked in #100 (blocked
    on the core ``RTLD_GLOBAL`` change, serapeum-org/pyramids-core#1813), so for now this asserts the
-   soname matches the installed core. On **Windows** the driver imports core's hashed
-   ``gdal-<hash>.dll`` and this asserts it matches the installed core, with conda-layout
-   host resolution tracked in #99;
+   soname matches the installed core. On **Windows** the driver delay-loads GDAL
+   (``/DELAYLOAD`` + a preload hook that binds to the resident libgdal by export), so this asserts
+   GDAL is delay-loaded and not a direct bound import;
 2. nothing in the wheel links ``libpython``, which the ``py3-none`` tag promises;
 3. GDAL registers the Parquet driver once the plugin directory is on ``GDAL_DRIVER_PATH``;
 4. a real ``.parquet`` round-trips through core's own GDAL and reaches a ``GeoDataFrame``.
@@ -270,54 +270,137 @@ def _pe_imports(path: Path) -> list[str]:
         raise SystemExit(f"{path.name} is not a readable PE object: {exc}") from exc
 
 
-def _check_link_pe(plugins: Path, libs: Path) -> str:
-    """Windows counterpart of :func:`check_link`, read from the PE import table.
+def _pe_delay_imports(path: Path) -> list[str]:
+    """Read a PE object's DELAY-loaded DLL names from its delay-import directory.
 
-    Same two assertions as the ELF path, translated to PE: the plugin must import core's hashed
-    ``gdal-<hash>.dll`` (the soname match becomes a file-name match, case-insensitive), and nothing
-    staged in the wheel may import a Python DLL. The hashed name changes between core releases, so
-    this is exactly the mismatch neither artefact can catch alone on Windows. Conda-layout host
-    resolution on Windows (delay-load) is tracked separately in #99; this PR leaves Windows as-is.
+    The companion to :func:`_pe_imports`, for data directory **13** (delay-load) instead of 1. A
+    DLL linked with MSVC ``/DELAYLOAD:<name>`` records that name here, not in the normal import
+    directory: the binding happens on first call, through the delay-load helper (and, for this
+    plugin, the preload hook in ``windows-delayload-hook.c``). Each record is the 32-byte
+    ``ImgDelayDescr`` whose second field is the DLL-name RVA; VS2015+ toolchains store RVAs here,
+    which the section walk assumes. The DOS/PE/optional-header/section scaffolding mirrors
+    :func:`_pe_imports` deliberately -- keeping the two readers independent rather than sharing a
+    helper keeps each one a straight-line walk that is easy to check against the PE layout.
+
+    Args:
+        path: The PE object (``.dll``) to read.
+
+    Returns:
+        list[str]: Its delay-loaded DLL names, in order, possibly empty.
+
+    Raises:
+        SystemExit: If it is not a PE object or the headers cannot be parsed -- reported as a
+            diagnosis, like :func:`_pe_imports`.
+    """
+    data = path.read_bytes()
+    try:
+        if data[:2] != b"MZ":
+            raise ValueError(f"not a PE object (magic {data[:2]!r})")
+        pe_off = struct.unpack_from("<I", data, 0x3C)[0]
+        if data[pe_off : pe_off + 4] != b"PE\0\0":
+            raise ValueError("no PE signature")
+        coff = pe_off + 4
+        num_sections = struct.unpack_from("<H", data, coff + 2)[0]
+        opt_size = struct.unpack_from("<H", data, coff + 16)[0]
+        opt_off = coff + 20
+        magic = struct.unpack_from("<H", data, opt_off)[0]
+        if magic == 0x20B:
+            dd_off = opt_off + 112  # PE32+
+        elif magic == 0x10B:
+            dd_off = opt_off + 96  # PE32
+        else:
+            raise ValueError(f"unknown optional header magic {magic:#x}")
+        delay_rva = struct.unpack_from("<I", data, dd_off + 13 * 8)[
+            0
+        ]  # data dir index 13 = delay import
+        if delay_rva == 0:
+            return []
+        sec_off = opt_off + opt_size
+        sections = []
+        for i in range(num_sections):
+            base = sec_off + i * 40
+            vsize = struct.unpack_from("<I", data, base + 8)[0]
+            vaddr = struct.unpack_from("<I", data, base + 12)[0]
+            raw = struct.unpack_from("<I", data, base + 20)[0]
+            sections.append((vaddr, vsize, raw))
+
+        def rva_to_off(rva: int) -> int:
+            for vaddr, vsize, raw in sections:
+                if vaddr <= rva < vaddr + max(vsize, 1):
+                    return raw + (rva - vaddr)
+            raise ValueError(f"RVA {rva:#x} is in no section")
+
+        names = []
+        off = rva_to_off(delay_rva)
+        while True:
+            desc = data[off : off + 32]
+            if len(desc) < 32 or desc == b"\0" * 32:
+                break
+            name_rva = struct.unpack_from("<I", desc, 4)[0]  # ImgDelayDescr.rvaDLLName
+            if name_rva == 0:
+                break
+            noff = rva_to_off(name_rva)
+            names.append(
+                data[noff : data.index(b"\0", noff)].decode("ascii", "replace")
+            )
+            off += 32
+        return names
+    except (ValueError, struct.error, IndexError) as exc:
+        raise SystemExit(f"{path.name} is not a readable PE object: {exc}") from exc
+
+
+def _check_link_pe(plugins: Path) -> str:
+    """Windows counterpart of :func:`check_link`, read from the PE import tables.
+
+    Host resolution on Windows is delay-load (#99): the plugin is linked ``/DELAYLOAD:<core gdal
+    dll>`` with a preload hook (``windows-delayload-hook.c``) that binds the delayed GDAL imports
+    to the libgdal already resident in the process, whatever its file name -- the pip-wheel's
+    hashed ``gdal-<hash>.dll`` or conda-forge's unhashed ``gdal.dll``, any release. So the contract
+    inverts the old one: GDAL must appear in the **delay-load** directory and must **not** be a
+    direct bound import (a bound ``gdal-<hash>.dll`` pins the plugin to one core build and the
+    pip-wheel layout, the #99 defect). Nothing staged may import a Python DLL. The installed core's
+    own libraries are no longer read, so this runs unchanged in a conda env that has none.
 
     Args:
         plugins: The installed ``gdalplugins`` directory.
-        libs: The core wheel's vendored library directory (``pyramids_core.libs``).
 
     Returns:
-        str: The file name of the installed gdal DLL the plugin was proved against.
+        str: The delay-loaded gdal DLL the plugin names, for ``main`` to print.
 
     Raises:
-        SystemExit: If the core carries no gdal DLL, the plugin directory holds no
-            ``ogr_Parquet.dll``, the plugin imports a gdal DLL the installed core does not provide,
-            or a staged object imports a ``python3*.dll``.
+        SystemExit: If the plugin directory holds no ``ogr_Parquet.dll``, the driver binds a gdal
+            DLL directly (it must delay-load it), the driver delay-loads no gdal DLL at all (the
+            ``/DELAYLOAD`` wiring is missing), or a staged object imports a ``python3*.dll``.
     """
-    installed = sorted(libs.glob("gdal*.dll")) + sorted(libs.glob("libgdal*.dll"))
-    if not installed:
-        raise SystemExit(f"no gdal DLL in {libs}")
-    installed_lower = {lib.name.lower() for lib in installed}
     drivers = [
         p for p in sorted(plugins.glob("ogr_Parquet.*")) if p.suffix.lower() == ".dll"
     ]
     if not drivers:
         raise SystemExit(f"no ogr_Parquet.dll in {plugins}")
-    plugin_imports = _pe_imports(drivers[0])
-    gdal_imports = [dep for dep in plugin_imports if "gdal" in dep.lower()]
+    driver = drivers[0]
+    bound_gdal = [dep for dep in _pe_imports(driver) if "gdal" in dep.lower()]
+    delayed_gdal = [dep for dep in _pe_delay_imports(driver) if "gdal" in dep.lower()]
 
-    print(f"  installed gdal DLL  : {', '.join(sorted(lib.name for lib in installed))}")
-    print(f"  plugin gdal import  : {', '.join(gdal_imports) or '(none)'}")
-    if not any(dep.lower() in installed_lower for dep in gdal_imports):
+    print(f"  plugin gdal (bound)  : {', '.join(bound_gdal) or '(none)'}")
+    print(f"  plugin gdal (delayed): {', '.join(delayed_gdal) or '(none)'}")
+    if bound_gdal:
         raise SystemExit(
-            f"plugin imports {gdal_imports!r} but the installed core provides "
-            f"{sorted(lib.name for lib in installed)!r} -- this wheel was built against a "
-            "different core build"
+            f"plugin binds gdal directly in its import table ({bound_gdal!r}); on Windows the GDAL "
+            "imports must be delay-loaded and host-resolved (#99), not bound to a core-private "
+            "gdal-<hash>.dll that only the pip-wheel layout and one core build provide"
+        )
+    if not delayed_gdal:
+        raise SystemExit(
+            "plugin delay-loads no gdal DLL; the /DELAYLOAD wiring is missing, so its GDAL imports "
+            "cannot be host-resolved on Windows (#99)"
         )
     for obj in sorted(plugins.glob("*.dll")):
-        for dep in _pe_imports(obj):
+        for dep in _pe_imports(obj) + _pe_delay_imports(obj):
             low = dep.lower()
             if low.startswith("python3") and low.endswith(".dll"):
                 raise SystemExit(f"{obj.name} imports {dep}; py3-none tag is a lie")
-    print("  link check          : OK")
-    return sorted(lib.name for lib in installed)[0]
+    print("  link check          : OK (gdal delay-loaded, host-resolved)")
+    return f"gdal delay-load {delayed_gdal[0]}"
 
 
 def check_link(plugins: Path) -> str:
@@ -334,9 +417,9 @@ def check_link(plugins: Path) -> str:
       (``undefined symbol: _ZTI8OGRLayer``). Conda-layout host resolution here is tracked in #100,
       blocked on core loading libgdal ``RTLD_GLOBAL`` (serapeum-org/pyramids-core#1813); for now the
       plugin links core's vendored soname and this asserts it matches the installed core.
-    * **Windows** -- PE cannot leave the symbols unresolved, so the plugin imports core's hashed
-      ``gdal-<hash>.dll`` and this asserts it matches the installed core (:func:`_check_link_pe`).
-      Conda-layout host resolution there (delay-load) is tracked in #99.
+    * **Windows** -- the plugin delay-loads GDAL (``/DELAYLOAD`` + a preload hook) and
+      host-resolves at first call, so this asserts GDAL is in the **delay-load** directory and not
+      a direct bound import (:func:`_check_link_pe`). Fixed in #99.
 
     Args:
         plugins: The installed ``gdalplugins`` directory.
@@ -359,10 +442,10 @@ def check_link(plugins: Path) -> str:
         # host-resolution contract (no libgdal load command, no interpreter) from otool instead.
         return _check_link_macho(plugins)
     if sys.platform.startswith("win"):
-        # Windows PE is neither ELF nor Mach-O; the plugin imports core's hashed gdal-<hash>.dll,
-        # so assert that import matches the installed core, from the PE import table. Conda-layout
-        # host resolution on Windows (delay-load) is its own change, tracked in #99.
-        return _check_link_pe(plugins, _core_libs())
+        # Windows host-resolves via delay-load: assert GDAL is delay-loaded (not a direct bound
+        # import) from the PE delay-import directory. The installed core's libs are not read, so
+        # this works in a conda layout that has no pyramids_core.libs (#99).
+        return _check_link_pe(plugins)
     # ELF / Linux: the plugin links core's libgdal soname (it cannot host-resolve -- see the
     # docstring), so assert it matches the installed core, the one check neither artefact can make
     # alone.

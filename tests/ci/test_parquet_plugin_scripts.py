@@ -1263,11 +1263,12 @@ class TestVerifyLinkCheckMacho:
 
 
 class TestVerifyLinkCheckPE:
-    """check_link's Windows branch, read from the PE import table (``_pe_imports`` mocked).
+    """check_link's Windows branch under the delay-load contract (#99; both readers mocked).
 
-    The soname match becomes a case-insensitive file-name match against core's hashed
-    ``gdal-<hash>.dll``. The reader is mocked so the logic runs on any host; a real PE parse is
-    covered separately on Windows.
+    Host resolution on Windows is delay-load: GDAL must appear in the plugin's DELAY-load imports
+    and must NOT be a direct bound import (a bound ``gdal-<hash>.dll`` pins one core build / the
+    pip-wheel layout). The readers are mocked so the decision logic runs on any host; the real PE
+    parsers are covered by ``TestPeImportParser`` / ``TestPeDelayImportParser``.
     """
 
     @pytest.fixture(autouse=True)
@@ -1276,67 +1277,69 @@ class TestVerifyLinkCheckPE:
         monkeypatch.setattr(verify.sys, "platform", "win32")
 
     @pytest.fixture
-    def installed(self, monkeypatch, tmp_path: Path):
-        """Fake a core gdal DLL + plugin, with the plugin's import table supplied.
+    def plugin_with(self, monkeypatch, tmp_path: Path):
+        """Build a plugin directory and supply its bound + delay-load import tables.
 
         Returns:
-            Callable[[str, list[str]], Path]: Takes the installed DLL name and the plugin's
-                imported DLL names, and returns the plugin directory.
+            Callable[[list[str], list[str]], Path]: Takes the driver's bound imports and its
+                delay-load imports, and returns the plugin directory. The core's own DLL is not
+                created -- the delay-load contract no longer reads it.
         """
 
-        def _make(core_name: str, plugin_imports: list[str]) -> Path:
-            libs = tmp_path / "pyramids_core.libs"
-            libs.mkdir(exist_ok=True)
-            (libs / core_name).write_bytes(b"MZ")
+        def _make(bound: list[str], delayed: list[str]) -> Path:
             plugins = tmp_path / "gdalplugins"
             plugins.mkdir(exist_ok=True)
             (plugins / "ogr_Parquet.dll").write_bytes(b"MZ")
-            monkeypatch.setattr(verify, "_core_libs", lambda: libs)
-            monkeypatch.setattr(
-                verify, "_pe_imports", lambda path: list(plugin_imports)
-            )
+            monkeypatch.setattr(verify, "_pe_imports", lambda path: list(bound))
+            monkeypatch.setattr(verify, "_pe_delay_imports", lambda path: list(delayed))
             return plugins
 
         return _make
 
-    def test_a_matching_pair_passes(self, installed, capsys):
-        """The plugin imports exactly the hashed gdal DLL core ships."""
-        plugins = installed(
-            "gdal-2c0038e2.dll", ["gdal-2c0038e2.dll", "arrow.dll", "KERNEL32.dll"]
-        )
+    def test_a_delay_loaded_gdal_passes(self, plugin_with, capsys):
+        """Host resolution: gdal is delay-loaded, and bound imports carry no gdal."""
+        plugins = plugin_with(["arrow.dll", "KERNEL32.dll"], ["gdal-2c0038e2.dll"])
 
-        assert verify.check_link(plugins) == "gdal-2c0038e2.dll"
-        assert "link check          : OK" in capsys.readouterr().out
+        assert verify.check_link(plugins) == "gdal delay-load gdal-2c0038e2.dll"
+        assert "OK (gdal delay-loaded, host-resolved)" in capsys.readouterr().out
 
-    def test_the_unmangled_gdal_dll_is_refused(self, installed):
-        """The exact hazard the LIBRARY fix prevents: importing the bare gdal.dll."""
-        plugins = installed("gdal-2c0038e2.dll", ["gdal.dll", "arrow.dll"])
+    def test_an_unhashed_delay_loaded_gdal_passes(self, plugin_with):
+        """The conda layout name (unhashed gdal.dll) is accepted the same way."""
+        plugins = plugin_with(["arrow.dll"], ["gdal.dll"])
 
-        with pytest.raises(SystemExit, match="different core build"):
+        assert verify.check_link(plugins) == "gdal delay-load gdal.dll"
+
+    def test_a_directly_bound_gdal_is_refused(self, plugin_with):
+        """The #99 defect: gdal bound in the normal import table pins one core build."""
+        plugins = plugin_with(["gdal-2c0038e2.dll", "arrow.dll"], [])
+
+        with pytest.raises(SystemExit, match="binds gdal directly"):
             verify.check_link(plugins)
 
-    def test_a_python_dependency_is_refused(self, installed):
-        """No staged object may import a python3*.dll."""
-        plugins = installed("gdal-2c0038e2.dll", ["gdal-2c0038e2.dll", "python312.dll"])
+    def test_a_bound_gdal_is_refused_even_when_also_delay_loaded(self, plugin_with):
+        """A direct bind is the hazard regardless of a delay entry also being present."""
+        plugins = plugin_with(["gdal-2c0038e2.dll"], ["gdal-2c0038e2.dll"])
+
+        with pytest.raises(SystemExit, match="binds gdal directly"):
+            verify.check_link(plugins)
+
+    def test_no_gdal_at_all_is_refused(self, plugin_with):
+        """Missing /DELAYLOAD wiring: gdal is neither bound nor delay-loaded."""
+        plugins = plugin_with(["arrow.dll", "KERNEL32.dll"], ["arrow.dll"])
+
+        with pytest.raises(SystemExit, match="delay-loads no gdal DLL"):
+            verify.check_link(plugins)
+
+    def test_a_python_dependency_is_refused(self, plugin_with):
+        """No staged object may import a python3*.dll, bound or delay-loaded."""
+        plugins = plugin_with([], ["gdal.dll", "python312.dll"])
 
         with pytest.raises(SystemExit, match="py3-none tag is a lie"):
             verify.check_link(plugins)
 
-    def test_a_core_without_a_gdal_dll_is_refused(self, monkeypatch, tmp_path: Path):
-        """An empty vendored directory must not silently pass."""
-        libs = tmp_path / "pyramids_core.libs"
-        libs.mkdir()
-        plugins = tmp_path / "gdalplugins"
-        plugins.mkdir()
-        (plugins / "ogr_Parquet.dll").write_bytes(b"MZ")
-        monkeypatch.setattr(verify, "_core_libs", lambda: libs)
-
-        with pytest.raises(SystemExit, match="no gdal DLL in"):
-            verify.check_link(plugins)
-
-    def test_a_directory_holding_no_loadable_driver_is_refused(self, installed):
+    def test_a_directory_holding_no_loadable_driver_is_refused(self, plugin_with):
         """Only ``.dll`` counts as the driver; a stray .pdb is not one."""
-        plugins = installed("gdal-2c0038e2.dll", [])
+        plugins = plugin_with([], ["gdal.dll"])
         (plugins / "ogr_Parquet.dll").rename(plugins / "ogr_Parquet.pdb")
 
         with pytest.raises(SystemExit, match="no ogr_Parquet"):
@@ -1392,6 +1395,8 @@ def _pe(
     opt_magic: int = 0x20B,
     import_rva: int = 0x1000,
     descriptors: tuple[int, ...] = (0x1200,),
+    delay_rva: int = 0,
+    delay_descriptors: tuple[int, ...] = (),
     names: dict[int, bytes] | None = None,
 ) -> bytes:
     """Build a minimal PE whose import table `_pe_imports` can walk.
@@ -1408,6 +1413,8 @@ def _pe(
         import_rva: The import-directory RVA. ``0`` means "no imports"; a value outside the one
             section forces the no-section branch.
         descriptors: One name RVA per import descriptor; a null terminator is appended.
+        delay_rva: The delay-import-directory RVA (data dir 13); ``0`` means "no delay imports".
+        delay_descriptors: One name RVA per 32-byte delay descriptor; a null record is appended.
         names: Maps a name RVA to the DLL-name bytes written there.
 
     Returns:
@@ -1434,6 +1441,10 @@ def _pe(
         "<I", blob, opt_off + fixed + 8, import_rva
     )  # data dir 1 (imports) RVA
     struct.pack_into("<I", blob, opt_off + fixed + 12, 0x28)  # its size
+    struct.pack_into(
+        "<I", blob, opt_off + fixed + 13 * 8, delay_rva
+    )  # data dir 13 (delay import) RVA
+    struct.pack_into("<I", blob, opt_off + fixed + 13 * 8 + 4, 0x40)  # its size
     struct.pack_into("<I", blob, sec_off + 8, _PE_SECT_SIZE)  # virtual size
     struct.pack_into("<I", blob, sec_off + 12, _PE_SECT_VADDR)  # virtual address
     struct.pack_into("<I", blob, sec_off + 16, _PE_SECT_SIZE)  # raw size
@@ -1445,12 +1456,19 @@ def _pe(
     if _in_section(import_rva):
         off = _PE_SECT_RAW + (import_rva - _PE_SECT_VADDR)
         for name_rva in (*descriptors, 0):
-            struct.pack_into("<I", blob, off + 12, name_rva)
+            struct.pack_into(
+                "<I", blob, off + 12, name_rva
+            )  # IMAGE_IMPORT_DESCRIPTOR.Name
             off += 20
-        for rva, raw in names.items():
-            if _in_section(rva):
-                start = _PE_SECT_RAW + (rva - _PE_SECT_VADDR)
-                blob[start : start + len(raw)] = raw
+    if _in_section(delay_rva):
+        off = _PE_SECT_RAW + (delay_rva - _PE_SECT_VADDR)
+        for name_rva in (*delay_descriptors, 0):
+            struct.pack_into("<I", blob, off + 4, name_rva)  # ImgDelayDescr.rvaDLLName
+            off += 32
+    for rva, raw in names.items():
+        if _in_section(rva):
+            start = _PE_SECT_RAW + (rva - _PE_SECT_VADDR)
+            blob[start : start + len(raw)] = raw
     return bytes(blob)
 
 
@@ -1519,6 +1537,58 @@ class TestPeImportParser:
         """A directory RVA the section table cannot map is reported, not silently skipped."""
         with pytest.raises(SystemExit, match="not a readable PE object"):
             verify._pe_imports(self._write(tmp_path, _pe(import_rva=0x9999)))
+
+
+class TestPeDelayImportParser:
+    """`_pe_delay_imports` parsed from synthetic bytes (data directory 13), host-independent."""
+
+    def _write(self, tmp_path: Path, blob: bytes) -> Path:
+        path = tmp_path / "x.dll"
+        path.write_bytes(blob)
+        return path
+
+    def test_a_single_delay_import_is_read(self, tmp_path):
+        """One 32-byte delay descriptor naming one DLL, with no normal imports."""
+        blob = _pe(
+            import_rva=0,
+            delay_rva=0x1000,
+            delay_descriptors=(0x1200,),
+            names={0x1200: b"gdal-2c0038e2.dll"},
+        )
+
+        assert verify._pe_delay_imports(self._write(tmp_path, blob)) == [
+            "gdal-2c0038e2.dll"
+        ]
+
+    def test_several_delay_imports_are_read_in_order(self, tmp_path):
+        """The 32-byte stride is honoured across multiple descriptors."""
+        blob = _pe(
+            import_rva=0,
+            delay_rva=0x1000,
+            delay_descriptors=(0x1200, 0x1240),
+            names={0x1200: b"gdal.dll", 0x1240: b"arrow.dll"},
+        )
+
+        assert verify._pe_delay_imports(self._write(tmp_path, blob)) == [
+            "gdal.dll",
+            "arrow.dll",
+        ]
+
+    def test_no_delay_directory_reads_empty(self, tmp_path):
+        """A zero delay-directory RVA (no /DELAYLOAD) is an empty list, not an error."""
+        assert verify._pe_delay_imports(self._write(tmp_path, _pe(delay_rva=0))) == []
+
+    def test_a_delay_rva_outside_every_section_is_refused(self, tmp_path):
+        """A delay-directory RVA the section table cannot map is reported, not skipped."""
+        with pytest.raises(SystemExit, match="not a readable PE object"):
+            verify._pe_delay_imports(
+                self._write(tmp_path, _pe(import_rva=0, delay_rva=0x9999))
+            )
+
+    def test_a_non_pe_object_is_refused(self, tmp_path):
+        """The same magic guard as _pe_imports: a non-PE file is a diagnosis."""
+        with pytest.raises(SystemExit, match="not a readable PE object"):
+            verify._pe_delay_imports(self._write(tmp_path, _pe(dos=b"ZZ")))
 
 
 class TestMachoDepsErrors:
