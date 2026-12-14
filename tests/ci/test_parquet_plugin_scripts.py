@@ -1885,13 +1885,12 @@ class TestSourceFetchRetries:
 
 
 class TestHostResolvedLibgdal:
-    """macOS resolves libgdal from the host; the build must not record a load command (#97).
+    """The plugin host-resolves libgdal per platform; the build config is pinned here (#97, #99).
 
-    This PR fixes macOS only. macOS is the one platform with a clean plugin-side host resolution
-    (flat-namespace ``-undefined dynamic_lookup``). Linux (#100, blocked on core ``RTLD_GLOBAL``)
-    and Windows (#99, delay-load) are their own issues and stay on their existing per-layout
-    linkage here. Building the plugin needs a full `Bundle PyPI Wheels` run, so the macOS link
-    configuration is pinned here as static assertions, where reverting the fix fails the check.
+    macOS (#97) resolves via flat-namespace ``-undefined dynamic_lookup``; Windows (#99) resolves
+    via delay-load + a preload hook. Linux (#100) is blocked on core ``RTLD_GLOBAL`` and stays on
+    its per-layout linkage. Building the plugin needs a full `Bundle PyPI Wheels` run, so the link
+    configuration is pinned here as static assertions, where reverting a fix fails the check.
     """
 
     @staticmethod
@@ -1935,6 +1934,28 @@ class TestHostResolvedLibgdal:
 
         inject = (CI_DIR / "macos-host-gdal.cmake").read_text(encoding="utf-8")
         assert "add_library(GDAL::GDAL INTERFACE IMPORTED" in inject
+
+    def test_windows_delay_loads_gdal_and_compiles_the_preload_hook(self):
+        """Windows host-resolves GDAL via /DELAYLOAD + a preload hook (#99).
+
+        Test scenario:
+            The build injects windows-delayload.cmake, which (deferred to when the ogr_Parquet
+            target exists) adds the hook source, links delayimp.lib, and converts the GDAL import to
+            a delay import. Pin the wiring + the hook's resolve-by-export so reverting any of it
+            brings back the name-bound gdal-<hash>.dll that conda cannot satisfy.
+        """
+        build = self._text("build-windows.ps1")
+        assert "CMAKE_PROJECT_ogr_Parquet_INCLUDE" in build
+        assert "windows-delayload.cmake" in build
+
+        inject = (CI_DIR / "windows-delayload.cmake").read_text(encoding="utf-8")
+        assert "cmake_language(DEFER" in inject
+        assert "/DELAYLOAD:" in inject
+        assert "delayimp.lib" in inject
+
+        hook = (CI_DIR / "windows-delayload-hook.c").read_text(encoding="utf-8")
+        assert "__pfnDliNotifyHook2" in hook
+        assert 'GetProcAddress(modules[i], "GDALAllRegister")' in hook
 
     def test_ci_verifies_the_conda_layout_on_macos_and_gates_the_release_on_it(self):
         """macOS's conda layout is checked and gates the publish (DoD #97).

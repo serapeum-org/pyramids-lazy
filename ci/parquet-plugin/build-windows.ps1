@@ -136,12 +136,19 @@ if ($LASTEXITCODE -ne 0) { throw "Arrow build" }
 cmake --install . --config Release | Out-Null
 Pop-Location
 
-Write-Host "=== 4. ogr_Parquet as a standalone plugin against the wheel's libgdal ==="
+Write-Host "=== 4. ogr_Parquet as a standalone plugin, GDAL delay-loaded + host-resolved (#99) ==="
 $pluginBuild = "$Work/plugin-build"
 New-Item -ItemType Directory -Force -Path $pluginBuild | Out-Null
 Push-Location $pluginBuild
-# GDAL_LIBRARY wants an import .lib; generating it from the DLL is the known CI-iteration step.
+# GDAL_LIBRARY wants an import .lib; generating it from the DLL is the known CI-iteration step. The
+# plugin imports that core DLL normally, and windows-delayload.cmake (injected below) turns it into
+# a DELAY import (/DELAYLOAD) and compiles in the preload hook, so at first GDAL call the imports
+# bind to the resident libgdal by export rather than to the recorded gdal-<hash>.dll name -- so the
+# one binary loads in both the pip-wheel and conda layouts. HOOK_C / CORE_GDAL_DLL feed the inject.
+$env:HOOK_C = "$ScriptDir/windows-delayload-hook.c"
+$env:CORE_GDAL_DLL = $coreGdal.Name
 cmake "$gdalSrc/ogr/ogrsf_frmts/parquet" -DCMAKE_BUILD_TYPE=Release `
+    "-DCMAKE_PROJECT_ogr_Parquet_INCLUDE=$ScriptDir/windows-delayload.cmake" `
     "-DCMAKE_PREFIX_PATH=$arrowPrefix" "-DGDAL_INCLUDE_DIR=$genInclude" "-DGDAL_LIBRARY=$gdalLib" `
     "-DArrow_DIR=$arrowPrefix/lib/cmake/Arrow" "-DParquet_DIR=$arrowPrefix/lib/cmake/Parquet" `
     "-DArrowDataset_DIR=$arrowPrefix/lib/cmake/ArrowDataset" -DGDAL_USE_ARROWDATASET=ON
