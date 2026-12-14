@@ -457,18 +457,18 @@ jobs:
           python -m pip install "$(ls wheelhouse/*.whl)" --only-binary=:all:
           python ci/parquet-plugin/verify.py --via-entry-point
 
-  # The conda/pixi layout -- the one the pip-wheel verify-* jobs above cannot see, and where #97's
-  # failure actually lived. pyramids-core + GDAL come from conda-forge (no private vendored
-  # pyramids/.dylibs), so the old plugin that hard-linked that directory could never load here. The
-  # plugin wheel is installed --no-deps so it loads BESIDE the conda core, never dragging in a pip
-  # core wheel; geopandas is pulled explicitly for verify.py's GeoDataFrame round-trip. Uses the
-  # runner's preinstalled conda ($CONDA) so no setup action is pinned.
+  # The conda/pixi layout -- the one the pip-wheel verify-* jobs above cannot see, and where the
+  # #97/#99 failures actually lived. pyramids (pyramids-core's conda-forge name) + GDAL come from
+  # conda-forge (no private vendored pyramids/.dylibs or gdal-<hash>.dll), so a plugin that
+  # hard-linked that directory/name could never load here. The plugin wheel is installed --no-deps
+  # so it loads BESIDE the conda core, never dragging in a pip core wheel; geopandas is pulled
+  # explicitly for verify.py's GeoDataFrame round-trip. micromamba (the official static binary) is
+  # fetched rather than depending on a preinstalled $CONDA or pinning a setup action.
   #
-  # macOS only: it is the single platform with a clean plugin-side host resolution (flat-namespace
-  # -undefined dynamic_lookup). Linux cannot -- ELF has no flat lookup and osgeo loads RTLD_LOCAL,
-  # so a plugin with no libgdal DT_NEEDED fails at dlopen (undefined symbol) -- and Windows PE needs
-  # a name-bind to core's gdal DLL that conda's unhashed gdal.dll cannot satisfy; both need an
-  # upstream core change (serapeum-org/pyramids-core#1813), so neither has a conda leg here.
+  # macOS (#97, flat-namespace -undefined dynamic_lookup) and Windows (#99, delay-load + preload
+  # hook) both host-resolve plugin-side, so both have a conda leg. Linux does not: ELF has no flat
+  # lookup and osgeo loads RTLD_LOCAL, so a plugin with no libgdal DT_NEEDED fails at dlopen
+  # (undefined symbol); that needs the core RTLD_GLOBAL change (#100 / pyramids-core#1813).
   verify-conda-macos:
     name: verify conda layout (macos ${{ matrix.arch }})
     needs: [resolve-ref, build-macos-wheels]
@@ -521,6 +521,47 @@ jobs:
           for stale in (pkg.parent / "pyramids_core.libs", pkg / ".dylibs", pkg / ".libs"):
               assert not stale.is_dir(), f"unexpected vendored dir in a conda core: {stale}"
           print("conda core OK (no private vendored libgdal dir):", pkg)
+          PY
+          python ci/parquet-plugin/verify.py
+
+  verify-conda-windows:
+    name: verify conda layout (windows)
+    needs: [resolve-ref, build-windows-wheels]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.resolve-ref.outputs.ref }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheels-windows-AMD64
+          path: wheelhouse
+      - name: Install core + GDAL from conda-forge, then the plugin wheel, and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The win-64 micromamba archive carries Library/bin/micromamba.exe; Git Bash's tar reads
+          # the bzip2 tarball fine. Fetch it rather than depend on a preinstalled conda.
+          curl -Ls "https://micro.mamba.pm/api/micromamba/win-64/latest" | tar -xvj Library/bin/micromamba.exe
+          mm="./Library/bin/micromamba.exe"
+          export MAMBA_ROOT_PREFIX="$PWD/.mamba"
+          eval "$("$mm" shell hook -s bash)"
+          # pyramids = pyramids-core's conda-forge name; it brings GDAL from conda-forge (unhashed
+          # gdal.dll) -- the layout a name-bound plugin could not load (#99). geopandas: see the
+          # macOS leg (verify.py's GeoDataFrame round-trip needs it, and --no-deps omits it).
+          micromamba create -y -n verify -c conda-forge python=3.12 pyramids geopandas
+          micromamba activate verify
+          pip install "$(ls wheelhouse/*.whl)" --no-deps --only-binary=:all:
+          python - <<'PY'
+          import pathlib
+          import pyramids
+          pkg = pathlib.Path(pyramids.__file__).resolve().parent
+          # A conda core has no delvewheel-private vendored dir -- the layout #99 broke.
+          for stale in (pkg.parent / "pyramids_core.libs", pkg / ".libs"):
+              assert not stale.is_dir(), f"unexpected vendored dir in a conda core: {stale}"
+          print("conda core OK (no private vendored gdal dir):", pkg)
           PY
           python ci/parquet-plugin/verify.py
 
@@ -680,7 +721,7 @@ jobs:
     needs:
       [build-linux-wheels, build-macos-wheels, build-windows-wheels, sdist,
        verify-debian12, verify-rocky9, verify-rocky9-aarch64, verify-macos, verify-windows,
-       verify-conda-macos,
+       verify-conda-macos, verify-conda-windows,
        test-native-wheel, verify-sdist-pure-backend]
     runs-on: ubuntu-latest
     timeout-minutes: 15
