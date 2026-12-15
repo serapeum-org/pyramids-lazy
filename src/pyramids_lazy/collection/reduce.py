@@ -56,6 +56,16 @@ def compute(*arrays: Any, scheduler: Any = None, client: Any = None) -> Any:
 
     Raises:
         ImportError: When ``dask`` is not installed.
+
+    Examples:
+        The default and the ``scheduler=`` path both materialise the same tuple:
+
+        >>> import dask
+        >>> tasks = [dask.delayed(lambda i: i * 2)(i) for i in range(4)]
+        >>> compute(*tasks, scheduler="threads")
+        (0, 2, 4, 6)
+        >>> compute(*tasks)
+        (0, 2, 4, 6)
     """
     try:
         import dask
