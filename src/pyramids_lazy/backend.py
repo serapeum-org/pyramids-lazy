@@ -325,14 +325,18 @@ class LazyComputeBackend:
 
         return build_group_reduction(group, op, **kwargs)
 
-    def compute(self, *arrays: Any) -> Any:
+    def compute(self, *arrays: Any, scheduler: Any = None, client: Any = None) -> Any:
         """Back the single-pass ``dask.compute`` batching of collection reductions (duck-typed).
+
+        With neither keyword the call is unchanged; ``scheduler`` and the duck-typed ``client`` let a
+        caller fanning out :meth:`delayed` tasks say where they run (pyramids-lazy #102). Both are
+        additive keywords core-side callers can feature-detect with ``accepts_keyword``.
 
         See :func:`pyramids_lazy.collection.reduce.compute`.
         """
         from pyramids_lazy.collection.reduce import compute
 
-        return compute(*arrays)
+        return compute(*arrays, scheduler=scheduler, client=client)
 
     def set_lazy_vector_partition_bytes(self, value: int) -> None:
         """Set the lazy-vector dask partition-size target, in bytes.

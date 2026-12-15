@@ -34,12 +34,22 @@ def _dask_array() -> Any:
     return da
 
 
-def compute(*arrays: Any) -> Any:
-    """Evaluate several lazy arrays in a single pass via :func:`dask.compute`.
+def compute(*arrays: Any, scheduler: Any = None, client: Any = None) -> Any:
+    """Evaluate several lazy objects in a single pass, optionally choosing where they run.
+
+    The default (both keywords ``None``) is a bare :func:`dask.compute` over ``arrays`` -- the shape
+    the collection reductions rely on, batched so each source chunk is read once. The two keywords
+    extend the seam for a caller that fans out :func:`dask.delayed` tasks and needs to say where they
+    evaluate (pyramids-lazy #102): ``scheduler`` is a pure :func:`dask.compute` keyword and adds no
+    dependency, while ``client`` is a duck-typed ``distributed.Client`` the caller supplies, so it
+    too couples nothing here. ``client`` takes precedence over ``scheduler`` when both are given.
 
     Args:
-        *arrays: The per-window lazy reductions to evaluate together, so each source chunk is read
-            once regardless of how the windows interleave.
+        *arrays: The lazy objects (per-window reductions, or ``delayed`` tasks) to evaluate together.
+        scheduler: Optional dask scheduler name (e.g. ``"threads"``, ``"synchronous"``) forwarded to
+            :func:`dask.compute`. ``None`` (default) leaves dask's own default in place.
+        client: Optional ``distributed.Client``. When given, the objects run on it via
+            ``client.gather(client.compute(list(arrays)))`` and ``scheduler`` is ignored.
 
     Returns:
         A tuple of the materialised results, in the order given.
@@ -51,6 +61,10 @@ def compute(*arrays: Any) -> Any:
         import dask
     except ImportError as exc:
         raise ImportError(_DASK_MISSING_MESSAGE) from exc
+    if client is not None:
+        return client.gather(client.compute(list(arrays)))
+    if scheduler is not None:
+        return dask.compute(*arrays, scheduler=scheduler)
     return dask.compute(*arrays)
 
 
