@@ -39,9 +39,14 @@ class _RecordingClient:
         return ("futures", arrays)
 
     def gather(self, futures):
-        """Stand in for ``Client.gather``: capture the futures and materialise them."""
+        """Stand in for ``Client.gather``: capture the futures and materialise them.
+
+        Returns a ``list`` on purpose: a real ``distributed.Client.gather`` returns a collection of
+        the same type as its input (a list here), so the stub mirrors that, letting a test assert
+        ``compute`` normalises the client path's result to the documented tuple.
+        """
         self.gather_arg = futures
-        return dask.compute(*futures[1])
+        return list(dask.compute(*futures[1]))
 
 
 def _doubles():
@@ -82,6 +87,9 @@ class TestCompute:
         delayeds = _doubles()
         result = compute(*delayeds, client=client)
         assert result == (0, 2, 4, 6)
+        assert isinstance(
+            result, tuple
+        )  # normalised from gather's list to the documented tuple
         assert client.compute_arg == delayeds
         assert isinstance(client.compute_arg, list)
         assert client.gather_arg == ("futures", delayeds)
@@ -96,6 +104,7 @@ class TestCompute:
         client = _RecordingClient()
         result = compute(*_doubles(), scheduler="threads", client=client)
         assert result == (0, 2, 4, 6)
+        assert isinstance(result, tuple)
         assert client.compute_arg is not None
 
     def test_backend_forwards_the_keywords(self):

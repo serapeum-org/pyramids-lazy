@@ -50,6 +50,8 @@ def compute(*arrays: Any, scheduler: Any = None, client: Any = None) -> Any:
             :func:`dask.compute`. ``None`` (default) leaves dask's own default in place.
         client: Optional ``distributed.Client``. When given, the objects run on it via
             ``client.gather(client.compute(list(arrays)))`` and ``scheduler`` is ignored.
+            ``Client.gather`` returns a list, so the result is wrapped in ``tuple`` to keep the
+            return type uniform across all three paths.
 
     Returns:
         A tuple of the materialised results, in the order given.
@@ -72,7 +74,8 @@ def compute(*arrays: Any, scheduler: Any = None, client: Any = None) -> Any:
     except ImportError as exc:
         raise ImportError(_DASK_MISSING_MESSAGE) from exc
     if client is not None:
-        return client.gather(client.compute(list(arrays)))
+        # Client.gather returns a list; normalise to a tuple so all three paths agree.
+        return tuple(client.gather(client.compute(list(arrays))))
     if scheduler is not None:
         return dask.compute(*arrays, scheduler=scheduler)
     return dask.compute(*arrays)
