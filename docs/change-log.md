@@ -1,3 +1,14 @@
+## 0.6.0 (2026-12-16)
+
+### Feat
+
+- **backend**: accept scheduler and client in compute for delayed fan-out (#103)
+
+### Fix
+
+- **parquet-plugin**: delay-load GDAL on Windows so the driver host-resolves (#101)
+- **parquet-plugin**: resolve the macOS driver's libgdal from the host (#98)
+
 ## 0.5.0 (2026-12-13)
 
 ### Feat
