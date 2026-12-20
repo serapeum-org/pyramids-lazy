@@ -36,24 +36,30 @@ from pyramids_lazy._bootstrap.win_dll import bundled_plugin_dir
 def promote_and_register() -> None:
     """Promote the resident libgdal, re-add the plugin directory, and re-register drivers.
 
-    A no-op unless core's facade publishes ``promote_gdal_symbols`` (pyramids-core >= 0.90.0) and the
-    call reports it promoted -- i.e. Linux with a pyramids-managed GDAL. Off Linux, on a host-managed
-    GDAL environment, or on an older core, it returns early and changes nothing, so macOS/Windows and
+    A no-op unless a bundled ``gdalplugins/`` directory is present (the native wheel) AND core's
+    facade publishes ``promote_gdal_symbols`` (pyramids-core >= 0.90.0) AND the call reports it
+    promoted -- i.e. Linux with a pyramids-managed GDAL. The plugin-directory check comes first and
+    on purpose: with no bundled plugin (a source / sdist / editable install) it returns without
+    promoting, so it never widens libgdal's symbol scope where nothing needs it. Off Linux, on a
+    host-managed GDAL environment, or on an older core it also returns early, so macOS/Windows and
     source installs are unaffected.
     """
+    plugin_dir = bundled_plugin_dir()
+    if not plugin_dir.is_dir():
+        # A source / sdist / editable install stages no gdalplugins/ directory: there is no bundled
+        # plugin to make resolvable. Return BEFORE promoting -- widening libgdal's symbol scope
+        # process-globally is only safe to pay for when a plugin actually needs it, and doing it
+        # here would re-bind a later-imported pyproj/shapely/pyogrio's own libgdal for no benefit
+        # (the hazard promote_gdal_symbols' docstring describes). Only the native wheel reaches on.
+        return
     try:
         from pyramids.lazy_support import promote_gdal_symbols
     except ImportError:
         # Core < 0.90.0 does not re-export the primitive on the facade. The published runtime floor
-        # is >= 0.90.0, so this only guards an under-floor editable/PYTHONPATH install: leave the
-        # driver unavailable rather than crash a plain `import pyramids_lazy`.
+        # is >= 0.90.0, so this only guards an under-floor editable/PYTHONPATH install beside a
+        # native wheel: leave the driver unavailable rather than crash a plain `import pyramids_lazy`.
         return
     if not promote_gdal_symbols():
-        return
-    plugin_dir = bundled_plugin_dir()
-    if not plugin_dir.is_dir():
-        # A source/sdist install stages no gdalplugins/ directory; there is no bundled plugin to
-        # register, so promotion alone is all this install needed (and it was a no-op anyway).
         return
     from osgeo import gdal
 
