@@ -10,8 +10,9 @@ in the 0.83.0 and 0.87.0 wheel binaries).
 *already* threadsafe -- #53 cannot recur on any core this backend accepts. This guard pins that safety
 line: every declared floor must stay ``>= 0.83.0``, so a future edit cannot drop ``pyproject.toml``
 back to a non-threadsafe (and API-incompatible) core like 0.81.0. The *declared* floor is currently
-``>=0.88.0`` (tracking the latest core; defence in depth), which comfortably satisfies the line -- but
-the invariant the guard enforces is the threadsafe + API minimum, not the latest version number.
+``>=0.90.0`` (the release re-exporting ``promote_gdal_symbols`` for #100; also tracks recent core),
+which comfortably satisfies the line -- but the invariant the guard enforces is the threadsafe + API
+minimum, not the latest version number.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from pathlib import Path
 #: Lowest pyramids-core this backend accepts: the engine-accessor API floor, whose vendored HDF5 is
 #: also built threadsafe (``Threadsafety: ON``). Dropping below it reintroduces serapeum-org/
 #: pyramids-lazy#53 (0.81.0 shipped a non-threadsafe HDF5). This is the safety line, not the pinned
-#: latest floor (``>=0.88.0`` today).
+#: latest floor (``>=0.90.0`` today).
 MIN_SAFE_CORE = (0, 83, 0)
 
 _PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"

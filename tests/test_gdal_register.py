@@ -1,0 +1,135 @@
+"""Unit tests for the Linux promote + re-register bootstrap (serapeum-org/pyramids-lazy#100).
+
+The bug these pin: on Linux the bundled ``gdalplugins/ogr_Parquet.so`` carries no libgdal
+``DT_NEEDED`` and resolves those symbols from the host. CPython loads ``osgeo._gdal`` with
+``RTLD_LOCAL`` and ELF has no flat-namespace lookup, so the plugin cannot see the GDAL symbols until
+the resident libgdal is promoted ``RTLD_GLOBAL``. :func:`promote_and_register` calls core's
+``promote_gdal_symbols()`` (facade, pyramids-core >= 0.90.0) and, once it reports success, re-adds the
+plugin directory that core's #1810 containment dropped from ``GDAL_DRIVER_PATH`` and re-runs
+``AllRegister``. The real promotion is Linux-only, so these tests drive the orchestration with the
+primitive and GDAL mocked, and therefore run on every OS.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+from osgeo import gdal
+
+import pyramids_lazy._bootstrap.gdal_register as gdal_register
+
+
+@pytest.fixture
+def _patched_lazy_support(monkeypatch):
+    """Yield a setter that installs a fake ``promote_gdal_symbols`` on core's facade.
+
+    Returns:
+        Callable[[object], None]: Takes the fake to bind as ``pyramids.lazy_support``'s
+            ``promote_gdal_symbols`` (``raising=False`` so it works against a core that has none).
+    """
+    import pyramids.lazy_support as lazy_support
+
+    def _install(fake) -> None:
+        monkeypatch.setattr(lazy_support, "promote_gdal_symbols", fake, raising=False)
+
+    return _install
+
+
+def _recorded_gdal(monkeypatch, *, existing: str = ""):
+    """Mock the GDAL calls `promote_and_register` makes and return a recorder dict."""
+    calls: dict[str, object] = {"all_register": 0, "set": None}
+    monkeypatch.setattr(
+        gdal,
+        "AllRegister",
+        lambda: calls.__setitem__("all_register", calls["all_register"] + 1),
+    )
+    monkeypatch.setattr(gdal, "GetConfigOption", lambda *_: existing)
+    monkeypatch.setattr(
+        gdal, "SetConfigOption", lambda _k, v: calls.__setitem__("set", v)
+    )
+    return calls
+
+
+def test_an_old_core_without_the_facade_export_is_a_no_op(
+    monkeypatch, _patched_lazy_support
+):
+    """Under the published >=0.90.0 floor this cannot happen; an editable under-floor core must not crash.
+
+    Test scenario:
+        A source/PYTHONPATH core older than 0.90.0 has no ``promote_gdal_symbols`` on the facade, so
+        the ``from pyramids.lazy_support import ...`` raises ``ImportError``. The driver stays
+        unavailable (as before the fix) rather than taking down ``import pyramids_lazy``.
+    """
+    import pyramids.lazy_support as lazy_support
+
+    monkeypatch.delattr(lazy_support, "promote_gdal_symbols", raising=False)
+    calls = _recorded_gdal(monkeypatch)
+
+    gdal_register.promote_and_register()
+
+    assert calls["all_register"] == 0
+
+
+def test_a_promotion_that_does_not_fire_skips_registration(
+    monkeypatch, _patched_lazy_support
+):
+    """Off Linux / host-managed GDAL, ``promote_gdal_symbols()`` returns False and nothing re-registers."""
+    _patched_lazy_support(lambda: False)
+    calls = _recorded_gdal(monkeypatch)
+
+    gdal_register.promote_and_register()
+
+    assert calls["all_register"] == 0
+
+
+def test_a_successful_promotion_re_adds_the_plugin_dir_and_registers(
+    monkeypatch, _patched_lazy_support, tmp_path: Path
+):
+    """The success path: the plugin directory leads ``GDAL_DRIVER_PATH`` and ``AllRegister`` runs."""
+    plugin_dir = tmp_path / "gdalplugins"
+    plugin_dir.mkdir()
+    _patched_lazy_support(lambda: True)
+    monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
+    monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
+    calls = _recorded_gdal(monkeypatch)
+
+    gdal_register.promote_and_register()
+
+    assert calls["all_register"] == 1
+    assert os.environ["GDAL_DRIVER_PATH"].split(os.pathsep)[0] == str(plugin_dir)
+    assert calls["set"] == str(plugin_dir)
+
+
+def test_an_existing_driver_path_is_preserved_and_deduplicated(
+    monkeypatch, _patched_lazy_support, tmp_path: Path
+):
+    """A pre-existing ``GDAL_DRIVER_PATH`` keeps its other entries; the plugin dir is not duplicated."""
+    plugin_dir = tmp_path / "gdalplugins"
+    plugin_dir.mkdir()
+    other = str(tmp_path / "other_plugins")
+    existing = os.pathsep.join([str(plugin_dir), other])
+    _patched_lazy_support(lambda: True)
+    monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
+    monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
+    _recorded_gdal(monkeypatch, existing=existing)
+
+    gdal_register.promote_and_register()
+
+    assert os.environ["GDAL_DRIVER_PATH"].split(os.pathsep) == [str(plugin_dir), other]
+
+
+def test_a_source_install_without_a_plugin_dir_skips_registration(
+    monkeypatch, _patched_lazy_support, tmp_path: Path
+):
+    """Promotion fired but there is no bundled ``gdalplugins/`` to register (sdist/source install)."""
+    _patched_lazy_support(lambda: True)
+    monkeypatch.setattr(
+        gdal_register, "bundled_plugin_dir", lambda: tmp_path / "absent"
+    )
+    calls = _recorded_gdal(monkeypatch)
+
+    gdal_register.promote_and_register()
+
+    assert calls["all_register"] == 0

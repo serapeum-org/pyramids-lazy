@@ -43,7 +43,12 @@ dependencies = [
     # (serapeum-org/pyramids-lazy#53, upstream fix serapeum-org/pyramids-core#1620) cannot recur on
     # any accepted core -- the crashing build, 0.81.0, shipped a non-threadsafe HDF5 and sits far
     # below the floor. tests/ci/test_core_floor.py guards the >=0.83.0 safe line against a downgrade.
-    "pyramids-core>=0.88.0",
+    # The floor is 0.90.0 because that release re-exports `promote_gdal_symbols` on the
+    # `pyramids.lazy_support` facade (serapeum-org/pyramids-core#1831): `_bootstrap.gdal_register`
+    # calls it at import to host-resolve the Linux DT_NEEDED-less ogr_Parquet.so
+    # (serapeum-org/pyramids-lazy#100), and an older core lacking the facade export leaves the
+    # plugin unloadable in a conda layout.
+    "pyramids-core>=0.90.0",
     "dask>=2024.1.0",
     "distributed>=2024.1.0",
     "zarr>=3",
