@@ -64,43 +64,6 @@ derive_gdal_version() {
     printf '%s\n' "$derived"
 }
 
-# Map core's private library directory name to the RPATH the plugin needs.
-#
-# $ORIGIN is a literal ELF token the loader expands, never the shell. The second entry reaches
-# core's vendored libraries from <site-packages>/pyramids_lazy_parquet/gdalplugins/, and the
-# directory name is read off the wheel that was actually extracted rather than hard-coded, so a
-# core that renames it is followed instead of silently producing a plugin whose RPATH points
-# nowhere. The older layout nests the libraries inside the package, hence the special case.
-rpath_for_core_libs() {
-    case "$1" in
-        .libs)
-            printf '%s\n' "\$ORIGIN:\$ORIGIN/../../pyramids/.libs"
-            ;;
-        *)
-            printf '%s\n' "\$ORIGIN:\$ORIGIN/../../$1"
-            ;;
-    esac
-}
-
-# Is $2 one of the newline-separated entries in $1?
-#
-# Used for the final DT_NEEDED assertions, and it has to be exact: the unmangled
-# `libgdal.so.39` is present in the binary for unrelated reasons and must NOT satisfy a
-# requirement for `libgdal-58beb45a.so.39.3.13.3`, nor must a truncation of it. A substring
-# test would pass a plugin that cannot resolve its dependency at load time.
-#
-# A line-by-line comparison rather than a delimited `case` glob, for two reasons: nothing in
-# $2 can act as a pattern metacharacter, and beautysh -- which this repo runs as a pre-commit
-# hook -- miscounts indentation around an ANSI-C quoted literal inside a `case` and rewrites
-# the file on every run, which left the format hook permanently failing.
-needs_contains() {
-    local needle
-    while IFS= read -r needle; do
-        [ "$needle" = "$2" ] && return 0
-    done <<< "$1"
-    return 1
-}
-
 # Map a wheel platform tag to the conda-forge subdir carrying the same architecture.
 #
 # Only used to fetch GDAL's generated cpl_config.h, which a release source tarball does not
