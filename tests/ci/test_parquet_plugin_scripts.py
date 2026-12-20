@@ -1767,12 +1767,14 @@ class TestSourceFetchRetries:
 
 
 class TestHostResolvedLibgdal:
-    """The plugin host-resolves libgdal per platform; the build config is pinned here (#97, #99).
+    """The plugin host-resolves libgdal per platform; the build config is pinned here (#97, #99, #100).
 
     macOS (#97) resolves via flat-namespace ``-undefined dynamic_lookup``; Windows (#99) resolves
-    via delay-load + a preload hook. Linux (#100) is blocked on core ``RTLD_GLOBAL`` and stays on
-    its per-layout linkage. Building the plugin needs a full `Bundle PyPI Wheels` run, so the link
-    configuration is pinned here as static assertions, where reverting a fix fails the check.
+    via delay-load + a preload hook; Linux (#100) drops the plugin's libgdal ``DT_NEEDED`` and
+    resolves from the host after pyramids-lazy promotes the resident libgdal ``RTLD_GLOBAL`` with
+    core's ``promote_gdal_symbols()`` (serapeum-org/pyramids-core#1831). Building the plugin needs a
+    full `Bundle PyPI Wheels` run, so the link configuration is pinned here as static assertions,
+    where reverting a fix fails the check.
     """
 
     @staticmethod
@@ -1839,17 +1841,38 @@ class TestHostResolvedLibgdal:
         assert "__pfnDliNotifyHook2" in hook
         assert 'GetProcAddress(modules[i], "GDALAllRegister")' in hook
 
-    def test_ci_verifies_the_conda_layout_on_macos_and_windows_and_gates_the_release(
+    def test_linux_drops_the_plugin_libgdal_link_for_host_resolution(self):
+        """Linux host-resolves: the build strips the libgdal DT_NEEDED and sets no core rpath (#100).
+
+        Test scenario:
+            The old build linked core's auditwheel-mangled libgdal soname and pointed an RPATH into
+            core's private pyramids_core.libs/, so the plugin could only load beside the one pip-wheel
+            core it was built against. Pin the removal + the inverted gate so reverting either brings
+            the name-bound soname (which conda cannot satisfy) back.
+        """
+        build = self._text("build.sh")
+        assert 'patchelf --remove-needed "$CORE_SONAME"' in build
+        # The plugin no longer reaches into core's private lib dir via an RPATH.
+        assert "rpath_for_core_libs" not in build
+        assert "CORE_RPATH" not in build
+        # The step-6 gate is inverted: a surviving libgdal DT_NEEDED now fails the build.
+        assert "*libgdal*) die" in build
+
+        lib = self._text("lib.sh")
+        assert "rpath_for_core_libs()" not in lib
+
+    def test_ci_verifies_the_conda_layout_on_every_platform_and_gates_macos_and_windows(
         self,
     ):
-        """The conda layout is checked on macOS and Windows and gates the publish (#97, #99).
+        """The conda layout is checked on all three OSes; macOS/Windows gate, Linux is pending (#100).
 
         Test scenario:
             The pip-wheel verify-* jobs could never see these failures. The macOS (#97) and Windows
-            (#99) conda legs install core from conda-forge and must block the release, so dropping
-            either (or leaving it out of the release gate) would let a non-loading wheel ship again.
-            Linux has no conda leg: it cannot host-resolve plugin-side (see the class docstring), so
-            its conda support is upstream (#100), not gated here.
+            (#99) conda legs install core from conda-forge and must block the release. The Linux
+            (#100) conda leg exists too, but is non-gating until conda-forge publishes `pyramids`
+            0.90.0 (the promote_gdal_symbols facade export): it carries `continue-on-error` and is
+            absent from the release gate's `needs`. Dropping a gating leg, or adding the Linux leg to
+            the gate before conda-forge is ready, would both regress here.
         """
         workflow = (
             CI_DIR.parents[1] / ".github" / "workflows" / "bundle-pypi-wheels.yml"
@@ -1857,11 +1880,17 @@ class TestHostResolvedLibgdal:
 
         assert "verify-conda-macos:" in workflow
         assert "verify-conda-windows:" in workflow
-        assert "verify-conda-linux:" not in workflow
+        assert "verify-conda-linux:" in workflow
         # pyramids-core is on conda-forge under the name `pyramids` (not its PyPI name).
         assert "conda-forge python=3.12 pyramids geopandas" in workflow
-        # Both conda legs are in the release job's needs list (they gate the publish).
+        # The Linux leg pins the promote_gdal_symbols-bearing core and is non-gating for now.
+        assert 'conda-forge python=3.12 "pyramids>=0.90.0" geopandas' in workflow
+        # Only macOS + Windows conda legs gate the publish; Linux is NOT in the release needs yet.
         assert "verify-conda-macos, verify-conda-windows" in workflow
+        assert (
+            "verify-conda-macos, verify-conda-windows, verify-conda-linux"
+            not in workflow
+        )
 
 
 class TestVerifyCli:

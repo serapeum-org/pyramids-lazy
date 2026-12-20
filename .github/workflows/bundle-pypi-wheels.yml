@@ -109,12 +109,15 @@ on:
 # Bump together with the digest table. It is deliberately NOT kept in step with the
 # `pyramids-core` floor in pyproject.toml: this pin only has to serve a core whose GDAL is in the
 # digest table, so the two move for different reasons and may sit at different versions (the
-# floor is currently 0.87.0). The gdal_plugin_path seam this wheel registers through landed in
-# 0.81.0 and is unchanged since. 0.83.0 still resolves GDAL 3.13.3, so PINNED_GDAL_VERSION and
-# every `verify_sha256` key in ci/parquet-plugin/build.sh (all of them keyed on the GDAL/Arrow
-# version, never on the core version) are untouched by this bump.
+# floor is currently 0.90.0). The gdal_plugin_path seam this wheel registers through landed in
+# 0.81.0 and is unchanged since. 0.90.0 still resolves GDAL 3.13.3 (core's ci/gdal-pin.py defaults
+# to `gdal >=3.13.3,<3.13.4`, same as 0.83.0), so PINNED_GDAL_VERSION and every `verify_sha256` key
+# in ci/parquet-plugin/build.sh (all of them keyed on the GDAL/Arrow version, never on the core
+# version) are untouched by this bump. The pin rose to 0.90.0 so the pip-wheel verify legs install a
+# core that re-exports promote_gdal_symbols on the lazy_support facade (serapeum-org/pyramids-core
+# #1831), which pyramids-lazy calls to host-resolve the DT_NEEDED-less Linux plugin (#100).
 env:
-  PINNED_CORE_VERSION: "0.83.0"
+  PINNED_CORE_VERSION: "0.90.0"
   # The GDAL the pinned core links. Linux/macOS derive it from the downloaded
   # libgdal; Windows cannot (its gdal-<hash>.dll carries no version), so it is
   # passed explicitly. Bump together with core and the digest table.
@@ -559,6 +562,58 @@ jobs:
           import pyramids
           pkg = pathlib.Path(pyramids.__file__).resolve().parent
           # A conda core has no delvewheel-private vendored dir -- the layout #99 broke.
+          for stale in (pkg.parent / "pyramids_core.libs", pkg / ".libs"):
+              assert not stale.is_dir(), f"unexpected vendored dir in a conda core: {stale}"
+          print("conda core OK (no private vendored gdal dir):", pkg)
+          PY
+          python ci/parquet-plugin/verify.py
+
+  verify-conda-linux:
+    name: verify conda layout (linux)
+    needs: [resolve-ref, build-linux-wheels]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Non-gating, on purpose. This leg proves the Linux host-resolution fix (#100) in a conda
+    # layout, but it needs conda-forge `pyramids` >= 0.90.0 -- the release that re-exports
+    # promote_gdal_symbols on the lazy_support facade (serapeum-org/pyramids-core#1831), which
+    # pyramids-lazy calls to host-resolve the DT_NEEDED-less plugin. conda-forge is at 0.89.0 as of
+    # 2026-12-20, so the solve below cannot satisfy `pyramids>=0.90.0` yet and the leg stays red.
+    # `continue-on-error` keeps that pending state from failing the workflow, and the job is
+    # deliberately absent from the release gate's `needs`. Once the feedstock publishes 0.90.0:
+    # drop continue-on-error and add verify-conda-linux to the release `needs` so it gates like the
+    # macOS and Windows conda legs.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.resolve-ref.outputs.ref }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheels-linux-x86_64
+          path: wheelhouse
+      - name: Install core + GDAL from conda-forge, then the plugin wheel, and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          # linux-64 micromamba archive carries bin/micromamba; fetch it rather than depend on a
+          # preinstalled conda.
+          curl -Ls "https://micro.mamba.pm/api/micromamba/linux-64/latest" | tar -xvj bin/micromamba
+          mm="./bin/micromamba"
+          export MAMBA_ROOT_PREFIX="$PWD/.mamba"
+          eval "$("$mm" shell hook -s bash)"
+          # pyramids = pyramids-core's conda-forge name; it brings an unhashed conda-forge libgdal --
+          # the layout a soname-bound plugin could not load (#100). >=0.90.0 is required for the
+          # promote_gdal_symbols facade export this backend calls. geopandas: see the Windows leg
+          # (verify.py's GeoDataFrame round-trip needs it, and --no-deps omits it).
+          micromamba create -y -n verify -c conda-forge python=3.12 "pyramids>=0.90.0" geopandas
+          micromamba activate verify
+          pip install "$(ls wheelhouse/*.whl)" --no-deps --only-binary=:all:
+          python - <<'PY'
+          import pathlib
+          import pyramids
+          pkg = pathlib.Path(pyramids.__file__).resolve().parent
+          # A conda core has no auditwheel-private vendored dir -- the layout #100 broke.
           for stale in (pkg.parent / "pyramids_core.libs", pkg / ".libs"):
               assert not stale.is_dir(), f"unexpected vendored dir in a conda core: {stale}"
           print("conda core OK (no private vendored gdal dir):", pkg)

@@ -636,12 +636,15 @@ def check_driver(  # pragma: no cover - needs a real install + loadable plugin
         )
         os.environ["PYRAMIDS_KEEP_GDAL_ENV"] = "1"
 
-    if sys.platform.startswith("win"):
-        # Windows has no rpath: the plugin's self-vendored Arrow DLLs are found only once
-        # pyramids_lazy has put its gdalplugins directory on the DLL search path, which it does at
-        # import (see pyramids_lazy/__init__). Linux and macOS resolve them from the plugin's own
-        # rpath, so this import is Windows-only. It must precede `import pyramids`, which triggers
-        # core's GDAL bootstrap and the plugin load.
+    if sys.platform.startswith(("win", "linux")):
+        # Import pyramids_lazy before pyramids so its import-time bootstrap runs first -- the same
+        # path a real user reaches the plugin through (the lazy backend). On Windows it puts the
+        # plugin's gdalplugins directory on the DLL search path, where its self-vendored Arrow DLLs
+        # are found (no rpath there, #99/#61). On Linux it calls core's promote_gdal_symbols() and
+        # re-registers the DT_NEEDED-less plugin (#100): the plugin host-resolves libgdal from the
+        # process, which first needs the resident libgdal promoted RTLD_GLOBAL. macOS resolves both
+        # from the plugin's own rpath + -undefined dynamic_lookup, so it needs no pre-import. This
+        # must precede `import pyramids`, which triggers core's GDAL bootstrap and the plugin load.
         import pyramids_lazy  # noqa: F401,PLC0415
 
     import pyramids  # noqa: F401,PLC0415 - import triggers core's GDAL bootstrap
