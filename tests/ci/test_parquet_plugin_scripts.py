@@ -820,13 +820,6 @@ class TestVerifyDiscovery:
         with pytest.raises(SystemExit, match="pyramids_lazy is not installed"):
             verify._plugin_dir()
 
-    def test_a_missing_core_is_reported(self, monkeypatch):
-        """Same for pyramids-core, which supplies the library being linked against."""
-        monkeypatch.setattr(verify.importlib.util, "find_spec", lambda name: None)
-
-        with pytest.raises(SystemExit, match="pyramids-core is not installed"):
-            verify._core_libs()
-
     def test_the_plugin_directory_is_found_without_importing(
         self, monkeypatch, tmp_path: Path
     ):
@@ -846,40 +839,6 @@ class TestVerifyDiscovery:
 
         assert verify._plugin_dir() == package / "gdalplugins"
 
-    def test_a_core_without_a_native_directory_is_reported(
-        self, monkeypatch, tmp_path: Path
-    ):
-        """An editable/source install has no `pyramids_core.libs`, and cannot be verified."""
-        package = tmp_path / "pyramids"
-        package.mkdir()
-
-        class _Spec:
-            submodule_search_locations = [str(package)]
-
-        monkeypatch.setattr(verify.importlib.util, "find_spec", lambda name: _Spec())
-
-        with pytest.raises(SystemExit, match="no vendored library directory"):
-            verify._core_libs()
-
-    def test_the_older_in_package_library_layout_is_accepted(
-        self, monkeypatch, tmp_path: Path
-    ):
-        """`auditwheel`'s older layout vendors into `pyramids/.libs`, which must still be found.
-
-        Test scenario:
-            Only the second candidate exists, so giving up after `pyramids_core.libs` would
-            report a perfectly verifiable install as unverifiable.
-        """
-        package = tmp_path / "pyramids"
-        (package / ".libs").mkdir(parents=True)
-
-        class _Spec:
-            submodule_search_locations = [str(package)]
-
-        monkeypatch.setattr(verify.importlib.util, "find_spec", lambda name: _Spec())
-
-        assert verify._core_libs() == package / ".libs"
-
 
 class TestVerifyNonElfObjects:
     """The ELF path rejects a non-ELF object; pinned to Linux so that branch is exercised."""
@@ -895,37 +854,17 @@ class TestVerifyNonElfObjects:
         path.write_bytes(bytes.fromhex("cffaedfe0c00000100000000") + b"\x00" * 200)
         return path
 
-    def test_a_mach_o_core_library_is_refused_with_a_diagnosis(
-        self, tmp_path, monkeypatch
-    ):
-        """A Mach-O libgdal used to reach the ELF parser and raise `ValueError`.
+    def test_a_mach_o_plugin_is_refused_with_a_diagnosis(self, tmp_path):
+        """The driver itself is globbed as `.so` or `.dylib`; a Mach-O object is rejected.
 
         Test scenario:
-            `check_link` globs `libgdal*.dylib`, so on a macOS core the file was handed
-            straight to `soname()`, which answered `ValueError: not an ELF file` -- an
+            `check_link` globs `ogr_Parquet.*`, so a Mach-O driver was handed straight to the ELF
+            `soname()`/`needed()` parser, which answered `ValueError: not an ELF file` -- an
             unhandled traceback out of a script whose contract is to exit with a message.
         """
-        libs = tmp_path / "pyramids_core.libs"
-        libs.mkdir()
-        self._macho(libs / "libgdal.39.3.13.3.dylib")
-        plugins = tmp_path / "gdalplugins"
-        plugins.mkdir()
-        (plugins / "ogr_Parquet.so").write_bytes(_elf(needed=("libgdal-abc.so.39",)))
-        monkeypatch.setattr(verify, "_core_libs", lambda: libs)
-
-        with pytest.raises(SystemExit, match="not an ELF object"):
-            verify.check_link(plugins)
-
-    def test_a_mach_o_plugin_is_refused_with_a_diagnosis(self, tmp_path, monkeypatch):
-        """Same for the driver itself, which is globbed as `.so` or `.dylib`."""
-        libs = tmp_path / "pyramids_core.libs"
-        libs.mkdir()
-        core = "libgdal-abc.so.39"
-        (libs / core).write_bytes(_elf(so_name=core))
         plugins = tmp_path / "gdalplugins"
         plugins.mkdir()
         self._macho(plugins / "ogr_Parquet.dylib")
-        monkeypatch.setattr(verify, "_core_libs", lambda: libs)
 
         with pytest.raises(SystemExit, match="not an ELF object"):
             verify.check_link(plugins)
@@ -939,40 +878,21 @@ class TestDamagedElfObjects:
         """check_link dispatches on sys.platform; pin the ELF branch for these ELF fixtures."""
         monkeypatch.setattr(verify.sys, "platform", "linux")
 
-    def test_a_truncated_staged_library_stops_the_link_check(
-        self, tmp_path, monkeypatch
-    ):
+    def test_a_truncated_staged_library_stops_the_link_check(self, tmp_path):
         """It escaped as `ValueError` past the libpython assertion it should have failed.
 
         Test scenario:
             `_require_elf` screens foreign formats by magic, so an object that is genuinely
-            ELF but cut short sailed through it and raised out of the parser instead.
+            ELF but cut short sailed through it and raised out of the parser instead. The plugin
+            itself carries no libgdal (host-resolution contract), so the check reaches the staged
+            Arrow sibling, which is truncated.
         """
-        libs = tmp_path / "pyramids_core.libs"
-        libs.mkdir()
-        core = "libgdal-abc.so.39"
-        (libs / core).write_bytes(_elf(so_name=core))
         plugins = tmp_path / "gdalplugins"
         plugins.mkdir()
-        (plugins / "ogr_Parquet.so").write_bytes(_elf(needed=(core,)))
+        (plugins / "ogr_Parquet.so").write_bytes(_elf(needed=("libarrow.so.2600",)))
         (plugins / "libarrow.so.2600").write_bytes(
             _elf(so_name="libarrow.so.2600")[:0x30]
         )
-        monkeypatch.setattr(verify, "_core_libs", lambda: libs)
-
-        with pytest.raises(SystemExit, match="not a readable ELF object"):
-            verify.check_link(plugins)
-
-    def test_a_truncated_core_library_stops_the_link_check(self, tmp_path, monkeypatch):
-        """The core's own libgdal goes through a different reader than the staged objects."""
-        libs = tmp_path / "pyramids_core.libs"
-        libs.mkdir()
-        core = "libgdal-abc.so.39"
-        (libs / core).write_bytes(_elf(so_name=core)[:0x30])
-        plugins = tmp_path / "gdalplugins"
-        plugins.mkdir()
-        (plugins / "ogr_Parquet.so").write_bytes(_elf(needed=(core,)))
-        monkeypatch.setattr(verify, "_core_libs", lambda: libs)
 
         with pytest.raises(SystemExit, match="not a readable ELF object"):
             verify.check_link(plugins)
@@ -1074,12 +994,15 @@ class TestVerifyDriverPath:
 
 
 class TestVerifyLinkCheck:
-    """`verify.py`'s link assertion — the one check neither artefact can make alone.
+    """`verify.py`'s Linux link assertion — the host-resolution contract (#100).
 
-    A plugin wheel and a core wheel can each be perfectly valid and still be unusable together,
-    because the plugin names a libgdal soname the installed core does not provide. That is the
-    failure this catches, and it is worth testing even though the rest of `verify.py` needs a
-    real Linux install to exercise.
+    A GDAL plugin is ``dlopen``-ed **by** libgdal, into a process where libgdal is already
+    resident, so on Linux it must carry **no** libgdal ``DT_NEEDED`` of its own and resolve those
+    symbols from the host (pyramids-lazy promotes them ``RTLD_GLOBAL`` via core's
+    ``promote_gdal_symbols()``). A plugin that still names core's hashed soname reaches a
+    pip-wheel-only private file that a conda/source-GDAL core does not provide, so this now refuses
+    any surviving libgdal link rather than requiring it. It is worth testing even though the rest
+    of `verify.py` needs a real Linux install to exercise.
     """
 
     @pytest.fixture(autouse=True)
@@ -1088,110 +1011,69 @@ class TestVerifyLinkCheck:
         monkeypatch.setattr(verify.sys, "platform", "linux")
 
     @pytest.fixture
-    def installed(self, monkeypatch, tmp_path: Path):
-        """Fake an installed core + plugin pair with chosen sonames.
+    def staged(self, tmp_path: Path):
+        """Stage a plugin directory holding an ``ogr_Parquet.so`` with chosen dependencies.
 
         Returns:
-            Callable[[str, tuple[str, ...]], Path]: Takes the core's soname and the plugin's
-                dependencies, and returns the plugin directory.
+            Callable[[tuple[str, ...]], Path]: Takes the plugin's ``DT_NEEDED`` entries and returns
+                the plugin directory. No core library is faked: the host-resolution check never
+                reads one, which is the whole point of #100 (it runs in a conda layout with none).
         """
 
-        def _make(core_soname: str, plugin_needs: tuple[str, ...]) -> Path:
-            libs = tmp_path / "pyramids_core.libs"
-            libs.mkdir(exist_ok=True)
-            (libs / core_soname).write_bytes(_elf(so_name=core_soname))
+        def _make(plugin_needs: tuple[str, ...]) -> Path:
             plugins = tmp_path / "gdalplugins"
             plugins.mkdir(exist_ok=True)
             (plugins / "ogr_Parquet.so").write_bytes(_elf(needed=plugin_needs))
-            monkeypatch.setattr(verify, "_core_libs", lambda: libs)
             return plugins
 
         return _make
 
-    def test_a_matching_pair_passes(self, installed, capsys):
-        """The plugin names exactly the soname the installed core provides."""
-        plugins = installed(
-            "libgdal-58beb45a.so.39.3.13.3",
-            ("libgdal-58beb45a.so.39.3.13.3", "libarrow.so.2600"),
-        )
+    def test_a_plugin_with_no_libgdal_dt_needed_passes(self, staged, capsys):
+        """The host-resolution contract: the plugin links its Arrow siblings but no libgdal."""
+        plugins = staged(("libarrow.so.2600", "libparquet.so.2600"))
 
-        assert verify.check_link(plugins) == "libgdal-58beb45a.so.39.3.13.3"
-        assert "link check          : OK" in capsys.readouterr().out
+        assert verify.check_link(plugins) == "libgdal resolved from host"
+        assert "host-resolved" in capsys.readouterr().out
 
-    def test_a_mismatched_pair_is_refused(self, installed):
-        """The real hazard: a plugin built against a different core build.
+    def test_a_plugin_linking_the_hashed_core_soname_is_refused(self, staged):
+        """The defect #100 removes: naming core's auditwheel soname a conda core cannot provide.
 
         Test scenario:
-            Core rebuilt its GDAL stack, so the vendored soname moved. Installing the old plugin
-            beside it must be reported here rather than surfacing as a `dlopen` failure later.
+            The old build linked ``libgdal-<hash>.so.39.3.13.3`` directly, so the plugin could
+            only ever load beside the one pip-wheel core it was built against. A surviving libgdal
+            ``DT_NEEDED`` must now fail, because the fix is to carry none and host-resolve.
         """
-        plugins = installed(
-            "libgdal-99999999.so.39.3.13.3", ("libgdal-58beb45a.so.39.3.13.3",)
-        )
+        plugins = staged(("libgdal-58beb45a.so.39.3.13.3", "libarrow.so.2600"))
 
-        with pytest.raises(SystemExit, match="built against a different core build"):
+        with pytest.raises(SystemExit, match="no libgdal DT_NEEDED"):
             verify.check_link(plugins)
 
-    def test_an_unmangled_link_is_refused(self, installed):
-        """Linking plain `libgdal.so.39` is the mistake grep-based detection would cause."""
-        plugins = installed("libgdal-58beb45a.so.39.3.13.3", ("libgdal.so.39",))
+    def test_a_plugin_linking_plain_libgdal_is_also_refused(self, staged):
+        """Any libgdal link fails, mangled or not — the contract is zero libgdal dependencies."""
+        plugins = staged(("libgdal.so.39",))
 
-        with pytest.raises(SystemExit, match="different core build"):
+        with pytest.raises(SystemExit, match="no libgdal DT_NEEDED"):
             verify.check_link(plugins)
 
-    def test_a_libpython_dependency_is_refused(self, installed):
+    def test_a_libpython_dependency_is_refused(self, staged):
         """Re-checked after install, not only at packaging time."""
-        plugins = installed(
-            "libgdal-abc.so.39", ("libgdal-abc.so.39", "libpython3.12.so.1.0")
-        )
+        plugins = staged(("libarrow.so.2600", "libpython3.12.so.1.0"))
 
         with pytest.raises(SystemExit, match="py3-none tag is a lie"):
             verify.check_link(plugins)
 
-    def test_a_core_without_libgdal_is_refused(self, monkeypatch, tmp_path: Path):
-        """An empty or wrong library directory must not silently pass."""
-        libs = tmp_path / "pyramids_core.libs"
-        libs.mkdir()
-        plugins = tmp_path / "gdalplugins"
-        plugins.mkdir()
-        (plugins / "ogr_Parquet.so").write_bytes(_elf(needed=("libgdal-abc.so.39",)))
-        monkeypatch.setattr(verify, "_core_libs", lambda: libs)
-
-        with pytest.raises(SystemExit, match="no libgdal in"):
-            verify.check_link(plugins)
-
-    def test_a_directory_holding_no_loadable_driver_is_refused(self, installed):
+    def test_a_directory_holding_no_loadable_driver_is_refused(self, staged):
         """A debug stub is not a driver: only `.so` and `.dylib` count as one.
 
         Test scenario:
             `ogr_Parquet.so.debug` matches the `ogr_Parquet.*` glob, so without the suffix
             filter the verifier would read dependencies out of a symbol file and report on it.
         """
-        plugins = installed("libgdal-abc.so.39", ("libgdal-abc.so.39",))
+        plugins = staged(("libarrow.so.2600",))
         (plugins / "ogr_Parquet.so").rename(plugins / "ogr_Parquet.so.debug")
 
         with pytest.raises(SystemExit, match="no ogr_Parquet"):
             verify.check_link(plugins)
-
-    def test_a_core_libgdal_with_no_soname_falls_back_to_its_file_name(
-        self, monkeypatch, tmp_path: Path
-    ):
-        """With no `DT_SONAME` to read, the installed file's own name is what must be linked.
-
-        Test scenario:
-            A core built without `auditwheel`'s rewrite can vendor a libgdal that declares no
-            soname. Comparing the plugin's `DT_NEEDED` against `None` would then fail every
-            such pair, so the file name stands in.
-        """
-        libs = tmp_path / "pyramids_core.libs"
-        libs.mkdir()
-        (libs / "libgdal.so.39").write_bytes(_elf(so_name=None))
-        plugins = tmp_path / "gdalplugins"
-        plugins.mkdir()
-        (plugins / "ogr_Parquet.so").write_bytes(_elf(needed=("libgdal.so.39",)))
-        monkeypatch.setattr(verify, "_core_libs", lambda: libs)
-
-        assert verify.check_link(plugins) == "libgdal.so.39"
 
 
 class TestVerifyLinkCheckMacho:
