@@ -120,6 +120,30 @@ def test_an_existing_driver_path_is_preserved_and_deduplicated(
     assert os.environ["GDAL_DRIVER_PATH"].split(os.pathsep) == [str(plugin_dir), other]
 
 
+def test_an_env_only_driver_path_is_read_when_the_config_option_is_empty(
+    monkeypatch, _patched_lazy_support, tmp_path: Path
+):
+    """The `or os.environ` fallback: an inherited GDAL_DRIVER_PATH set only in the environment is kept.
+
+    Test scenario:
+        ``gdal.GetConfigOption`` can report an empty string even when the process inherited a
+        ``GDAL_DRIVER_PATH`` in its environment, so the composition must fall back to ``os.environ``
+        and preserve that entry rather than dropping it.
+    """
+    plugin_dir = tmp_path / "gdalplugins"
+    plugin_dir.mkdir()
+    other = str(tmp_path / "other_plugins")
+    _patched_lazy_support(lambda: True)
+    monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
+    monkeypatch.setenv("GDAL_DRIVER_PATH", other)
+    # GetConfigOption returns "" (the default here), forcing the os.environ fallback arm.
+    _recorded_gdal(monkeypatch, existing="")
+
+    gdal_register.promote_and_register()
+
+    assert os.environ["GDAL_DRIVER_PATH"].split(os.pathsep) == [str(plugin_dir), other]
+
+
 def test_a_source_install_without_a_plugin_dir_skips_registration(
     monkeypatch, _patched_lazy_support, tmp_path: Path
 ):
