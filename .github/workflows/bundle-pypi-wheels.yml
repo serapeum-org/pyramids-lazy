@@ -355,9 +355,6 @@ jobs:
           set -euo pipefail
           ldd --version | head -1 || true
           pip install "$(ls wheelhouse/*.whl)" --only-binary=:all:
-          # TEMPORARY (#100 diagnostic): pin why promote_gdal_symbols() does not make the
-          # plugin loadable in the pip-wheel layout. Never blocks (exits 0); revert once filed.
-          python ci/parquet-plugin/_probe_linux.py || true
           python ci/parquet-plugin/verify.py --via-entry-point
 
   verify-rocky9:
