@@ -1,92 +1,96 @@
 """TEMPORARY diagnostic (serapeum-org/pyramids-lazy#100) -- do not ship.
 
-Pins the exact reason the Linux pip-wheel plugin fails to load after core's
-``promote_gdal_symbols()`` reports success. Never imports ``pyramids_lazy`` (its ``__init__``
-auto-runs ``gdal_register`` and crashes); it locates the plugin via ``find_spec`` without
-executing the package, then reproduces the promote + direct ``dlopen`` by hand and ALWAYS
-exits 0 so it cannot block the leg it runs in.
+Round 2: the first probe proved promote_gdal_symbols() publishes libgdal to the global scope and a
+direct ctypes.CDLL(plugin) then loads fine -- yet gdal.AllRegister() on the same plugin fails with
+``undefined symbol``. This isolates that discrepancy and tests a candidate fix (pre-dlopen the plugin
+ourselves before AllRegister), each scenario in its OWN subprocess so loader state never leaks.
+Always exits 0 so it cannot block the leg it runs in.
 """
 
 from __future__ import annotations
 
-import ctypes
-import importlib.util
-import os
+import subprocess
 import sys
+
+PREAMBLE = r"""
+import ctypes, os, importlib.util
 from pathlib import Path
+import pyramids
+from pyramids.base import _bootstrap
+assert _bootstrap.promote_gdal_symbols() is True, "promote must report True on this leg"
+spec = importlib.util.find_spec("pyramids_lazy")
+plugin = str(Path(next(iter(spec.submodule_search_locations))) / "gdalplugins" / "ogr_Parquet.so")
+from osgeo import gdal
+gdal.UseExceptions()
+target = plugin.rsplit("/", 1)[0]
+cur = gdal.GetConfigOption("GDAL_DRIVER_PATH", "") or os.environ.get("GDAL_DRIVER_PATH", "")
+composed = os.pathsep.join([target] + [p for p in cur.split(os.pathsep) if p and p != target])
+os.environ["GDAL_DRIVER_PATH"] = composed
+gdal.SetConfigOption("GDAL_DRIVER_PATH", composed)
+"""
 
-MANGLED_SETMETADATA = "_ZN14GDALPamDataset11SetMetadataEPKPKcS1_"
+# Scenario A -- reproduce the real failure: promote, re-add path, AllRegister (no pre-dlopen).
+SCENARIO_A = PREAMBLE + r"""
+try:
+    gdal.AllRegister()
+except Exception as exc:
+    print("PROBE-A AllRegister RAISED:", type(exc).__name__, str(exc).splitlines()[0])
+else:
+    drv = gdal.GetDriverByName("Parquet")
+    print("PROBE-A AllRegister OK; Parquet driver:", drv is not None)
+"""
+
+# Scenario B -- candidate fix: pre-dlopen the plugin ourselves (RTLD_GLOBAL) THEN AllRegister.
+SCENARIO_B = PREAMBLE + r"""
+try:
+    ctypes.CDLL(plugin, mode=os.RTLD_NOW | os.RTLD_GLOBAL)
+    print("PROBE-B pre-dlopen OK")
+except OSError as exc:
+    print("PROBE-B pre-dlopen FAILED:", exc)
+try:
+    gdal.AllRegister()
+except Exception as exc:
+    print("PROBE-B AllRegister RAISED:", type(exc).__name__, str(exc).splitlines()[0])
+else:
+    drv = gdal.GetDriverByName("Parquet")
+    print("PROBE-B AllRegister OK; Parquet driver:", drv is not None)
+"""
+
+# Scenario C -- does GDAL dlopen plugins RTLD_LOCAL? Pre-dlopen RTLD_LOCAL then AllRegister, to tell
+# whether the fix needs GLOBAL specifically (i.e. whether it is a scope-visibility effect).
+SCENARIO_C = PREAMBLE + r"""
+try:
+    ctypes.CDLL(plugin, mode=os.RTLD_NOW | os.RTLD_LOCAL)
+    print("PROBE-C pre-dlopen(LOCAL) OK")
+except OSError as exc:
+    print("PROBE-C pre-dlopen(LOCAL) FAILED:", exc)
+try:
+    gdal.AllRegister()
+except Exception as exc:
+    print("PROBE-C AllRegister RAISED:", type(exc).__name__, str(exc).splitlines()[0])
+else:
+    drv = gdal.GetDriverByName("Parquet")
+    print("PROBE-C AllRegister OK; Parquet driver:", drv is not None)
+"""
 
 
-def libgdals_in_maps() -> list[str]:
-    """Return the distinct libgdal* paths currently mapped into this process."""
-    seen: list[str] = []
-    try:
-        with open("/proc/self/maps", encoding="utf-8") as handle:
-            for line in handle:
-                path = line.rstrip("\n").partition(" /")[2]
-                if not path:
-                    continue
-                full = "/" + path
-                if full.rsplit("/", 1)[-1].startswith("libgdal") and full not in seen:
-                    seen.append(full)
-    except OSError as exc:  # pragma: no cover - diagnostic only
-        print(f"PROBE maps-read-error: {exc}")
-    return seen
+def run(tag: str, code: str) -> None:
+    """Run one scenario in a fresh interpreter and echo its PROBE lines (never raising)."""
+    proc = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=False
+    )
+    for line in (proc.stdout + proc.stderr).splitlines():
+        if line.startswith("PROBE") or "Error" in line or "error" in line:
+            print(f"[{tag}] {line}")
+    print(f"[{tag}] exit={proc.returncode}")
 
 
 def main() -> int:
-    """Print the discriminating evidence for #100 and return 0 regardless."""
-    print(f"PROBE py {sys.version.split()[0]} platform={sys.platform}")
-    print(f"PROBE maps-libgdal pre-import: {libgdals_in_maps()}")
-
-    import pyramids  # noqa: PLC0415 - loads core's vendored libgdal (RTLD_LOCAL dependency)
-
-    print(f"PROBE pyramids {getattr(pyramids, '__version__', '?')}")
-    print(f"PROBE maps-libgdal post-import-pyramids: {libgdals_in_maps()}")
-
-    from pyramids.base import _bootstrap  # noqa: PLC0415
-
-    print(f"PROBE host_managed: {_bootstrap.gdal_env_is_host_managed()}")
-    print(f"PROBE resident_libgdal_path: {_bootstrap._resident_libgdal_path()}")
-
-    main_handle = ctypes.CDLL(None)
-    print(
-        "PROBE CDLL(None) pre-promote "
-        f"GDALAllRegister={hasattr(main_handle, 'GDALAllRegister')} "
-        f"SetMetadata={hasattr(main_handle, MANGLED_SETMETADATA)}"
-    )
-
-    promoted = _bootstrap.promote_gdal_symbols()
-    print(f"PROBE promote_gdal_symbols() returned: {promoted}")
-
-    main_handle2 = ctypes.CDLL(None)
-    print(
-        "PROBE CDLL(None) post-promote "
-        f"GDALAllRegister={hasattr(main_handle2, 'GDALAllRegister')} "
-        f"SetMetadata={hasattr(main_handle2, MANGLED_SETMETADATA)}"
-    )
-    print(f"PROBE maps-libgdal post-promote: {libgdals_in_maps()}")
-
-    # Locate the plugin WITHOUT importing pyramids_lazy (its __init__ auto-crashes).
-    spec = importlib.util.find_spec("pyramids_lazy")
-    if spec is None or not spec.submodule_search_locations:
-        print("PROBE plugin: pyramids_lazy spec not found")
-        return 0
-    pkg_dir = Path(next(iter(spec.submodule_search_locations)))
-    plugin = pkg_dir / "gdalplugins" / "ogr_Parquet.so"
-    print(f"PROBE plugin path: {plugin} exists={plugin.is_file()}")
-
-    for mode_name, mode in (
-        ("RTLD_NOW|RTLD_GLOBAL", os.RTLD_NOW | os.RTLD_GLOBAL),
-        ("RTLD_NOW|RTLD_LOCAL", os.RTLD_NOW | os.RTLD_LOCAL),
-    ):
-        try:
-            ctypes.CDLL(str(plugin), mode=mode)
-        except OSError as exc:
-            print(f"PROBE direct-dlopen[{mode_name}] FAILED: {exc}")
-        else:
-            print(f"PROBE direct-dlopen[{mode_name}] OK")
+    """Run scenarios A/B/C, each isolated, and return 0 regardless."""
+    print(f"PROBE2 py {sys.version.split()[0]} platform={sys.platform}")
+    run("A", SCENARIO_A)
+    run("B", SCENARIO_B)
+    run("C", SCENARIO_C)
     return 0
 
 
