@@ -488,7 +488,9 @@ def _read_array_lazily(ds: Any, read_chunks: Any) -> Any:
     ``NetCDF`` object keeps its own method. The two are not interchangeable: on a container opened in
     the default multidimensional mode the override raises an error that points to ``get_variable``,
     where the accessor raises a bare ``IndexError``, and for a file opened in classic mode the two can
-    return a variable in different shapes.
+    return a variable in different shapes. The exception is a classic-mode file that holds bands
+    itself: it is a raster with no variable to name, which the override's lazy read requires, so it is
+    read through the accessor.
 
     Args:
         ds: The ``Dataset`` (or ``NetCDF`` variable) to read.
@@ -502,7 +504,10 @@ def _read_array_lazily(ds: Any, read_chunks: Any) -> Any:
     inherits_core_read_array = getattr(type(ds), "read_array", None) is getattr(
         Dataset, "read_array", None
     )
-    reader = ds.io.read_array if inherits_core_read_array else ds.read_array
+    reads_as_raster = inherits_core_read_array or (
+        ds.band_count > 0 and not ds.is_subset
+    )
+    reader = ds.io.read_array if reads_as_raster else ds.read_array
     return reader(chunks=read_chunks)
 
 

@@ -191,3 +191,15 @@ def test_from_zarr_does_not_flatten_a_collection_cube(source_tif, tmp_path):
     DatasetCollection.from_files([path, path]).to_zarr(store)
     with pytest.raises(ValueError):
         Dataset.from_zarr(store)
+
+
+def test_classic_mode_file_round_trips(tmp_path):
+    """A classic-mode file that holds bands itself is written as a raster (#114)."""
+    source = NetCDF.read_file(
+        _NETCDF / "cf__5v__1d4-4d1__y-asc.nc", open_as_multi_dimensional=False
+    )
+    store = str(tmp_path / "classic.zarr")
+    source.io.to_zarr(store)
+    recovered = Dataset.from_zarr(store)
+    assert recovered.shape == (12, 5, 6)
+    np.testing.assert_array_equal(recovered.io.read_array(), source.io.read_array())
