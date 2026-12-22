@@ -1669,29 +1669,34 @@ a safeguard rather than a response to anything here — this suite currently dec
 <p>Line + branch <strong>coverage is uploaded to Codecov</strong> — browse it at
 <a href="https://app.codecov.io/gh/serapeum-org/pyramids-lazy">https://app.codecov.io/gh/serapeum-org/pyramids-lazy</a>.</p>
 <h2 id="benchmarks"><a class="toclink" href="#benchmarks">Benchmarks</a><a class="headerlink" href="#benchmarks" title="Permanent link">#</a></h2>
-<p>The <code>benchmarks/</code> suite is a set of <a href="https://pytest-benchmark.readthedocs.io/"><code>pytest-benchmark</code></a> micro-benchmarks
-for the compute backend's hot paths. They answer <em>"did this change make operation X slower?"</em> — regression
-detection, not profiling. Because they are outside <code>testpaths</code>, the normal test tasks never collect them; they run
-only via the <code>benchmark</code> task and the nightly workflow.</p>
+<p>The <code>tests/benchmarks/</code> suite is a set of <a href="https://pytest-benchmark.readthedocs.io/"><code>pytest-benchmark</code></a>
+micro-benchmarks for the compute backend's hot paths. They answer <em>"did this change make operation X slower?"</em> —
+regression detection, not profiling. The suite lives under <code>tests/</code> but carries the <code>benchmark</code> marker, so the
+normal test tasks deselect it with <code>-m "not benchmark"</code> and never time it; it runs timed only via the <code>benchmark</code>
+task and the nightly workflow.</p>
 <p><strong>What is covered</strong> (the backend's lazy paths, plus an eager-core baseline):</p>
 <ul>
-<li><code>benchmarks/test_bench_zarr.py</code> — <code>write_dataset_to_zarr</code> (plain + overview levels) and <code>read_dataset_from_zarr</code>,
-  the only fully-parallel raster Zarr write/read path (called on the <code>backend</code> singleton directly).</li>
-<li><code>benchmarks/test_bench_netcdf.py</code> — <code>NetCDF.read_array</code> eager vs lazy (<code>read_array_lazy</code> / <code>build_lazy_array</code>,
-  build-only and build+compute) and <code>NetCDF.chunk</code> (<code>build_lazy_cube</code>).</li>
+<li><code>tests/benchmarks/test_bench_zarr.py</code> — <code>write_dataset_to_zarr</code> (plain + overview levels) and
+  <code>read_dataset_from_zarr</code>, the only fully-parallel raster Zarr write/read path (called on the <code>backend</code> singleton
+  directly).</li>
+<li><code>tests/benchmarks/test_bench_netcdf.py</code> — <code>NetCDF.read_array</code> eager vs lazy (<code>read_array_lazy</code> /
+  <code>build_lazy_array</code>, build-only and build+compute) and <code>NetCDF.chunk</code> (<code>build_lazy_cube</code>).</li>
 </ul>
 <p><strong>Running them:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">pixi</span> <span class="n">run</span> <span class="p">-</span><span class="n">-manifest-path</span> <span class="s2">"$M"</span> <span class="n">-e</span> <span class="n">dev</span> <span class="n">benchmark</span>                        <span class="c"># the whole suite, with a stats table</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">pixi</span> <span class="n">run</span> <span class="p">-</span><span class="n">-manifest-path</span> <span class="s2">"$M"</span> <span class="n">-e</span> <span class="n">dev</span> <span class="n">pytest</span> <span class="n">benchmarks</span> <span class="n">-k</span> <span class="n">zarr</span>        <span class="c"># one group</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">pixi</span> <span class="n">run</span> <span class="p">-</span><span class="n">-manifest-path</span> <span class="s2">"$M"</span> <span class="n">-e</span> <span class="n">dev</span> <span class="n">benchmark</span>                                       <span class="c"># whole suite, stats table</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">pixi</span> <span class="n">run</span> <span class="p">-</span><span class="n">-manifest-path</span> <span class="s2">"$M"</span> <span class="n">-e</span> <span class="n">dev</span> <span class="n">pytest</span> <span class="n">tests</span><span class="p">/</span><span class="n">benchmarks</span> <span class="n">-m</span> <span class="n">benchmark</span> <span class="n">-k</span> <span class="n">zarr</span>    <span class="c"># one group</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="c"># save a baseline on a branch you trust, then compare a change against it</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">pixi</span> <span class="n">run</span> <span class="p">-</span><span class="n">-manifest-path</span> <span class="s2">"$M"</span> <span class="n">-e</span> <span class="n">dev</span> <span class="n">pytest</span> <span class="n">benchmarks</span> <span class="p">-</span><span class="n">-benchmark-autosave</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">pixi</span> <span class="n">run</span> <span class="p">-</span><span class="n">-manifest-path</span> <span class="s2">"$M"</span> <span class="n">-e</span> <span class="n">dev</span> <span class="n">pytest</span> <span class="n">benchmarks</span> <span class="p">-</span><span class="n">-benchmark-compare</span> <span class="p">-</span><span class="n">-benchmark-compare-fail</span><span class="p">=</span><span class="n">median</span><span class="p">:</span><span class="n">50</span><span class="p">%</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">pixi</span> <span class="n">run</span> <span class="p">-</span><span class="n">-manifest-path</span> <span class="s2">"$M"</span> <span class="n">-e</span> <span class="n">dev</span> <span class="n">pytest</span> <span class="n">tests</span><span class="p">/</span><span class="n">benchmarks</span> <span class="n">-m</span> <span class="n">benchmark</span> <span class="p">-</span><span class="n">-benchmark-autosave</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">pixi</span> <span class="n">run</span> <span class="p">-</span><span class="n">-manifest-path</span> <span class="s2">"$M"</span> <span class="n">-e</span> <span class="n">dev</span> <span class="p">`</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>  <span class="n">pytest</span> <span class="n">tests</span><span class="p">/</span><span class="n">benchmarks</span> <span class="n">-m</span> <span class="n">benchmark</span> <span class="p">-</span><span class="n">-benchmark-compare</span> <span class="p">-</span><span class="n">-benchmark-compare-fail</span><span class="p">=</span><span class="n">median</span><span class="p">:</span><span class="n">50</span><span class="p">%</span>
 </code></pre></div>
-<p>Saved runs live under <code>.benchmarks/</code> (git-ignored). See <code>benchmarks/README.md</code> for the methodology notes.</p>
+<p>Saved runs live under <code>.benchmarks/</code> (git-ignored). See <code>tests/benchmarks/README.md</code> for the methodology notes.</p>
 <h3 id="where-to-check-the-benchmark-results"><a class="toclink" href="#where-to-check-the-benchmark-results">Where to check the benchmark results</a><a class="headerlink" href="#where-to-check-the-benchmark-results" title="Permanent link">#</a></h3>
-<p>The benchmarks run on a <strong>nightly schedule (04:00 UTC) and on manual dispatch</strong> — never on a pull request, and only
-once the workflow is on the default branch. They are <strong>not a merge gate</strong>: shared GitHub runners are too noisy to
-compare absolute milliseconds commit-to-commit.</p>
+<p>The benchmarks are <strong>timed</strong> on a <strong>nightly schedule (04:00 UTC) and on manual dispatch</strong> — never timed on a pull
+request, and only once the workflow is on the default branch. Timing is <strong>not a merge gate</strong>: shared GitHub runners
+are too noisy to compare absolute milliseconds commit-to-commit. Every PR <em>does</em> run each benchmark body once,
+<strong>untimed</strong>, via the <code>benchmark_smoke</code> job in <code>tests.yml</code> (<code>-m benchmark --benchmark-disable</code>) — a correctness
+check that a core↔plugin dispatch break lands red on the PR, not a timing gate.</p>
 <ul>
 <li><strong>Workflow runs:</strong>
   <a href="https://github.com/serapeum-org/pyramids-lazy/actions/workflows/benchmarks.yml">https://github.com/serapeum-org/pyramids-lazy/actions/workflows/benchmarks.yml</a></li>
