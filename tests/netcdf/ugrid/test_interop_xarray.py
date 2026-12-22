@@ -125,7 +125,7 @@ class TestChunkedVariables:
         """A chunked read of the sample file yields dask arrays whose reduction matches eager."""
         da = pytest.importorskip("dask.array")
         ug = MeshDataset.read_file(str(_SAMPLE_NC))
-        data_vars = ug.data_vars
+        data_vars = ug.variables
 
         chunked = interop_xarray.chunked_variables(data_vars, chunks="auto")
 
