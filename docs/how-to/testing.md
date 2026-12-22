@@ -154,35 +154,40 @@ Line + branch **coverage is uploaded to Codecov** — browse it at
 
 ## Benchmarks
 
-The `benchmarks/` suite is a set of [`pytest-benchmark`](https://pytest-benchmark.readthedocs.io/) micro-benchmarks
-for the compute backend's hot paths. They answer *"did this change make operation X slower?"* — regression
-detection, not profiling. Because they are outside `testpaths`, the normal test tasks never collect them; they run
-only via the `benchmark` task and the nightly workflow.
+The `tests/benchmarks/` suite is a set of [`pytest-benchmark`](https://pytest-benchmark.readthedocs.io/)
+micro-benchmarks for the compute backend's hot paths. They answer *"did this change make operation X slower?"* —
+regression detection, not profiling. The suite lives under `tests/` but carries the `benchmark` marker, so the
+normal test tasks deselect it with `-m "not benchmark"` and never time it; it runs timed only via the `benchmark`
+task and the nightly workflow.
 
 **What is covered** (the backend's lazy paths, plus an eager-core baseline):
 
-- `benchmarks/test_bench_zarr.py` — `write_dataset_to_zarr` (plain + overview levels) and `read_dataset_from_zarr`,
-  the only fully-parallel raster Zarr write/read path (called on the `backend` singleton directly).
-- `benchmarks/test_bench_netcdf.py` — `NetCDF.read_array` eager vs lazy (`read_array_lazy` / `build_lazy_array`,
-  build-only and build+compute) and `NetCDF.chunk` (`build_lazy_cube`).
+- `tests/benchmarks/test_bench_zarr.py` — `write_dataset_to_zarr` (plain + overview levels) and
+  `read_dataset_from_zarr`, the only fully-parallel raster Zarr write/read path (called on the `backend` singleton
+  directly).
+- `tests/benchmarks/test_bench_netcdf.py` — `NetCDF.read_array` eager vs lazy (`read_array_lazy` /
+  `build_lazy_array`, build-only and build+compute) and `NetCDF.chunk` (`build_lazy_cube`).
 
 **Running them:**
 
 ```powershell
-pixi run --manifest-path "$M" -e dev benchmark                        # the whole suite, with a stats table
-pixi run --manifest-path "$M" -e dev pytest benchmarks -k zarr        # one group
+pixi run --manifest-path "$M" -e dev benchmark                                       # whole suite, stats table
+pixi run --manifest-path "$M" -e dev pytest tests/benchmarks -m benchmark -k zarr    # one group
 # save a baseline on a branch you trust, then compare a change against it
-pixi run --manifest-path "$M" -e dev pytest benchmarks --benchmark-autosave
-pixi run --manifest-path "$M" -e dev pytest benchmarks --benchmark-compare --benchmark-compare-fail=median:50%
+pixi run --manifest-path "$M" -e dev pytest tests/benchmarks -m benchmark --benchmark-autosave
+pixi run --manifest-path "$M" -e dev `
+  pytest tests/benchmarks -m benchmark --benchmark-compare --benchmark-compare-fail=median:50%
 ```
 
-Saved runs live under `.benchmarks/` (git-ignored). See `benchmarks/README.md` for the methodology notes.
+Saved runs live under `.benchmarks/` (git-ignored). See `tests/benchmarks/README.md` for the methodology notes.
 
 ### Where to check the benchmark results
 
-The benchmarks run on a **nightly schedule (04:00 UTC) and on manual dispatch** — never on a pull request, and only
-once the workflow is on the default branch. They are **not a merge gate**: shared GitHub runners are too noisy to
-compare absolute milliseconds commit-to-commit.
+The benchmarks are **timed** on a **nightly schedule (04:00 UTC) and on manual dispatch** — never timed on a pull
+request, and only once the workflow is on the default branch. Timing is **not a merge gate**: shared GitHub runners
+are too noisy to compare absolute milliseconds commit-to-commit. Every PR *does* run each benchmark body once,
+**untimed**, via the `benchmark_smoke` job in `tests.yml` (`-m benchmark --benchmark-disable`) — a correctness
+check that a core↔plugin dispatch break lands red on the PR, not a timing gate.
 
 - **Workflow runs:**
   <https://github.com/serapeum-org/pyramids-lazy/actions/workflows/benchmarks.yml>
