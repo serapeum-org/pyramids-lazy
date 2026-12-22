@@ -484,10 +484,11 @@ def _read_array_lazily(ds: Any, read_chunks: Any) -> Any:
     ``Dataset.read_array`` (pyramids-core#1647) and core 0.90.0 removed it (pyramids-core#1838). Both
     lookups below tolerate the missing method, because the supported cores span the removal.
 
-    ``NetCDF`` *overrides* ``read_array``, and that override is neither deprecated nor removed. It is
-    preferred over the accessor because it refuses a root container with an error that points to
-    ``get_variable``, where the accessor fails with a bare ``IndexError``, and because the two can
-    chunk a variable differently when the file is opened in classic mode.
+    ``NetCDF`` *overrides* ``read_array``, and that override is neither deprecated nor removed, so a
+    ``NetCDF`` object keeps its own method. The two are not interchangeable: on a container opened in
+    the default multidimensional mode the override raises an error that points to ``get_variable``,
+    where the accessor raises a bare ``IndexError``, and for a file opened in classic mode the two can
+    return a variable in different shapes.
 
     Args:
         ds: The ``Dataset`` (or ``NetCDF`` variable) to read.
@@ -554,7 +555,7 @@ def write_dataset_to_zarr(
     :class:`dask.delayed.Delayed` so calling `.compute()` finalizes
     everything atomically.
 
-    The `data` array is read with `ds.read_array(chunks=...)`, so it holds
+    The `data` array is read with `ds.io.read_array(chunks=...)`, so it holds
     physical values: a CF-packed band is unpacked. The store has no channel for
     `scale_factor` / `add_offset`, so such a source is written materialised --
     `float64` values, and a no-data (`no_data_value`, `_FillValue` and the
@@ -570,7 +571,7 @@ def write_dataset_to_zarr(
         mode: Zarr open mode. `"w"` (default) writes fresh;
             `"a"` appends/updates.
         chunks: Chunk specification forwarded to
-            :meth:`Dataset.read_array`. `"auto"` (default) respects
+            :meth:`Dataset.io.read_array`. `"auto"` (default) respects
             the on-disk block shape.
         storage_options: fsspec options for cloud stores.
         compressor: Zarr codec(s) for the `data` array. `"auto"` (default) keeps
@@ -828,7 +829,7 @@ def _read_data_array(
     :func:`dask.array.from_zarr` so a (possibly remote) store is fetched in
     parallel chunks; the result is still materialised to NumPy because pyramids
     Datasets are GDAL-backed. For lazy, larger-than-RAM block processing call
-    :meth:`Dataset.read_array(chunks=...)` on the returned dataset.
+    :meth:`Dataset.io.read_array(chunks=...)` on the returned dataset.
     """
     if chunks is None:
         return np.asarray(zarr_array[:])
@@ -917,7 +918,7 @@ def read_dataset_from_zarr(
             (possibly remote) store is fetched in **parallel chunks** rather than
             one synchronous read. ``None`` (default) reads eagerly. The returned
             Dataset is GDAL-backed either way; for lazy block processing call
-            :meth:`Dataset.read_array(chunks=...)` on it.
+            :meth:`Dataset.io.read_array(chunks=...)` on it.
         storage_options: fsspec storage options.
 
     Returns:
