@@ -47,6 +47,12 @@ jobs:
           --benchmark-json=benchmark-results.json
 
       - name: Track results and alert on regression
+        # if: always() so a failed benchmark step no longer silently skips the publish. Without it this
+        # step inherits if: success() and is skipped the moment pytest fails, while the next step (Upload,
+        # if: always()) still produces an artifact — the asymmetry that let a 25-day outage hide in
+        # pyramids-core (#1834). With always(), github-action-benchmark errors on a missing/partial results
+        # file and the run stays red rather than looking productive.
+        if: always()
         # Appends this run to the benchmark history under gh-pages `bench/` and publishes the trend
         # chart at https://serapeum-org.github.io/pyramids-lazy/bench/. `bench/` is its own subdir, so
         # mike's versioned docs (the per-version dirs, versions.json, the root redirect) are untouched,

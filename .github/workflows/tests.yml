@@ -131,3 +131,30 @@ jobs:
         if: always()
         shell: bash
         run: cat gateway.log || true
+
+  # Benchmark smoke: run every benchmark body once on each PR WITHOUT timing it (--benchmark-disable, no
+  # calibration rounds), so a core<->plugin dispatch break surfaces red on the PR that causes it instead of
+  # a post-merge nightly. Timing stays off the PR path on purpose — shared runners are too noisy to gate on
+  # absolute ms (see tests/benchmarks/README.md); the nightly benchmarks.yml owns the trend chart.
+  # Collection alone is insufficient: pytest imports every module when collecting but never runs a body, so
+  # a collect-only check catches an import error and misses an AttributeError inside a test.
+  benchmark_smoke:
+    name: benchmark_smoke (run bodies, no timing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a # pixi/v1.3.0
+        with:
+          environments: dev
+          activate-environment: dev
+          cache: true
+          version: v0.84.2
+
+      - name: Run the benchmark bodies once (no timing)
+        # --locked asserts the committed pixi.lock matches pyproject, matching the other jobs.
+        run: pixi run --locked -e dev benchmark-smoke

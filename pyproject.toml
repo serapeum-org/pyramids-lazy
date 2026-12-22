@@ -313,6 +313,9 @@ cz-bump = { cmd = "cz bump", description = "Bump the version with commitizen" }
 # Performance benchmarks (tests/benchmarks/, selected by the `benchmark` marker; the tree-wide tasks
 # deselect it). Extra args forward to pytest-benchmark, e.g. `pixi run -e dev benchmark --benchmark-autosave`.
 benchmark = { cmd = "pytest tests/benchmarks -m benchmark --benchmark-only --benchmark-columns=min,median,mean,stddev,rounds", description = "Run the performance benchmarks" }
+# benchmark-smoke: run every benchmark body once WITHOUT timing (--benchmark-disable, no calibration
+# rounds), the cheap PR check that a core<->plugin dispatch break lands red here instead of a nightly.
+benchmark-smoke = { cmd = "pytest tests/benchmarks -m benchmark --benchmark-disable -p no:cacheprovider", description = "Run the benchmark bodies once, untimed (PR smoke check)" }
 
 [tool.pytest.ini_options]
 # "." makes the relocated-from-core ``tests`` package importable (the suite uses
