@@ -276,7 +276,7 @@ class TestEagerParity:
         paths = [str(path) for path in _write_run(tmp_path, dated=True)]
         lazy = open_mesh_mfdataset(paths, chunks="auto")
         assert lazy.compute()._file_name is None
-        # The head keeps its name: `compute` clears it on the result only, so it can run again.
+        # `compute` clears the name on the result; the head it rebuilds from is left as it was.
         assert lazy._head._file_name == paths[2]
         assert lazy.compute()["d"].data[:, 0].tolist() == [2.0, 9.0, 10.0]
 
