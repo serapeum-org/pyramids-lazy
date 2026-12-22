@@ -80,6 +80,6 @@ def test_read_dataset_from_zarr(benchmark, source_dataset, tmp_path):
         recovered = backend.read_dataset_from_zarr(
             store, chunks=None, storage_options=None, level=1, data_name=None
         )
-        return np.asarray(recovered.read_array())
+        return np.asarray(recovered.io.read_array())
 
     benchmark(_read)

@@ -5,6 +5,8 @@ the backend's ``write_dataset_to_zarr`` / ``read_dataset_from_zarr`` must round-
 preserve geo-metadata, driven exactly as core will dispatch to them.
 """
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -12,8 +14,11 @@ pytest.importorskip("zarr")
 pytest.importorskip("dask")
 
 from pyramids.dataset import Dataset, GeoReference  # noqa: E402
+from pyramids.netcdf import NetCDF  # noqa: E402
 
 from pyramids_lazy import backend  # noqa: E402
+
+_NETCDF = Path(__file__).parent / "data" / "netcdf"
 
 
 @pytest.fixture
@@ -72,3 +77,64 @@ def test_overview_levels_round_trip(source_tif, tmp_path):
         store, chunks=None, storage_options=None, level=2, data_name=None
     )
     assert (level2.rows, level2.columns) == (2, 2)
+
+
+@pytest.fixture(params=["removed", "deprecated"])
+def flat_read_array(request, monkeypatch):
+    """Give ``Dataset`` each shape of the flat ``read_array`` the supported cores ship.
+
+    pyramids-core 0.90.0 removed it; earlier cores keep a deprecated forwarder. The locked core has only
+    one of the two, so both are forced here. The forwarder raises, because the writer must not use it.
+    """
+    if request.param == "removed":
+        # The abstract base declares it too, so removing it from Dataset alone would leave it inherited.
+        for cls in Dataset.__mro__:
+            if "read_array" in vars(cls):
+                monkeypatch.delattr(cls, "read_array")
+    else:
+
+        def deprecated(self, *args, **kwargs):
+            raise AssertionError("the deprecated Dataset.read_array was called")
+
+        monkeypatch.setattr(Dataset, "read_array", deprecated, raising=False)
+
+
+@pytest.mark.usefixtures("flat_read_array")
+def test_dataset_to_zarr_with_and_without_flat_read_array(source_tif, tmp_path):
+    """``Dataset.io.to_zarr`` reads through the ``io`` accessor on every supported core (#108)."""
+    store = str(tmp_path / "ds.zarr")
+    source_tif.io.to_zarr(store)
+    np.testing.assert_array_equal(
+        Dataset.from_zarr(store).io.read_array(),
+        np.arange(16, dtype="float32").reshape(4, 4),
+    )
+
+
+@pytest.mark.usefixtures("flat_read_array")
+@pytest.mark.parametrize(
+    ("filename", "variable"),
+    [
+        ("cf__12v__1d4-2d5-3d2-4d1__y-asc.nc", "area"),
+        ("cf__12v__1d4-2d5-3d2-4d1__y-asc.nc", "tas"),
+        ("cf__5v__1d4-4d1__y-asc.nc", "temperature"),
+    ],
+    ids=["2d", "3d", "4d"],
+)
+def test_netcdf_variable_to_zarr_with_and_without_flat_read_array(
+    filename, variable, tmp_path
+):
+    """``io.to_zarr`` on a NetCDF variable stores its values on every supported core (#108)."""
+    zarr = pytest.importorskip("zarr")
+    store = str(tmp_path / "var.zarr")
+    var = NetCDF.read_file(_NETCDF / filename).get_variable(variable)
+    var.io.to_zarr(store)
+    written = zarr.open_group(store, mode="r")["data"][...]
+    np.testing.assert_array_equal(np.squeeze(written), np.squeeze(var.read_array()))
+
+
+@pytest.mark.usefixtures("flat_read_array")
+def test_netcdf_container_to_zarr_points_to_get_variable(tmp_path):
+    """A container is read through its own ``read_array``, whose error names ``get_variable``."""
+    container = NetCDF.read_file(_NETCDF / "cf__5v__1d4-4d1__y-asc.nc")
+    with pytest.raises(ValueError, match="get_variable"):
+        container.io.to_zarr(str(tmp_path / "container.zarr"))
