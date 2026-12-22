@@ -203,3 +203,17 @@ def test_classic_mode_file_round_trips(tmp_path):
     recovered = Dataset.from_zarr(store)
     assert recovered.shape == (12, 5, 6)
     np.testing.assert_array_equal(recovered.io.read_array(), source.io.read_array())
+
+
+def test_collection_keeps_the_no_data_value_of_a_4d_variable(tmp_path):
+    """``DatasetCollection.from_zarr`` carries over a variable's no-data value (#114)."""
+    source = NetCDF.read_file(
+        _NETCDF / "cf__8v__1d3-2d3-3d1-4d1__curv-stag.nc"
+    ).get_variable("salt")
+    store = str(tmp_path / "salt.zarr")
+    source.io.to_zarr(store)
+
+    collection = DatasetCollection.from_zarr(store)
+
+    assert source.no_data_value[0] is not None
+    assert set(collection.base.no_data_value) == {source.no_data_value[0]}
