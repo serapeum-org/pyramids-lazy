@@ -13,7 +13,11 @@ import pytest
 pytest.importorskip("zarr")
 pytest.importorskip("dask")
 
-from pyramids.dataset import Dataset, GeoReference  # noqa: E402
+from pyramids.dataset import (  # noqa: E402
+    Dataset,
+    DatasetCollection,
+    GeoReference,
+)
 from pyramids.netcdf import NetCDF  # noqa: E402
 
 from pyramids_lazy import backend  # noqa: E402
@@ -138,3 +142,52 @@ def test_netcdf_container_to_zarr_points_to_get_variable(tmp_path):
     container = NetCDF.read_file(_NETCDF / "cf__5v__1d4-4d1__y-asc.nc")
     with pytest.raises(ValueError, match="get_variable"):
         container.io.to_zarr(str(tmp_path / "container.zarr"))
+
+
+@pytest.mark.parametrize(
+    ("filename", "variable", "multidimensional", "stored", "bands"),
+    [
+        (
+            "cf__5v__1d4-4d1__y-asc.nc",
+            "temperature",
+            True,
+            (4, 3, 5, 6),
+            (12, 5, 6),
+        ),
+        (
+            "cf__48v__1d17-3d21-4d10__y-asc.nc",
+            "U",
+            False,
+            (1, 64, 6, 128),
+            (64, 6, 128),
+        ),
+    ],
+    ids=["default-mode", "classic-mode"],
+)
+@pytest.mark.parametrize("chunks", [None, "auto", (4, 5, 6)])
+def test_from_zarr_reads_a_4d_variable_as_bands(
+    filename, variable, multidimensional, stored, bands, chunks, tmp_path
+):
+    """``Dataset.from_zarr`` returns the bands; the store keeps its 4-D layout (#114)."""
+    source = NetCDF.read_file(
+        _NETCDF / filename, open_as_multi_dimensional=multidimensional
+    ).get_variable(variable)
+    store = str(tmp_path / "var.zarr")
+    source.io.to_zarr(store)
+
+    recovered = Dataset.from_zarr(store, chunks=chunks)
+
+    assert recovered.shape == bands
+    np.testing.assert_array_equal(recovered.io.read_array(), source.io.read_array())
+    assert list(recovered.no_data_value) == list(source.no_data_value)
+    assert list(recovered.band_names) == list(source.band_names)
+    assert DatasetCollection.from_zarr(store).data.shape == stored
+
+
+def test_from_zarr_does_not_flatten_a_collection_cube(source_tif, tmp_path):
+    """A collection's cube is refused: flattening it would drop its no-data value (#114)."""
+    store = str(tmp_path / "cube.zarr")
+    path = str(tmp_path / "src.tif")
+    DatasetCollection.from_files([path, path]).to_zarr(store)
+    with pytest.raises(ValueError):
+        Dataset.from_zarr(store)
