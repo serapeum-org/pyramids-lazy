@@ -624,8 +624,9 @@ jobs:
           # Unlike pure-wheel-test's extras leg, this gate does NOT tolerate pytest exit 5
           # (`|| [ $? -eq 5 ]`): it runs the full tests/ tree, which always collects non-live/
           # non-interop tests, so exit 5 here means the installed wheel failed to collect and must
-          # fail the gate rather than be masked.
-          pytest -vvv -o pythonpath= -m "not live and not interop" tests/
+          # fail the gate rather than be masked. benchmark tests are deselected too: they need
+          # pytest-benchmark's `benchmark` fixture (a dev-group tool, absent in this bare env).
+          pytest -vvv -o pythonpath= -m "not live and not interop and not benchmark" tests/
 
   verify-sdist-pure-backend:
     # The sdist is what a pip user on an UNSUPPORTED platform (musllinux, win_arm64) falls back to:

@@ -121,9 +121,9 @@ dev = [
     "commitizen>=4.8.4",
     "build>=1.0.0",
     "twine>=5.0.0",
-    # Micro-benchmark harness for the performance suite under benchmarks/ (not a CI gate). Provides
-    # the `benchmark` fixture + marker; only run via the `benchmark` task — benchmarks/ is outside
-    # testpaths, so the normal test tasks never collect it.
+    # Micro-benchmark harness for the performance suite under tests/benchmarks/ (not a CI gate).
+    # Provides the `benchmark` fixture + marker; the suite is tagged `benchmark`, so the tree-wide
+    # test tasks deselect it with -m "not benchmark" and only the `benchmark` task times it.
     "pytest-benchmark>=5.1.0",
 ]
 # Test-only peer dep for the chunked to_xarray / from_xarray interop tests relocated from
@@ -286,19 +286,20 @@ docs = { features = ["dev", "docs"], solve-group = "docs" }
 live = { features = ["dev", "live"], solve-group = "live" }
 
 [tool.pixi.feature.dev.tasks]
-test = { cmd = "pytest -vvv", description = "Run the test suite" }
+test = { cmd = "pytest -vvv -m 'not benchmark'", description = "Run the test suite" }
 # main / test-all: coverage-producing runs (XML for Codecov, term-missing for local reading),
-# mirroring the shared pixi task names across the org's repos.
-main = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin -m 'not live' --cov-report=xml", description = "Run the main test suite with coverage" }
-test-all = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin --cov-report=xml --cov-report=term-missing", description = "Run the whole suite with coverage" }
+# mirroring the shared pixi task names across the org's repos. Every tree-wide selector carries
+# -m "not benchmark": the benchmark suite lives under tests/ now, so the path no longer excludes it.
+main = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin -m 'not live and not benchmark' --cov-report=xml", description = "Run the main test suite with coverage" }
+test-all = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin -m 'not benchmark' --cov-report=xml --cov-report=term-missing", description = "Run the whole suite with coverage" }
 # main-strict / main-base: the no-silent-skip gate (--strict-extra-skips) armed in CI. A skip for a
 # missing optional dependency is otherwise folded into "N skipped" and hides a mis-marked/mis-routed
 # test. main-strict runs the deps-complete legs (py311-py315: parquet+interop+viz), where such a skip
 # is never legitimate. main-base runs the no-[parquet] base env: it deselects the parquet markers it
 # lacks (so they do not silently skip there -- they run armed on the fat legs) and arms the gate on
 # the rest. See docs/how-to/testing.md and tests/_skip_guard.py.
-main-strict = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin -m 'not live' --cov-report=xml --strict-extra-skips", description = "main suite, no-silent-skip gate armed (deps-complete envs)" }
-main-base = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin -m 'not live and not parquet and not parquet_lazy' --cov-report=xml --strict-extra-skips", description = "main suite for the no-[parquet] base env: deselect parquet, gate armed" }
+main-strict = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin -m 'not live and not benchmark' --cov-report=xml --strict-extra-skips", description = "main suite, no-silent-skip gate armed (deps-complete envs)" }
+main-base = { cmd = "pytest -vvv --cov=src/pyramids_lazy --cov=ci/parquet-plugin -m 'not live and not parquet and not parquet_lazy and not benchmark' --cov-report=xml --strict-extra-skips", description = "main suite for the no-[parquet] base env: deselect parquet, gate armed" }
 lint = { cmd = "ruff check . && ruff format --check .", description = "Lint and format check" }
 pydocstyle = { cmd = "pydocstyle --convention=google --add-ignore=D403 src/pyramids_lazy", description = "Docstring style check" }
 precommit = { cmd = "pre-commit run --all-files", description = "Run all pre-commit hooks" }
@@ -309,9 +310,12 @@ build-dist = { cmd = "python -m build", description = "Build sdist and wheel for
 publish-pypi = { cmd = "twine upload --non-interactive --repository pypi dist/*", depends-on = ["build-dist"], description = "Build and upload to PyPI" }
 cz-changelog = { cmd = "cz changelog", description = "Generate the changelog with commitizen" }
 cz-bump = { cmd = "cz bump", description = "Bump the version with commitizen" }
-# Performance benchmarks (benchmarks/, excluded from the normal test tasks). Extra args forward to
-# pytest-benchmark, e.g. `pixi run -e dev benchmark --benchmark-autosave`.
-benchmark = { cmd = "pytest benchmarks --benchmark-only --benchmark-columns=min,median,mean,stddev,rounds", description = "Run the performance benchmarks" }
+# Performance benchmarks (tests/benchmarks/, selected by the `benchmark` marker; the tree-wide tasks
+# deselect it). Extra args forward to pytest-benchmark, e.g. `pixi run -e dev benchmark --benchmark-autosave`.
+benchmark = { cmd = "pytest tests/benchmarks -m benchmark --benchmark-only --benchmark-columns=min,median,mean,stddev,rounds", description = "Run the performance benchmarks" }
+# benchmark-smoke: run every benchmark body once WITHOUT timing (--benchmark-disable, no calibration
+# rounds), the cheap PR check that a core<->plugin dispatch break lands red here instead of a nightly.
+benchmark-smoke = { cmd = "pytest tests/benchmarks -m benchmark --benchmark-disable -p no:cacheprovider", description = "Run the benchmark bodies once, untimed (PR smoke check)" }
 
 [tool.pytest.ini_options]
 # "." makes the relocated-from-core ``tests`` package importable (the suite uses
@@ -336,6 +340,7 @@ markers = [
     "slow: slow tests (e.g. a real distributed cluster round-trip)",
     "plot: lazy-plot tests relocated from pyramids-core (need cleopatra; skip when absent)",
     "bash: drives a real bash (the CI-script tests); FAILS where bash is absent, so deselect it with -m 'not bash'",
+    "benchmark: performance benchmark; timed only via the `benchmark` task, deselected everywhere else with -m 'not benchmark'",
 ]
 
 [tool.pydocstyle]

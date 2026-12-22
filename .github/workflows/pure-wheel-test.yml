@@ -120,7 +120,10 @@ jobs:
         # is NOT a published runtime dep of the wheel, so it is absent in this bare-wheel env.
         # They are deselected here (not skipped) and run with xarray present in tests.yml's pixi
         # `interop` env -- a missing-dep test must run where the dep exists, never silently skip.
-        run: pytest -vvv -sv -o pythonpath= -m "not live and not interop" tests/
+        # benchmark tests need the pytest-benchmark `benchmark` fixture (a dev-group tool, absent in
+        # this bare-wheel env), so they are deselected too -- they run timed via the nightly and
+        # untimed via tests.yml's benchmark_smoke, both in the dev env.
+        run: pytest -vvv -sv -o pythonpath= -m "not live and not interop and not benchmark" tests/
 
   test-wheel-extras:
     needs: build-wheel
@@ -175,4 +178,7 @@ jobs:
         shell: bash
         # interop tests need xarray (the test-only `interop` group), which this extra does not
         # install, so they are deselected here too and run in tests.yml's pixi `interop` env.
-        run: pytest -vvv -sv -o pythonpath= -m "not live and not interop" tests/ || [ $? -eq 5 ]
+        # benchmark tests need pytest-benchmark's `benchmark` fixture (a dev-group tool, absent
+        # here), so they are deselected too -- the exit-5 tolerance masks "nothing collected", not
+        # the exit-1 the missing fixture would otherwise raise.
+        run: pytest -vvv -sv -o pythonpath= -m "not live and not interop and not benchmark" tests/ || [ $? -eq 5 ]

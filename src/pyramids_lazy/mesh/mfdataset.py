@@ -378,7 +378,12 @@ class LazyMeshDataset:
     """
 
     def __init__(
-        self, head: MeshDataset, var_arrays: dict, joined_time_values: dict
+        self,
+        head: MeshDataset,
+        var_arrays: dict,
+        joined_time_values: dict,
+        *,
+        file_name: str | None = None,
     ) -> None:
         """Assemble the wrapper from the head dataset and the stacked temporal variables.
 
@@ -389,10 +394,13 @@ class LazyMeshDataset:
                 already concatenated along its time axis across the run.
             joined_time_values: The joined ``time_values`` coordinate per temporal variable
                 (``None`` when some file carried no coordinate), applied at :meth:`compute`.
+            file_name: The one file the whole run came from, which the computed mesh reports as its
+                source. ``None`` when there is no single one.
         """
         self._head = head
         self._var_arrays = var_arrays
         self._joined_time_values = joined_time_values
+        self._file_name = file_name
 
     @property
     def mesh(self) -> Any:
@@ -484,6 +492,9 @@ class LazyMeshDataset:
         joined ``time_values`` coordinate; static variables come from the head file unchanged. (For
         a single file the eager path returns the head dataset itself; this rebuilds an equal one.)
 
+        The result names its source file only when the whole run came from one file. Stacked from
+        several it names none, so ``mesh.io.to_kerchunk`` refuses it rather than index the first.
+
         Returns:
             MeshDataset: The time-stacked dataset, fully in memory.
         """
@@ -506,7 +517,10 @@ class LazyMeshDataset:
                     if key != "time_values"
                 }
             new_variables[name] = new_var
-        return self._head._rebuild(new_variables)
+        result = self._head._rebuild(new_variables)
+        # `_rebuild` carries the head's name over. Set it on the result, not the head.
+        result._file_name = self._file_name
+        return result
 
     def load(self) -> MeshDataset:
         """Alias for :meth:`compute`."""
@@ -618,4 +632,7 @@ def open_mesh_mfdataset(
             )
 
     var_arrays, joined_time_values = _build_lazy_variables(datasets, chunks, driver)
-    return LazyMeshDataset(head, var_arrays, joined_time_values)
+    # Same rule as core's `concat`: a joined mesh names a file only when every part came from it.
+    sources = {dataset._file_name for dataset in datasets}
+    file_name = sources.pop() if len(sources) == 1 else None
+    return LazyMeshDataset(head, var_arrays, joined_time_values, file_name=file_name)

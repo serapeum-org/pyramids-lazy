@@ -6,7 +6,7 @@ permissions:
   contents: write
 
 # Performance benchmarks are not a build gate: shared GitHub runners are too noisy to compare
-# absolute milliseconds commit-to-commit (see benchmarks/README.md). They run on a nightly schedule
+# absolute milliseconds commit-to-commit (see tests/benchmarks/README.md). They run on a nightly schedule
 # (and on demand), upload the raw ``--benchmark-json`` as an artifact, and feed github-action-benchmark,
 # which publishes a trend chart under gh-pages `bench/` and @-mentions on a regression — without ever
 # failing the run.
@@ -37,7 +37,7 @@ jobs:
           version: v0.84.2
 
       - name: Run benchmarks and save results
-        # The ``benchmark`` task runs ``pytest benchmarks --benchmark-only``; extra args forward to
+        # The ``benchmark`` task runs ``pytest tests/benchmarks -m benchmark --benchmark-only``; extra args forward to
         # pytest-benchmark, so this also autosaves and writes the machine-readable JSON consumed by
         # the artifact below. ``--locked`` asserts the committed pixi.lock matches pyproject, matching
         # the ``--locked`` use in tests.yml, so the nightly numbers come from the locked environment.
@@ -47,6 +47,12 @@ jobs:
           --benchmark-json=benchmark-results.json
 
       - name: Track results and alert on regression
+        # if: always() so a failed benchmark step no longer silently skips the publish. Without it this
+        # step inherits if: success() and is skipped the moment pytest fails, while the next step (Upload,
+        # if: always()) still produces an artifact — the asymmetry that let a 25-day outage hide in
+        # pyramids-core (#1834). With always(), github-action-benchmark errors on a missing/partial results
+        # file and the run stays red rather than looking productive.
+        if: always()
         # Appends this run to the benchmark history under gh-pages `bench/` and publishes the trend
         # chart at https://serapeum-org.github.io/pyramids-lazy/bench/. `bench/` is its own subdir, so
         # mike's versioned docs (the per-version dirs, versions.json, the root redirect) are untouched,
