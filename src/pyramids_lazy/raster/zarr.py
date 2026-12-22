@@ -480,14 +480,15 @@ def _metadata_dict(ds: Dataset) -> dict[str, Any]:
 def _read_array_lazily(ds: Any, read_chunks: Any) -> Any:
     """Read `ds` as a chunked array, honouring a subclass that overrides ``read_array``.
 
-    Core 0.83.0 moved ``Dataset.read_array`` onto the ``io`` accessor (pyramids-core#1647), so a
-    plain ``Dataset`` must be read through ``ds.io.read_array`` to avoid the deprecation. But
+    A plain ``Dataset`` is read through ``ds.io.read_array``: core 0.83.0 deprecated the flat
+    ``Dataset.read_array`` (pyramids-core#1647) and core 0.90.0 removed it (pyramids-core#1838). But
     ``read_array`` is one of the few members ``NetCDF`` *overrides* rather than inherits -- its
     signature takes a variable name first, and it resolves the variable's own source -- and that
-    override is **not** deprecated. Routing a ``NetCDF`` variable through the ``io`` accessor would
-    therefore reach the ``Dataset`` engine instead, which reopens an empty path and fails the write
-    (the regression this helper exists to prevent). So use the accessor only for a type that still
-    inherits core's deprecated method, and the object's own method otherwise.
+    override is neither deprecated nor removed. Routing a ``NetCDF`` variable through the ``io``
+    accessor would therefore reach the ``Dataset`` engine instead, which reopens an empty path and
+    fails the write (the regression this helper exists to prevent). So use the object's own method
+    only when its type overrides ``read_array``, and the accessor otherwise. Both lookups tolerate a
+    missing method, because the supported cores span the removal.
 
     Args:
         ds: The ``Dataset`` (or ``NetCDF`` variable) to read.
@@ -498,8 +499,8 @@ def _read_array_lazily(ds: Any, read_chunks: Any) -> Any:
     """
     from pyramids.dataset import Dataset
 
-    inherits_core_read_array = (
-        getattr(type(ds), "read_array", None) is Dataset.read_array
+    inherits_core_read_array = getattr(type(ds), "read_array", None) is getattr(
+        Dataset, "read_array", None
     )
     reader = ds.io.read_array if inherits_core_read_array else ds.read_array
     return reader(chunks=read_chunks)
