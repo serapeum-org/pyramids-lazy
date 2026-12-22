@@ -217,3 +217,16 @@ def test_collection_keeps_the_no_data_value_of_a_4d_variable(tmp_path):
 
     assert source.no_data_value[0] is not None
     assert set(collection.base.no_data_value) == {source.no_data_value[0]}
+
+
+def test_collection_cube_without_a_no_data_value_stays_without_one(tmp_path):
+    """A cube whose bands have no no-data value is not given one on read."""
+    path = str(tmp_path / "plain.tif")
+    Dataset.from_array(
+        np.ones((2, 2), dtype="float32"),
+        no_data_value=None,
+        geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
+    ).io.to_file(path)
+    store = str(tmp_path / "plain.zarr")
+    DatasetCollection.from_files([path, path]).to_zarr(store)
+    assert DatasetCollection.from_zarr(store).base.no_data_value == (None,)
