@@ -6,7 +6,7 @@ permissions:
   contents: write
 
 # Performance benchmarks are not a build gate: shared GitHub runners are too noisy to compare
-# absolute milliseconds commit-to-commit (see benchmarks/README.md). They run on a nightly schedule
+# absolute milliseconds commit-to-commit (see tests/benchmarks/README.md). They run on a nightly schedule
 # (and on demand), upload the raw ``--benchmark-json`` as an artifact, and feed github-action-benchmark,
 # which publishes a trend chart under gh-pages `bench/` and @-mentions on a regression — without ever
 # failing the run.
@@ -37,7 +37,7 @@ jobs:
           version: v0.84.2
 
       - name: Run benchmarks and save results
-        # The ``benchmark`` task runs ``pytest benchmarks --benchmark-only``; extra args forward to
+        # The ``benchmark`` task runs ``pytest tests/benchmarks -m benchmark --benchmark-only``; extra args forward to
         # pytest-benchmark, so this also autosaves and writes the machine-readable JSON consumed by
         # the artifact below. ``--locked`` asserts the committed pixi.lock matches pyproject, matching
         # the ``--locked`` use in tests.yml, so the nightly numbers come from the locked environment.
