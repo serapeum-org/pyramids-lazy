@@ -555,7 +555,7 @@ def write_dataset_to_zarr(
     :class:`dask.delayed.Delayed` so calling `.compute()` finalizes
     everything atomically.
 
-    The `data` array is read with `ds.io.read_array(chunks=...)`, so it holds
+    The `data` array is read with `read_array(chunks=...)`, so it holds
     physical values: a CF-packed band is unpacked. The store has no channel for
     `scale_factor` / `add_offset`, so such a source is written materialised --
     `float64` values, and a no-data (`no_data_value`, `_FillValue` and the
@@ -571,7 +571,7 @@ def write_dataset_to_zarr(
         mode: Zarr open mode. `"w"` (default) writes fresh;
             `"a"` appends/updates.
         chunks: Chunk specification forwarded to
-            :meth:`Dataset.io.read_array`. `"auto"` (default) respects
+            `read_array`. `"auto"` (default) respects
             the on-disk block shape.
         storage_options: fsspec options for cloud stores.
         compressor: Zarr codec(s) for the `data` array. `"auto"` (default) keeps
