@@ -481,14 +481,13 @@ def _read_array_lazily(ds: Any, read_chunks: Any) -> Any:
     """Read `ds` as a chunked array, honouring a subclass that overrides ``read_array``.
 
     A plain ``Dataset`` is read through ``ds.io.read_array``: core 0.83.0 deprecated the flat
-    ``Dataset.read_array`` (pyramids-core#1647) and core 0.90.0 removed it (pyramids-core#1838). But
-    ``read_array`` is one of the few members ``NetCDF`` *overrides* rather than inherits -- its
-    signature takes a variable name first, and it resolves the variable's own source -- and that
-    override is neither deprecated nor removed. Routing a ``NetCDF`` variable through the ``io``
-    accessor would therefore reach the ``Dataset`` engine instead, which reopens an empty path and
-    fails the write (the regression this helper exists to prevent). So use the object's own method
-    only when its type overrides ``read_array``, and the accessor otherwise. Both lookups tolerate a
-    missing method, because the supported cores span the removal.
+    ``Dataset.read_array`` (pyramids-core#1647) and core 0.90.0 removed it (pyramids-core#1838). Both
+    lookups below tolerate the missing method, because the supported cores span the removal.
+
+    ``NetCDF`` *overrides* ``read_array``, and that override is neither deprecated nor removed. It is
+    preferred over the accessor because it refuses a root container with an error that points to
+    ``get_variable``, where the accessor fails with a bare ``IndexError``, and because the two can
+    chunk a variable differently when the file is opened in classic mode.
 
     Args:
         ds: The ``Dataset`` (or ``NetCDF`` variable) to read.

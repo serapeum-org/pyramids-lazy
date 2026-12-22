@@ -120,11 +120,21 @@ def test_dataset_to_zarr_with_and_without_flat_read_array(source_tif, tmp_path):
     ],
     ids=["2d", "3d", "4d"],
 )
-def test_netcdf_variable_to_zarr_uses_its_own_read_array(filename, variable, tmp_path):
-    """A NetCDF variable is written through its own ``read_array`` override (#108)."""
+def test_netcdf_variable_to_zarr_with_and_without_flat_read_array(
+    filename, variable, tmp_path
+):
+    """``io.to_zarr`` on a NetCDF variable stores its values on every supported core (#108)."""
     zarr = pytest.importorskip("zarr")
     store = str(tmp_path / "var.zarr")
     var = NetCDF.read_file(_NETCDF / filename).get_variable(variable)
     var.io.to_zarr(store)
     written = zarr.open_group(store, mode="r")["data"][...]
     np.testing.assert_array_equal(np.squeeze(written), np.squeeze(var.read_array()))
+
+
+@pytest.mark.usefixtures("flat_read_array")
+def test_netcdf_container_to_zarr_points_to_get_variable(tmp_path):
+    """A container is read through its own ``read_array``, whose error names ``get_variable``."""
+    container = NetCDF.read_file(_NETCDF / "cf__5v__1d4-4d1__y-asc.nc")
+    with pytest.raises(ValueError, match="get_variable"):
+        container.io.to_zarr(str(tmp_path / "container.zarr"))
