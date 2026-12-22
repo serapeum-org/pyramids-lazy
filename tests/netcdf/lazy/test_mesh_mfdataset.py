@@ -263,6 +263,34 @@ class TestEagerParity:
         lazy = open_mesh_mfdataset(str(paths[0])).compute()
         assert lazy["d"].n_time_steps == 1
 
+    @requires_dask
+    def test_a_run_of_several_files_names_no_source(self, tmp_path):
+        """A mesh stacked from different files names none of them (#111).
+
+        Naming the first one made `mesh.io.to_kerchunk` index that file alone. The value is spelled
+        out rather than read off the eager result, which only drops the name from
+        serapeum-org/pyramids-core#1874 on.
+        """
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
+
+        paths = [str(path) for path in _write_run(tmp_path, dated=True)]
+        lazy = open_mesh_mfdataset(paths, chunks="auto")
+        assert lazy.compute()._file_name is None
+        # `compute` clears the name on the result; the head it rebuilds from is left as it was.
+        assert lazy._head._file_name == paths[2]
+        assert lazy.compute()["d"].data[:, 0].tolist() == [2.0, 9.0, 10.0]
+
+    @requires_dask
+    @pytest.mark.parametrize("repeats", [1, 2])
+    def test_a_run_of_one_file_keeps_its_source(self, tmp_path, repeats):
+        """One file is still named, also when it is stacked with itself, as core's `concat` does."""
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
+
+        path = str(_write_run(tmp_path, dated=True)[0])
+        mesh = open_mesh_mfdataset([path] * repeats, chunks="auto").compute()
+        assert mesh._file_name == path
+        assert mesh["d"].n_time_steps == repeats
+
 
 class TestStaticVariables:
     """A static variable is carried from the head file unchanged, exactly as concat does."""
