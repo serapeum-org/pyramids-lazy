@@ -555,7 +555,7 @@ def write_dataset_to_zarr(
     """Serialise `ds` to a Zarr store.
 
     Writes the `(bands, rows, cols)` dask array to `<store>/data`
-    and persists the pyramids geobox metadata as attributes on both
+    (a 4-D NetCDF variable keeps its four dimensions) and persists the pyramids geobox metadata as attributes on both
     the root group and the array. On `compute=False` the data write
     and the attribute write are bundled into a single
     :class:`dask.delayed.Delayed` so calling `.compute()` finalizes
