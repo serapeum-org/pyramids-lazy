@@ -1822,10 +1822,11 @@ def _declared_needs(job_id: str) -> list[str]:
 class TestEveryJobReadingTheResolvedRefDeclaresIt:
     """An undeclared `needs` renders the expression EMPTY rather than failing.
 
-    `actions/checkout` then falls back to `github.ref`. That is the same ref on a push or a pull
-    request, which is why this went unnoticed -- but on the release path `github.ref` is the
-    default branch while the wheel is built from the `release/auto-*` branch carrying the version
-    bump, so `verify.py` would have run from a different tree than the wheel it was verifying.
+    `actions/checkout` then falls back to the triggering event's own ref and commit. That is the
+    right tree on a push or a pull request, which is why this went unnoticed -- but on the release
+    path it is the default branch while the wheel is built from the `release/auto-*` branch
+    carrying the version bump, so `verify.py` would have run from a different tree than the wheel
+    it was verifying.
     `report`'s `needs.resolve-ref.result != 'skipped'` was likewise reading null, making the guard
     a no-op.
 

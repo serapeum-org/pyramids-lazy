@@ -327,11 +327,11 @@ jobs:
 
   # Every verify job checks out `needs.resolve-ref.outputs.ref` and so declares resolve-ref,
   # even though build-linux-wheels already depends on it: an undeclared need renders the
-  # expression EMPTY rather than failing, and checkout then falls back to github.ref. That is
-  # the same ref on a push or a pull request, but on the release path github.ref is the default
-  # branch while the wheel is built from the release/auto-* branch carrying the version bump --
-  # so verify.py WOULD HAVE RUN from a different tree than the wheel it was verifying. Latent, not
-  # historical: this workflow has never run on a workflow_run event (every run so far is a push,
+  # expression EMPTY rather than failing, and checkout then falls back to the triggering event's
+  # own ref and commit. That is the right tree on a push or a pull request, but on the release
+  # path it is the default branch while the wheel is built from the release/auto-* branch carrying
+  # the version bump -- so verify.py WOULD HAVE RUN from a different tree than the wheel it was
+  # verifying. Latent, not historical: this workflow has never run on a workflow_run event (every run so far is a push,
   # a pull_request or a workflow_dispatch), and 0.1.0/0.1.1/0.2.0 all predate it, so no published
   # wheel was verified against the wrong tree. The first release through this arm would have been.
   verify-debian12:
