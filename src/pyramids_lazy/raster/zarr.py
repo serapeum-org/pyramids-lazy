@@ -523,19 +523,18 @@ def _build_dask_array(ds: Dataset, chunks: Any) -> Any:
     import_dask(_DASK_MISSING)
     import dask.array as da
 
-    if chunks in (None, "auto"):
-        read_chunks: Any = "auto"
-    else:
-        read_chunks = (
-            chunks[-2:] if isinstance(chunks, tuple) and len(chunks) == 3 else chunks
-        )
+    is_band_tuple = isinstance(chunks, tuple) and len(chunks) == 3
+    read_chunks: Any = "auto" if chunks is None else chunks
+    if is_band_tuple:
+        # The read takes one entry per axis, and a single band can come back without a band axis.
+        read_chunks = chunks[-_read_array_lazily(ds, "auto").ndim :]
 
     arr = _read_array_lazily(ds, read_chunks)
     if not is_lazy(arr):
         arr = da.from_array(np.asarray(arr), chunks="auto")
     if arr.ndim == 2:
         arr = arr.reshape((1, *arr.shape))
-    if isinstance(chunks, tuple) and len(chunks) == 3:
+    if is_band_tuple:
         arr = arr.rechunk(chunks)
     return arr
 
@@ -578,9 +577,10 @@ def write_dataset_to_zarr(
         mode: Zarr open mode. `"w"` (default) replaces the raster already in the
             store, including its overview levels, and keeps any other array;
             `"a"` raises if the store already has a `data` array.
-        chunks: Chunk specification forwarded to
-            `read_array`. `"auto"` (default) respects
-            the on-disk block shape.
+        chunks: Chunk shape of the `data` array. A `(bands, rows, cols)` tuple
+            works for any source except a 4-D NetCDF variable. `"auto"`
+            (default) respects the on-disk block shape; any other form is
+            forwarded to `read_array`.
         storage_options: fsspec options for cloud stores.
         compressor: Zarr codec(s) for the `data` array. `"auto"` (default) keeps
             zarr's default codec; pass a zarr-v3 codec / list to override, or
