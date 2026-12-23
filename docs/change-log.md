@@ -1,3 +1,11 @@
+## 0.7.0 (2026-12-23)
+
+### Fix
+
+- **zarr**: read 4-D NetCDF stores as bands and write classic-mode files (#115)
+- **zarr**: write a Dataset to Zarr when core has no flat read_array (#109)
+- **mesh**: name no source file on a mesh stacked from several files (#113)
+
 ## 0.6.0 (2026-12-16)
 
 ### Feat
