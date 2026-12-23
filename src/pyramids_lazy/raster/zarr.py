@@ -575,8 +575,9 @@ def write_dataset_to_zarr(
         compute: `True` (default) triggers the write immediately and
             returns `None`. `False` returns a
             :class:`dask.delayed.Delayed`.
-        mode: Zarr open mode. `"w"` (default) writes fresh;
-            `"a"` appends/updates.
+        mode: Zarr open mode. `"w"` (default) replaces the raster already in the
+            store, including its overview levels, and keeps any other array;
+            `"a"` raises if the store already has a `data` array.
         chunks: Chunk specification forwarded to
             `read_array`. `"auto"` (default) respects
             the on-disk block shape.
@@ -789,6 +790,58 @@ def _write_overview_levels(
         zarr.consolidate_metadata(resolved_store)
 
 
+def drop_replaced_metadata(resolved_store: Any) -> None:
+    """Remove what a store still records about the raster or cube just overwritten.
+
+    Overwriting replaces only the `data` array. Three things of the old one stay behind:
+
+    - The consolidated metadata, zarr's cached copy of every array's metadata. The
+      finalize step opens the group through it, so saving the attributes would also put
+      the old shape, dtype, chunks, codec and `fill_value` back on the new array.
+    - The `data_<factor>` overview levels, which would be read as levels of the new
+      raster. They are recognised by the `overview_factor` attribute that every release
+      writes, so other arrays in the group are kept whatever their name.
+    - A cube's `time_length` and `pyramids_file_list`, which only a cube write replaces.
+      `DatasetCollection.from_zarr` trusts `time_length` over the shape of the array.
+
+    Call it after the `data` array is written and before its metadata is finalized.
+
+    Args:
+        resolved_store: The store, as returned by `_resolve_store`.
+
+    Examples:
+        - An overview level is removed, another array in the group is kept:
+            ```python
+            >>> import zarr
+            >>> from pyramids_lazy.raster.zarr import drop_replaced_metadata
+            >>> store = zarr.storage.MemoryStore()
+            >>> root = zarr.create_group(store)
+            >>> level = root.create_array("data_2", shape=(1, 4, 4), dtype="float32")
+            >>> level.attrs["overview_factor"] = 2
+            >>> quality = root.create_array("data_quality", shape=(4,), dtype="int16")
+            >>> drop_replaced_metadata(store)
+            >>> sorted(zarr.open_group(store, mode="r").array_keys())
+            ['data_quality']
+
+            ```
+    """
+    zarr = _require_zarr()
+    root = zarr.open_group(resolved_store, mode="a", use_consolidated=False)
+    levels = [name for name, array in root.arrays() if "overview_factor" in array.attrs]
+    for name in levels:
+        del root[name]
+    stale = {"time_length", "pyramids_file_list"}
+    if levels:
+        stale.add("multiscales")
+    # `put`, not `del`: zarr 3.0.5 silently keeps a deleted attribute.
+    root.attrs.put({key: val for key, val in root.attrs.items() if key not in stale})
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", message="Consolidated metadata is currently not part"
+        )
+        zarr.consolidate_metadata(resolved_store)
+
+
 def _finalize_metadata(resolved_store: Any, metadata: dict[str, Any]) -> None:
     """Write the geobox + pyramids attrs onto a freshly-written Zarr store.
 
@@ -797,7 +850,7 @@ def _finalize_metadata(resolved_store: Any, metadata: dict[str, Any]) -> None:
     1-D ``x`` / ``y`` coords so the store is auto-georeferenced by standard
     GeoZarr readers.
     """
-    _require_zarr()
+    drop_replaced_metadata(resolved_store)
     _, rows, cols = (int(v) for v in metadata["shape"])
     finalize_zarr_metadata(
         resolved_store,

@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-pytest.importorskip("zarr")
+zarr = pytest.importorskip("zarr")
 pytest.importorskip("dask")
 
 from pyramids.dataset import (  # noqa: E402
@@ -230,3 +230,80 @@ def test_collection_cube_without_a_no_data_value_stays_without_one(tmp_path):
     store = str(tmp_path / "plain.zarr")
     DatasetCollection.from_files([path, path]).to_zarr(store)
     assert DatasetCollection.from_zarr(store).base.no_data_value == (None,)
+
+
+@pytest.fixture
+def raster(tmp_path):
+    """Build a file-backed ``size`` x ``size`` raster filled with ``value``."""
+
+    def _build(size, value, *, dtype="float32", no_data=-9999.0):
+        path = str(tmp_path / f"{size}-{value}-{dtype}.tif")
+        Dataset.from_array(
+            np.full((size, size), value, dtype=dtype),
+            no_data_value=no_data,
+            geo_ref=GeoReference(top_left_corner=(0.0, 16.0), cell_size=1.0, epsg=4326),
+        ).io.to_file(path)
+        return Dataset.read_file(path)
+
+    return _build
+
+
+@pytest.mark.parametrize("compute", [True, False])
+@pytest.mark.parametrize(
+    "first, second, first_kwargs, second_kwargs",
+    [
+        ((8, 1), (16, 2), {"chunks": (1, 4, 4)}, {"chunks": (1, 4, 4)}),
+        ((16, 1), (8, 2), {"chunks": (1, 4, 4)}, {"chunks": (1, 4, 4)}),
+        ((8, 1), (16, 2), {}, {}),
+        ((8, 1), (8, 2), {"chunks": (1, 4, 4)}, {"chunks": (1, 8, 8)}),
+        ((8, 1), (8, 2), {}, {"compressor": None}),
+    ],
+    ids=["larger", "smaller", "larger-auto-chunks", "chunks", "compressor"],
+)
+def test_overwriting_a_store_stores_the_second_raster(
+    raster, tmp_path, first, second, first_kwargs, second_kwargs, compute
+):
+    """The replaced array's shape, chunks and codec are not put back (#118)."""
+    store = str(tmp_path / "ds.zarr")
+    raster(*first).io.to_zarr(store, **first_kwargs)
+    source = raster(*second)
+
+    delayed = source.io.to_zarr(store, compute=compute, **second_kwargs)
+    if not compute:
+        delayed.compute()
+
+    recovered = Dataset.from_zarr(store)
+    np.testing.assert_array_equal(recovered.io.read_array(), source.io.read_array())
+
+
+def test_overwriting_a_store_replaces_its_type_and_no_data_value(raster, tmp_path):
+    """The second raster's dtype is stored, without the first one's no-data (#118)."""
+    store = str(tmp_path / "ds.zarr")
+    raster(8, 1).io.to_zarr(store)
+    raster(8, 2, dtype="int16", no_data=None).io.to_zarr(store)
+
+    data = zarr.open_group(store, mode="r")["data"]
+    assert data.dtype == np.dtype("int16")
+    assert data.fill_value == 0
+    assert "_FillValue" not in data.attrs
+    assert (Dataset.from_zarr(store).io.read_array() == 2).all()
+
+
+def test_overwriting_a_store_drops_its_old_overviews(raster, tmp_path):
+    """Levels of the replaced raster go, other arrays in the group stay (#118)."""
+    store = str(tmp_path / "ds.zarr")
+    raster(8, 1).io.to_zarr(store, overview_factors=[2, 4])
+    group = zarr.open_group(store, mode="a", use_consolidated=False)
+    group.create_array("data_quality", shape=(3,), dtype="i4")
+
+    raster(8, 2).io.to_zarr(store, overview_factors=[2])
+    assert (Dataset.from_zarr(store, level=2).io.read_array() == 2).all()
+    with pytest.raises(KeyError, match="overview level 4"):
+        Dataset.from_zarr(store, level=4)
+
+    raster(8, 3).io.to_zarr(store)
+    with pytest.raises(KeyError, match="overview level 2"):
+        Dataset.from_zarr(store, level=2)
+    group = zarr.open_group(store, mode="r")
+    assert "multiscales" not in group.attrs
+    assert "data_quality" in group
