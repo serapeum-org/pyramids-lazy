@@ -499,6 +499,9 @@ class LazyMeshDataset:
         joined ``time_values`` coordinate; static variables come from the head file unchanged. (For
         a single file the eager path returns the head dataset itself; this rebuilds an equal one.)
 
+        When a file has no time stamps, or one file's are dates and another's plain numbers, the result
+        carries no ``time_values``, and none of the units or calendar that went with them.
+
         The result names its source file only when the whole run came from one file. Stacked from
         several it names none, so ``mesh.io.to_kerchunk`` refuses it rather than index the first.
 
