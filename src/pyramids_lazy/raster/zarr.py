@@ -830,10 +830,11 @@ def drop_replaced_metadata(resolved_store: Any) -> None:
     levels = [name for name, array in root.arrays() if "overview_factor" in array.attrs]
     for name in levels:
         del root[name]
+    stale = {"time_length", "pyramids_file_list"}
     if levels:
-        root.attrs.pop("multiscales", None)
-    root.attrs.pop("time_length", None)
-    root.attrs.pop("pyramids_file_list", None)
+        stale.add("multiscales")
+    # `put`, not `del`: zarr 3.0.5 silently keeps a deleted attribute.
+    root.attrs.put({key: val for key, val in root.attrs.items() if key not in stale})
     with warnings.catch_warnings():
         warnings.filterwarnings(
             "ignore", message="Consolidated metadata is currently not part"
