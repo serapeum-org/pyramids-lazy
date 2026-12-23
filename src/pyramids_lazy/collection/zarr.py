@@ -32,6 +32,7 @@ from pyramids.lazy_support import (
 )
 
 from pyramids_lazy._bootstrap.optional import lazy_hint
+from pyramids_lazy.raster.zarr import drop_replaced_metadata
 
 
 def _finalize_collection_metadata(resolved_store: Any, meta: Any, files: list) -> None:
@@ -41,6 +42,7 @@ def _finalize_collection_metadata(resolved_store: Any, meta: Any, files: list) -
     ``GeoTransform``, ``epsg``, ``nodata``, ``band_names``, ``time_length`` + a pyramids version
     marker on the ``data`` array + root group.
     """
+    drop_replaced_metadata(resolved_store)
     finalize_zarr_metadata(
         resolved_store,
         root_attrs={

@@ -8,7 +8,7 @@ round-trip a multi-timestep cube and preserve its geobox and time length.
 import numpy as np
 import pytest
 
-pytest.importorskip("zarr")
+zarr = pytest.importorskip("zarr")
 pytest.importorskip("dask")
 
 from pyramids.dataset import Dataset, DatasetCollection, GeoReference  # noqa: E402
@@ -81,3 +81,50 @@ def test_collection_zarr_deferred_write_returns_delayed(three_files_ramp, tmp_pa
         DatasetCollection, store, storage_options=None
     )
     assert recovered.time_length == 3
+
+
+@pytest.mark.parametrize("compute", [True, False])
+@pytest.mark.parametrize(
+    "first, second",
+    [((2, 8), (2, 16)), ((2, 16), (2, 8)), ((2, 8), (3, 8))],
+    ids=["larger", "smaller", "more-timesteps"],
+)
+def test_overwriting_a_cube_stores_the_second_cube(tmp_path, first, second, compute):
+    """A cube of another size replaces the stored one completely (#118)."""
+
+    def _cube(steps, size, start):
+        paths = []
+        for step in range(steps):
+            path = str(tmp_path / f"{size}-{start + step}.tif")
+            Dataset.from_array(
+                np.full((size, size), start + step, dtype="float32"),
+                geo_ref=GeoReference(
+                    top_left_corner=(0.0, 16.0), cell_size=1.0, epsg=4326
+                ),
+            ).io.to_file(path)
+            paths.append(path)
+        return DatasetCollection.from_files(paths)
+
+    store = str(tmp_path / "cube.zarr")
+    _cube(*first, start=1).to_zarr(store)
+    source = _cube(*second, start=10)
+
+    delayed = source.to_zarr(store, compute=compute)
+    if not compute:
+        delayed.compute()
+
+    recovered = DatasetCollection.from_zarr(store)
+    np.testing.assert_array_equal(np.asarray(recovered.data), np.asarray(source.data))
+
+
+def test_a_cube_replaces_a_raster_with_overviews(three_files_ramp, tmp_path):
+    """The raster's shape and overview levels do not survive the cube write (#118)."""
+    store = str(tmp_path / "ds.zarr")
+    Dataset.read_file(three_files_ramp[0]).io.to_zarr(store, overview_factors=[2])
+    source = DatasetCollection.from_files(three_files_ramp)
+
+    source.to_zarr(store)
+
+    recovered = DatasetCollection.from_zarr(store)
+    np.testing.assert_array_equal(np.asarray(recovered.data), np.asarray(source.data))
+    assert "data_2" not in zarr.open_group(store, mode="r")
