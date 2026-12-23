@@ -178,6 +178,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_BRANCH: ${{ inputs.branch }}
           REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
@@ -190,7 +191,10 @@ jobs:
             # "A branch or tag with the name '<n>/merge' could not be found" -- every build job
             # dies at step one. Qualify it to the merge ref the PR event actually points at.
             pull_request) REF="refs/pull/${PR_NUMBER}/merge" ;;
-            *) REF="$REF_NAME" ;;
+            # A push is pinned to its commit, not to the branch name: every job checks this ref out
+            # when it starts, so a branch name gives a job that waited for a runner whatever was
+            # merged meanwhile, and it tests this run's wheel with a newer commit's tests.
+            *) REF="$COMMIT_SHA" ;;
           esac
           echo "resolved ref: ${REF}"
           echo "ref=${REF}" >> "$GITHUB_OUTPUT"

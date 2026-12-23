@@ -119,6 +119,10 @@ _ARM_HEADER = re.compile(
 # whatever future event reaches the catch-all `*` arm.
 _CATCH_ALL_EVENTS = {"schedule"}
 
+# The commit behind a simulated event. It differs from every branch name used here, so a test
+# expecting it fails if the step hands out the branch instead.
+_EVENT_SHA = "01935a6" + "0" * 33
+
 _EVENT_CASES: dict[str, tuple[dict[str, str], str]] = {
     "workflow_run": ({"github.event_name": "workflow_run"}, "release/auto-1-1"),
     "workflow_dispatch": (
@@ -137,7 +141,14 @@ _EVENT_CASES: dict[str, tuple[dict[str, str], str]] = {
         },
         "refs/pull/54/merge",
     ),
-    "schedule": ({"github.event_name": "schedule", "github.ref_name": "main"}, "main"),
+    "schedule": (
+        {
+            "github.event_name": "schedule",
+            "github.ref_name": "main",
+            "github.sha": _EVENT_SHA,
+        },
+        _EVENT_SHA,
+    ),
 }
 
 
@@ -455,8 +466,8 @@ def _checkout_can_resolve(ref: str) -> bool:
     It does NOT model whether the job ultimately succeeds. `refs/notes/x`,
     `refs/remotes/origin/main` and even `refs/` all answer True here and would reach checkout's
     bare-`REFS/` branch and then fail to fetch. None of them can reach this helper: the only values
-    the step produces are `refs/pull/<n>/merge`, a branch name, and the release-ref artifact's
-    contents.
+    the step produces are `refs/pull/<n>/merge`, a commit SHA, a branch name, and the release-ref
+    artifact's contents.
 
     Args:
         ref: The value passed to the action's `ref:` input.
@@ -739,8 +750,8 @@ class TestTheResolvedRefIsCheckoutable:
         assert resolved == f"refs/pull/{number}/merge"
         assert _checkout_can_resolve(resolved)
 
-    def test_a_push_still_resolves_to_the_branch_name(self, tmp_path):
-        """Unqualified is correct here: `origin/main` exists, so checkout resolves it.
+    def test_a_push_resolves_to_the_pushed_commit(self, tmp_path):
+        """A push is pinned to its commit, so every job of the run checks out the same tree.
 
         Args:
             tmp_path: Working directory for the step, from pytest.
@@ -748,16 +759,20 @@ class TestTheResolvedRefIsCheckoutable:
         Test scenario:
             A `push` event, which has no arm of its own -- the step's arms are `workflow_run`,
             `workflow_dispatch`, `pull_request` and `*`, so a push reaches the catch-all and
-            takes `github.ref_name`. The ref it yields is therefore the same one
-            `test_an_unrecognised_event_falls_back_to_the_triggering_ref` asserts, reached by the
-            same arm; this test names the trigger that actually relies on it.
+            takes `github.sha`. It used to take `github.ref_name`, and each job then checked out
+            whatever `main` was when that job started: run 51343782525 built its wheel from
+            `01935a6` and, after two more merges, ran the macOS suite from `7a91eb9` against it.
         """
         resolved = _resolve_ref(
-            {"github.event_name": "push", "github.ref_name": "main"},
+            {
+                "github.event_name": "push",
+                "github.ref_name": "main",
+                "github.sha": _EVENT_SHA,
+            },
             tmp_path,
         )
 
-        assert resolved == "main"
+        assert resolved == _EVENT_SHA
 
     def test_a_dispatch_prefers_the_requested_branch(self, tmp_path):
         """`inputs.branch || github.ref_name` -- the manual pre-merge build path.
@@ -1053,10 +1068,10 @@ class TestTheModelsRefuseWhatTheyCannotRepresent:
             this workflow reachable by a pull request from a fork -- so "every interpolated field
             is one an outsider cannot set" became load-bearing and untested. It holds today:
             `github.event.pull_request.number` is numeric, `github.ref_name` on a pull request is
-            `<n>/merge` derived from that number, and `inputs.branch` needs write access to
-            dispatch. `github.head_ref` -- the fork's own branch name, free text chosen by the PR
-            author -- is deliberately not used, and this test is what fails if an arm added later
-            reaches for it.
+            `<n>/merge` derived from that number, `github.sha` is a commit hash, and
+            `inputs.branch` needs write access to dispatch. `github.head_ref` -- the fork's own
+            branch name, free text chosen by the PR author -- is deliberately not used, and this
+            test is what fails if an arm added later reaches for it.
 
             The expressions now live in the step's `env:` block rather than in `run:`, so the
             scan covers both. Reading only `run:` made this guard pass on an empty set -- a
@@ -1065,6 +1080,7 @@ class TestTheModelsRefuseWhatTheyCannotRepresent:
         trusted = {
             "github.event_name",
             "github.ref_name",
+            "github.sha",
             "inputs.branch",
             "github.event.pull_request.number",
         }
@@ -1085,9 +1101,9 @@ class TestTheModelsRefuseWhatTheyCannotRepresent:
         """The guard above is only useful if the step itself stays inside the modelled grammar.
 
         Test scenario:
-            The step currently carries four expressions -- `github.event_name`, `inputs.branch`,
-            `github.ref_name` and `github.event.pull_request.number` -- four bare lookups, all
-            inside the grammar. They arrive through the step's `env:` block rather than `${{ }}`
+            The step currently carries five expressions -- `github.event_name`, `inputs.branch`,
+            `github.ref_name`, `github.sha` and `github.event.pull_request.number` -- all bare
+            lookups inside the grammar. They arrive through the step's `env:` block rather than `${{ }}`
             inside `run:`, which is why the scan reads both; `_substitute` still refuses anything
             richer, so `env:` is not a way around the model. An expression added outside the
             grammar fails here rather than being silently approximated by every test that runs
@@ -1377,8 +1393,8 @@ class TestTheResolveStepFailsLoudlyRatherThanResolvingNothing:
             f"a failing step must write no usable ref, got {written}"
         )
 
-    def test_an_unrecognised_event_falls_back_to_the_triggering_ref(self, tmp_path):
-        """The `*)` arm: a future trigger resolves to its own ref rather than to nothing.
+    def test_an_unrecognised_event_falls_back_to_the_triggering_commit(self, tmp_path):
+        """The `*)` arm: a future trigger resolves to its own commit rather than to nothing.
 
         Args:
             tmp_path: Working directory for the step, from pytest.
@@ -1390,10 +1406,15 @@ class TestTheResolveStepFailsLoudlyRatherThanResolvingNothing:
             Deliberately overlaps the `schedule` row of `_EVENT_CASES`, which stands in for `*`.
         """
         resolved = _resolve_ref(
-            {"github.event_name": "schedule", "github.ref_name": "main"}, tmp_path
+            {
+                "github.event_name": "schedule",
+                "github.ref_name": "main",
+                "github.sha": _EVENT_SHA,
+            },
+            tmp_path,
         )
 
-        assert resolved == "main"
+        assert resolved == _EVENT_SHA
 
 
 @requires_bash
