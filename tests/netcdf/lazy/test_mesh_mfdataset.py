@@ -192,13 +192,13 @@ class TestEagerParity:
 
     @requires_dask
     def test_joined_time_values_match_eager(self, tmp_path):
-        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import _time_stamps, open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         pattern = str(tmp_path / "run_*.nc")
         eager = MeshDataset.open_mfdataset(pattern)
         lazy = open_mesh_mfdataset(pattern).compute()
-        assert lazy.time_values == eager.time_values
+        assert _time_stamps(lazy) == _time_stamps(eager)
         assert lazy["d"].n_time_steps == 3
 
     @requires_dask
@@ -515,6 +515,32 @@ class TestBackendForwarding:
         from pyramids_lazy import LazyMeshDataset, backend
 
         assert backend.lazy_mesh_type() is LazyMeshDataset
+
+
+class _MeshWithBothNames:
+    """A mesh of a core that renamed `time_values`, where reading the old name warns."""
+
+    time_stamp = ["stamp"]
+
+    @property
+    def time_values(self):
+        raise AssertionError("the deprecated name must not be read")
+
+
+class _MeshWithOldName:
+    """A mesh of a core up to 0.90.0, which has only `time_values`."""
+
+    time_values = ["stamp"]
+
+
+class TestTimeStamps:
+    """The stamps are read under the name the installed core gives them."""
+
+    @pytest.mark.parametrize("mesh", [_MeshWithBothNames(), _MeshWithOldName()])
+    def test_reads_time_stamp_when_core_has_it(self, mesh):
+        from pyramids_lazy.mesh.mfdataset import _time_stamps
+
+        assert _time_stamps(mesh) == ["stamp"]
 
 
 class TestTimeCoordinateJoin:

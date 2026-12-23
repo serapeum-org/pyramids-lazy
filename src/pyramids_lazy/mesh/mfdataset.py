@@ -64,7 +64,7 @@ _LAZY_IMPORT_ERROR = lazy_hint(
 
 # Replicated from `pyramids.netcdf.ugrid.dataset` so the lazy sort matches the eager
 # `MeshDataset.open_mfdataset` exactly (issue #1378 / pyramids-core#1458). These are read off the
-# public `MeshDataset` surface (`time_values`, variable `attributes`); the private constants and
+# public `MeshDataset` surface (`time_stamp`, variable `attributes`); the private constants and
 # the stamp-ordering rule are mirrored here rather than imported, to keep this module off core's
 # internal `dataset` module (the lazy layer reaches core through its public classes + the
 # `pyramids.lazy_support` facade, never a private module).
@@ -177,6 +177,22 @@ def _resolve_mesh_paths(paths: str | Path | list) -> list:
     return resolved
 
 
+def _time_stamps(dataset: MeshDataset) -> list | None:
+    """Read a mesh's parsed time stamps under the name the installed core gives them.
+
+    Core renamed ``MeshDataset.time_values`` to ``time_stamp`` after 0.90.0 and deprecated the old
+    name. The fallback can go once the ``pyramids-core`` floor has ``time_stamp``.
+
+    Args:
+        dataset: The mesh to read.
+
+    Returns:
+        list | None: The stamps, or ``None`` when no variable carries a time dimension.
+    """
+    name = "time_stamp" if hasattr(type(dataset), "time_stamp") else "time_values"
+    return getattr(dataset, name)
+
+
 def _sort_dated(datasets: list) -> list:
     """Order the **dated** datasets among themselves, leaving undated ones in place.
 
@@ -194,7 +210,7 @@ def _sort_dated(datasets: list) -> list:
     dated_slots = [
         index
         for index, dataset in enumerate(datasets)
-        if dataset.time_values
+        if _time_stamps(dataset)
         and any(
             _TIME_UNITS_ATTR in var.attributes
             for var in dataset._data_variables.values()
@@ -203,7 +219,7 @@ def _sort_dated(datasets: list) -> list:
 
     def first_stamp(dataset: MeshDataset) -> tuple:
         """The sort key of a dated dataset: its earliest stamp."""
-        stamps = dataset.time_values
+        stamps = _time_stamps(dataset)
         assert stamps is not None  # dated_slots holds only non-empty-time datasets
         return _stamp_order(stamps[0])
 
