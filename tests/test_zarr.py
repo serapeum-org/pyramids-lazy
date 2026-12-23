@@ -307,3 +307,39 @@ def test_overwriting_a_store_drops_its_old_overviews(raster, tmp_path):
     group = zarr.open_group(store, mode="r")
     assert "multiscales" not in group.attrs
     assert "data_quality" in group
+
+
+@pytest.mark.parametrize(
+    "bands, chunks", [(1, (1, 4, 4)), (3, (1, 4, 4)), (3, (2, 4, 4))]
+)
+def test_to_zarr_applies_a_band_chunk_tuple_to_a_geotiff(tmp_path, bands, chunks):
+    """A `(bands, rows, cols)` tuple sets the stored chunks whatever the number of bands (#116)."""
+    values = np.arange(bands * 64, dtype="float32").reshape(bands, 8, 8)
+    tif, store = tmp_path / "src.tif", str(tmp_path / "ds.zarr")
+    Dataset.from_array(
+        values if bands > 1 else values[0],
+        geo_ref=GeoReference(top_left_corner=(0.0, 8.0), cell_size=1.0, epsg=4326),
+        path=str(tif),
+    ).close()
+
+    Dataset.read_file(str(tif)).io.to_zarr(store, chunks=chunks)
+
+    data = zarr.open_group(store, mode="r")["data"]
+    assert data.chunks == chunks
+    np.testing.assert_array_equal(data[:], values)
+
+
+@pytest.mark.parametrize("name", ["area", "tas"])
+def test_to_zarr_applies_a_band_chunk_tuple_to_a_netcdf_variable(tmp_path, name):
+    """The same tuple works with a time axis (`tas`) and without one (`area`) (#116)."""
+    container = NetCDF.read_file(_NETCDF / "cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
+    variable = container.get_variable(name)
+    store = str(tmp_path / "ds.zarr")
+
+    variable.io.to_zarr(store, chunks=(1, 32, 64))
+
+    data = zarr.open_group(store, mode="r")["data"]
+    assert data.chunks == (1, 32, 64)
+    np.testing.assert_array_equal(
+        data[:].reshape(128, 256), variable.read_array().squeeze()
+    )
