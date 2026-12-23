@@ -1,3 +1,9 @@
+## 0.7.1 (2026-12-23)
+
+### Fix
+
+- **zarr**: drop the replaced raster's metadata when overwriting a store (#119)
+
 ## 0.7.0 (2026-12-23)
 
 ### Fix
