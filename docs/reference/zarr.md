@@ -23,6 +23,11 @@ A 4-D variable such as `(time, level, y, x)` is stored with its four dimensions.
 it as bands, and `DatasetCollection.from_zarr` returns all four dimensions. `Dataset.read_file` refuses such a
 store and points to `DatasetCollection.from_zarr`.
 
+## Writing to an existing store
+
+With the default `mode="w"`, writing to a path that already holds a store replaces its raster or cube, including the
+overview levels. Any other array in the store is kept.
+
 ## The only fully-parallel raster write
 
 Zarr is the one raster output format where pyramids can write in parallel: each dask chunk lands in

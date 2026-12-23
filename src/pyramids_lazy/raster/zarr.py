@@ -806,6 +806,22 @@ def drop_replaced_metadata(resolved_store: Any) -> None:
 
     Args:
         resolved_store: The store, as returned by `_resolve_store`.
+
+    Examples:
+        - An overview level is removed, another array in the group is kept:
+            ```python
+            >>> import zarr
+            >>> from pyramids_lazy.raster.zarr import drop_replaced_metadata
+            >>> store = zarr.storage.MemoryStore()
+            >>> root = zarr.create_group(store)
+            >>> level = root.create_array("data_2", shape=(1, 4, 4), dtype="float32")
+            >>> level.attrs["overview_factor"] = 2
+            >>> quality = root.create_array("data_quality", shape=(4,), dtype="int16")
+            >>> drop_replaced_metadata(store)
+            >>> sorted(zarr.open_group(store, mode="r").array_keys())
+            ['data_quality']
+
+            ```
     """
     zarr = _require_zarr()
     root = zarr.open_group(resolved_store, mode="a", use_consolidated=False)
