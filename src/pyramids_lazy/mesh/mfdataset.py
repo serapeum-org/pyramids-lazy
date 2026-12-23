@@ -34,16 +34,18 @@ Coupling note: this reaches core only through the *public* :class:`MeshDataset` 
 ``_mfdataset`` reaches ``NetCDF``), but then drives it through private members that are **not** on the
 versioned ``pyramids.lazy_support`` facade -- ``_data_variables``, ``_file_name``,
 :meth:`MeshDataset._assert_same_topology`, :meth:`MeshDataset._rebuild`, and the hand-mirrored
-``_TIME_UNITS_ATTR``. These are exactly what core's own ``concat`` / ``open_mfdataset`` use, so they
-are de-facto stable, but a core rename would break this plugin with no ``LAZY_SUPPORT_API_VERSION``
-guard to catch it at import. Graduating them onto the facade is tracked as follow-up; the parity
-tests (whose fixtures stamp files with core's own ``TIME_UNITS_ATTR``) would fail loudly on a drift.
+``_TIME_UNITS_ATTR`` / ``_TIME_CALENDAR_ATTR``. These are exactly what core's own ``concat`` /
+``open_mfdataset`` use, so they are de-facto stable, but a core rename would break this plugin with
+no ``LAZY_SUPPORT_API_VERSION`` guard to catch it at import. Graduating them onto the facade is
+tracked as follow-up; the parity tests (whose fixtures stamp files with core's own
+``TIME_UNITS_ATTR``) would fail loudly on a drift.
 """
 
 from __future__ import annotations
 
 import glob
 import warnings
+from numbers import Real
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -62,11 +64,12 @@ _LAZY_IMPORT_ERROR = lazy_hint(
 
 # Replicated from `pyramids.netcdf.ugrid.dataset` so the lazy sort matches the eager
 # `MeshDataset.open_mfdataset` exactly (issue #1378 / pyramids-core#1458). These are read off the
-# public `MeshDataset` surface (`time_values`, variable `attributes`); the one private constant and
+# public `MeshDataset` surface (`time_values`, variable `attributes`); the private constants and
 # the stamp-ordering rule are mirrored here rather than imported, to keep this module off core's
 # internal `dataset` module (the lazy layer reaches core through its public classes + the
 # `pyramids.lazy_support` facade, never a private module).
 _TIME_UNITS_ATTR = "time_units"
+_TIME_CALENDAR_ATTR = "calendar"
 
 
 def _stamp_order(stamp: Any) -> tuple:
@@ -262,7 +265,8 @@ def _build_lazy_variables(
 
     Returns:
         tuple: ``(var_arrays, joined_time_values)`` -- the temporal variables' dask arrays keyed by
-        name, and their joined ``time_values`` lists (``None`` when a part carried no coordinate).
+        name, and their joined ``time_values`` lists (``None`` when a part carried no coordinate, or
+        when one part's plain numbers meet another's dates).
 
     Raises:
         ImportError: When ``dask`` is not installed.
@@ -291,6 +295,7 @@ def _build_lazy_variables(
         axis = var.time_axis_index
         blocks = []
         times: list = []
+        is_number: set[bool] = set()
         has_times = True
         for part in parts:
             part_var = part._data_variables[name]
@@ -320,11 +325,13 @@ def _build_lazy_variables(
                 has_times = False
             else:
                 times.extend(list(part_times))
+                is_number.update(isinstance(stamp, Real) for stamp in part_times)
         stacked = da.concatenate(blocks, axis=axis)
         if chunks is not None:
             stacked = stacked.rechunk(chunks)
         var_arrays[name] = stacked
-        joined_time_values[name] = times if has_times else None
+        # A file without CF time units has plain numbers for stamps; no axis holds them and dates.
+        joined_time_values[name] = times if has_times and len(is_number) < 2 else None
     return var_arrays, joined_time_values
 
 
@@ -393,7 +400,7 @@ class LazyMeshDataset:
             var_arrays: One :class:`dask.array.Array` per temporal variable, keyed by name, each
                 already concatenated along its time axis across the run.
             joined_time_values: The joined ``time_values`` coordinate per temporal variable
-                (``None`` when some file carried no coordinate), applied at :meth:`compute`.
+                (``None`` when the files share no one coordinate), applied at :meth:`compute`.
             file_name: The one file the whole run came from, which the computed mesh reports as its
                 source. ``None`` when there is no single one.
         """
@@ -509,12 +516,13 @@ class LazyMeshDataset:
             if times is not None:
                 new_var.attributes = {**var.attributes, "time_values": times}
             elif "time_values" in new_var.attributes:
-                # Some part had no time coordinate, so the joined axis has none; drop the stale,
-                # too-short `time_values` carried over by `with_data` (mirrors concat).
+                # The files share no one time coordinate, so the joined axis has none. Drop the
+                # stale, too-short `time_values` carried over by `with_data`, and the units and
+                # calendar that described them (mirrors concat).
                 new_var.attributes = {
                     key: value
                     for key, value in new_var.attributes.items()
-                    if key != "time_values"
+                    if key not in ("time_values", _TIME_UNITS_ATTR, _TIME_CALENDAR_ATTR)
                 }
             new_variables[name] = new_var
         result = self._head._rebuild(new_variables)

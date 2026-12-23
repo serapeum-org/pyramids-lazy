@@ -518,7 +518,7 @@ class TestBackendForwarding:
 
 
 class TestTimeCoordinateJoin:
-    """A run missing a time coordinate in some file drops the stale one, as concat does."""
+    """A run whose files share no one time coordinate carries none, as concat does."""
 
     @requires_dask
     def test_a_mix_of_dated_and_undated_files_drops_the_stale_time_values(
@@ -542,7 +542,49 @@ class TestTimeCoordinateJoin:
             "stale coordinate must be dropped"
         )
         assert "time_values" not in eager["d"].attributes
+        assert not {TIME_UNITS_ATTR, TIME_CALENDAR_ATTR} & set(lazy["d"].attributes), (
+            "the units describe the dropped stamps, so they go with them"
+        )
         np.testing.assert_array_equal(lazy["d"].data, eager["d"].data)
+
+    @requires_dask
+    @pytest.mark.parametrize(
+        "days, expected",
+        [
+            pytest.param((1, None), None, id="dates-then-numbers"),
+            pytest.param((None, 1), None, id="numbers-then-dates"),
+            pytest.param((None, None), [0.0, 0.0], id="numbers-only"),
+        ],
+    )
+    def test_plain_number_stamps_join_only_with_each_other(
+        self, tmp_path, days, expected
+    ):
+        """Dates beside plain numbers leave no time axis; numbers alone still join (#117).
+
+        Core reads the stored numbers of a time axis without CF units from
+        serapeum-org/pyramids-core#1890 on. They are set by hand here, so the test also covers the
+        releases before it, which read no stamps from such a file.
+        """
+        from pyramids_lazy.mesh.mfdataset import LazyMeshDataset, _build_lazy_variables
+
+        parts = []
+        for index, day in enumerate(days):
+            path = tmp_path / f"{index}.nc"
+            _write_one(
+                path,
+                data={"d": [[1.0, 2.0]]},
+                dims={"d": ("time", "mesh2d_nFaces")},
+                dated_day=day,
+            )
+            part = MeshDataset.read_file(str(path))
+            if day is None:
+                part["d"].attributes = {**part["d"].attributes, "time_values": [0.0]}
+            parts.append(part)
+
+        joined = LazyMeshDataset(parts[0], *_build_lazy_variables(parts, None, None))
+        attributes = joined.compute()["d"].attributes
+        assert attributes.get("time_values") == expected
+        assert not {TIME_UNITS_ATTR, TIME_CALENDAR_ATTR} & set(attributes)
 
     @requires_dask
     def test_mixed_dated_and_undated_under_sort_true_keeps_undated_in_place(
