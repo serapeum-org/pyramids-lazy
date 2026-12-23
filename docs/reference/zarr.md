@@ -17,6 +17,12 @@ ds.io.to_zarr("dem.zarr")
 back = Dataset.from_zarr("dem.zarr")
 ```
 
+## 4-D NetCDF variables
+
+A 4-D variable such as `(time, level, y, x)` is stored with its four dimensions. `Dataset.from_zarr` returns
+it as bands, and `DatasetCollection.from_zarr` returns all four dimensions. `Dataset.read_file` refuses such a
+store and points to `DatasetCollection.from_zarr`.
+
 ## The only fully-parallel raster write
 
 Zarr is the one raster output format where pyramids can write in parallel: each dask chunk lands in

@@ -488,7 +488,9 @@ def _read_array_lazily(ds: Any, read_chunks: Any) -> Any:
     ``NetCDF`` object keeps its own method. The two are not interchangeable: on a container opened in
     the default multidimensional mode the override raises an error that points to ``get_variable``,
     where the accessor raises a bare ``IndexError``, and for a file opened in classic mode the two can
-    return a variable in different shapes.
+    return a variable in different shapes. The exception is a classic-mode file that holds bands
+    itself: it is a raster with no variable to name, which the override's lazy read requires, so it is
+    read through the accessor.
 
     Args:
         ds: The ``Dataset`` (or ``NetCDF`` variable) to read.
@@ -502,17 +504,21 @@ def _read_array_lazily(ds: Any, read_chunks: Any) -> Any:
     inherits_core_read_array = getattr(type(ds), "read_array", None) is getattr(
         Dataset, "read_array", None
     )
-    reader = ds.io.read_array if inherits_core_read_array else ds.read_array
+    reads_as_raster = inherits_core_read_array or (
+        ds.band_count > 0 and not ds.is_subset
+    )
+    reader = ds.io.read_array if reads_as_raster else ds.read_array
     return reader(chunks=read_chunks)
 
 
 def _build_dask_array(ds: Dataset, chunks: Any) -> Any:
-    """Wrap `ds` as a 3-D `dask.array.Array` `(bands, rows, cols)`.
+    """Wrap `ds` as the `dask.array.Array` to store, normally `(bands, rows, cols)`.
 
-    Always normalizes to 3-D so the on-disk Zarr layout is uniform and
-    :func:`read_dataset_from_zarr` can reconstruct without a branch on
-    single- vs multi-band. Single-band datasets get a leading axis of
-    length 1 added lazily via :meth:`dask.array.Array.reshape`.
+    A 2-D read gets a leading axis of length 1, added lazily via
+    :meth:`dask.array.Array.reshape`, so :func:`read_dataset_from_zarr` can
+    reconstruct without a branch on single- vs multi-band. A 4-D NetCDF
+    variable keeps its own dimensions, so the store does not lose how the bands
+    split over them; the reader folds them back into bands.
     """
     import_dask(_DASK_MISSING)
     import dask.array as da
@@ -549,8 +555,9 @@ def write_dataset_to_zarr(
     """Serialise `ds` to a Zarr store.
 
     Writes the `(bands, rows, cols)` dask array to `<store>/data`
-    and persists the pyramids geobox metadata as attributes on both
-    the root group and the array. On `compute=False` the data write
+    (a 4-D NetCDF variable keeps its four dimensions) and persists the
+    pyramids geobox metadata as attributes on both the root group and the
+    array. On `compute=False` the data write
     and the attribute write are bundled into a single
     :class:`dask.delayed.Delayed` so calling `.compute()` finalizes
     everything atomically.
@@ -830,13 +837,21 @@ def _read_data_array(
     parallel chunks; the result is still materialised to NumPy because pyramids
     Datasets are GDAL-backed. For lazy, larger-than-RAM block processing call
     :meth:`Dataset.io.read_array(chunks=...)` on the returned dataset.
+
+    A 4-D NetCDF variable is stored in its own dimensions, beside a ``shape``
+    attribute that holds its ``(bands, rows, cols)``, and is returned in that
+    shape. A :class:`DatasetCollection` cube is 4-D too but has no such
+    attribute, so it keeps its shape and :class:`Dataset` refuses it.
     """
+    shape = zarr_array.shape
+    if len(shape) > 3:
+        shape = tuple(zarr_array.attrs.get("shape", shape))
     if chunks is None:
-        return np.asarray(zarr_array[:])
+        return np.asarray(zarr_array[:]).reshape(shape)
     import_dask(_DASK_MISSING)
     import dask.array as da
 
-    lazy = da.from_zarr(resolved_store, component=component)
+    lazy = da.from_zarr(resolved_store, component=component).reshape(shape)
     if isinstance(chunks, tuple):
         lazy = lazy.rechunk(chunks)
     return as_numpy(lazy)
@@ -900,6 +915,10 @@ def read_dataset_from_zarr(
     data_name: str | None = None,
 ) -> Dataset:
     """Open a pyramids-written Zarr store and materialise a :class:`Dataset`.
+
+    A store written from a 4-D NetCDF variable is returned as its bands, e.g.
+    ``(12, 5, 6)`` for ``(4, 3, 5, 6)``. To keep the four dimensions, open it
+    with :meth:`DatasetCollection.from_zarr`.
 
     Args:
         store: Input store — path / fsspec URL / :class:`zarr.storage.Store`.
@@ -967,7 +986,7 @@ def read_dataset_from_zarr(
     geobox = read_geobox(root, data_name="data" if "data" in root else data_name)
     geotransform = _scale_geotransform(geobox["geotransform"], level)
     # Dataset.from_array expects 2-D for single-band, 3-D for multi-band;
-    # our on-disk layout is always 3-D so squeeze when band_count == 1.
+    # `_read_data_array` returns 3-D for our stores, so squeeze when band_count == 1.
     arr_for_create = arr[0] if (arr.ndim == 3 and arr.shape[0] == 1) else arr
     dataset = Dataset.from_array(
         arr_for_create,

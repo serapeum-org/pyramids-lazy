@@ -13,7 +13,11 @@ import pytest
 pytest.importorskip("zarr")
 pytest.importorskip("dask")
 
-from pyramids.dataset import Dataset, GeoReference  # noqa: E402
+from pyramids.dataset import (  # noqa: E402
+    Dataset,
+    DatasetCollection,
+    GeoReference,
+)
 from pyramids.netcdf import NetCDF  # noqa: E402
 
 from pyramids_lazy import backend  # noqa: E402
@@ -138,3 +142,91 @@ def test_netcdf_container_to_zarr_points_to_get_variable(tmp_path):
     container = NetCDF.read_file(_NETCDF / "cf__5v__1d4-4d1__y-asc.nc")
     with pytest.raises(ValueError, match="get_variable"):
         container.io.to_zarr(str(tmp_path / "container.zarr"))
+
+
+@pytest.mark.parametrize(
+    ("filename", "variable", "multidimensional", "stored", "bands"),
+    [
+        (
+            "cf__5v__1d4-4d1__y-asc.nc",
+            "temperature",
+            True,
+            (4, 3, 5, 6),
+            (12, 5, 6),
+        ),
+        (
+            "cf__48v__1d17-3d21-4d10__y-asc.nc",
+            "U",
+            False,
+            (1, 64, 6, 128),
+            (64, 6, 128),
+        ),
+    ],
+    ids=["default-mode", "classic-mode"],
+)
+@pytest.mark.parametrize("chunks", [None, "auto", (4, 5, 6)])
+def test_from_zarr_reads_a_4d_variable_as_bands(
+    filename, variable, multidimensional, stored, bands, chunks, tmp_path
+):
+    """``Dataset.from_zarr`` returns the bands; the store keeps its 4-D layout (#114)."""
+    source = NetCDF.read_file(
+        _NETCDF / filename, open_as_multi_dimensional=multidimensional
+    ).get_variable(variable)
+    store = str(tmp_path / "var.zarr")
+    source.io.to_zarr(store)
+
+    recovered = Dataset.from_zarr(store, chunks=chunks)
+
+    assert recovered.shape == bands
+    np.testing.assert_array_equal(recovered.io.read_array(), source.io.read_array())
+    assert list(recovered.no_data_value) == list(source.no_data_value)
+    assert list(recovered.band_names) == list(source.band_names)
+    assert DatasetCollection.from_zarr(store).data.shape == stored
+
+
+def test_from_zarr_does_not_flatten_a_collection_cube(source_tif, tmp_path):
+    """A collection's cube is refused: flattening it would drop its no-data value (#114)."""
+    store = str(tmp_path / "cube.zarr")
+    path = str(tmp_path / "src.tif")
+    DatasetCollection.from_files([path, path]).to_zarr(store)
+    with pytest.raises(ValueError):
+        Dataset.from_zarr(store)
+
+
+def test_classic_mode_file_round_trips(tmp_path):
+    """A classic-mode file that holds bands itself is written as a raster (#114)."""
+    source = NetCDF.read_file(
+        _NETCDF / "cf__5v__1d4-4d1__y-asc.nc", open_as_multi_dimensional=False
+    )
+    store = str(tmp_path / "classic.zarr")
+    source.io.to_zarr(store)
+    recovered = Dataset.from_zarr(store)
+    assert recovered.shape == (12, 5, 6)
+    np.testing.assert_array_equal(recovered.io.read_array(), source.io.read_array())
+
+
+def test_collection_keeps_the_no_data_value_of_a_4d_variable(tmp_path):
+    """``DatasetCollection.from_zarr`` carries over a variable's no-data value (#114)."""
+    source = NetCDF.read_file(
+        _NETCDF / "cf__8v__1d3-2d3-3d1-4d1__curv-stag.nc"
+    ).get_variable("salt")
+    store = str(tmp_path / "salt.zarr")
+    source.io.to_zarr(store)
+
+    collection = DatasetCollection.from_zarr(store)
+
+    assert source.no_data_value[0] is not None
+    assert set(collection.base.no_data_value) == {source.no_data_value[0]}
+
+
+def test_collection_cube_without_a_no_data_value_stays_without_one(tmp_path):
+    """A cube whose bands have no no-data value is not given one on read."""
+    path = str(tmp_path / "plain.tif")
+    Dataset.from_array(
+        np.ones((2, 2), dtype="float32"),
+        no_data_value=None,
+        geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
+    ).io.to_file(path)
+    store = str(tmp_path / "plain.zarr")
+    DatasetCollection.from_files([path, path]).to_zarr(store)
+    assert DatasetCollection.from_zarr(store).base.no_data_value == (None,)
