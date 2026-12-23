@@ -5,6 +5,8 @@ Covers the cube operations moved out of pyramids-core (``DatasetCollection.to_za
 round-trip a multi-timestep cube and preserve its geobox and time length.
 """
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -12,8 +14,11 @@ zarr = pytest.importorskip("zarr")
 pytest.importorskip("dask")
 
 from pyramids.dataset import Dataset, DatasetCollection, GeoReference  # noqa: E402
+from pyramids.netcdf import NetCDF  # noqa: E402
 
 from pyramids_lazy import backend  # noqa: E402
+
+_CUBE_NC = Path(__file__).parent / "data" / "netcdf" / "cf__5v__1d4-4d1__y-asc.nc"
 
 
 @pytest.fixture
@@ -128,3 +133,18 @@ def test_a_cube_replaces_a_raster_with_overviews(three_files_ramp, tmp_path):
     recovered = DatasetCollection.from_zarr(store)
     np.testing.assert_array_equal(np.asarray(recovered.data), np.asarray(source.data))
     assert "data_2" not in zarr.open_group(store, mode="r")
+
+
+def test_a_4d_variable_replaces_a_cube_with_more_timesteps(three_files_ramp, tmp_path):
+    """The replaced cube's time length is not used for the new store (#118)."""
+    store = str(tmp_path / "cube.zarr")
+    DatasetCollection.from_files(three_files_ramp * 2).to_zarr(store)
+    variable = NetCDF.read_file(_CUBE_NC).get_variable("temperature")
+
+    variable.io.to_zarr(store)
+
+    recovered = DatasetCollection.from_zarr(store)
+    assert recovered.time_length == 4
+    assert recovered.data.shape == (4, 3, 5, 6)
+    root = zarr.open_group(store, mode="r")
+    assert "pyramids_file_list" not in root.attrs

@@ -793,7 +793,7 @@ def _write_overview_levels(
 def drop_replaced_metadata(resolved_store: Any) -> None:
     """Remove what a store still records about the raster or cube just overwritten.
 
-    Overwriting replaces only the `data` array. Two things of the old one stay behind:
+    Overwriting replaces only the `data` array. Three things of the old one stay behind:
 
     - The consolidated metadata, zarr's cached copy of every array's metadata. The
       finalize step opens the group through it, so saving the attributes would also put
@@ -801,6 +801,8 @@ def drop_replaced_metadata(resolved_store: Any) -> None:
     - The `data_<factor>` overview levels, which would be read as levels of the new
       raster. They are recognised by the `overview_factor` attribute that every release
       writes, so other arrays in the group are kept whatever their name.
+    - A cube's `time_length` and `pyramids_file_list`, which only a cube write replaces.
+      `DatasetCollection.from_zarr` trusts `time_length` over the shape of the array.
 
     Call it after the `data` array is written and before its metadata is finalized.
 
@@ -830,6 +832,8 @@ def drop_replaced_metadata(resolved_store: Any) -> None:
         del root[name]
     if levels:
         root.attrs.pop("multiscales", None)
+    root.attrs.pop("time_length", None)
+    root.attrs.pop("pyramids_file_list", None)
     with warnings.catch_warnings():
         warnings.filterwarnings(
             "ignore", message="Consolidated metadata is currently not part"
