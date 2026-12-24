@@ -8,9 +8,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-pytestmark = pytest.mark.core  # this repo registers a `core` marker (pyproject.toml); keep it
+# this repo registers a `core` marker (pyproject.toml); keep it
+pytestmark = pytest.mark.core
 
-_TESTS_WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "tests.yml"
+_TESTS_WORKFLOW = (
+    Path(__file__).resolve().parents[2] / ".github" / "workflows" / "tests.yml"
+)
 
 
 class TestMacOSRunsOnMainButNotOnPullRequests:
