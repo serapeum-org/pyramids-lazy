@@ -8,9 +8,21 @@
 # pull requests that changed no source at all. The threshold below absorbs that cross-platform
 # jitter; a genuine regression beyond it still fails the check.
 #
-# This repo declares no `after_n_builds`: only the `main-package` matrix uploads coverage, and the
-# project does not gate on a fixed upload count (unlike pyramids-core, whose two-job matrix needs
-# it). If a coverage-uploading job is ever added, reconsider whether an upload count is needed.
+# Wait for every coverage upload before scoring. Only the `main-package` matrix uploads coverage
+# (one report per cell). Codecov otherwise scores `project`/`patch` on whatever shards have arrived
+# when it thinks CI is done, so a partial total flips `codecov/project` red mid-run before settling.
+# `after_n_builds` pins the count Codecov waits for; it must fit the SMALLER arm, a pull request,
+# because a value above the PR count is never reached on a PR and the check then never posts:
+#   pull_request   2 OS (ubuntu, windows) x 5 Pythons + 1 `base` include = 11 uploads
+#   push to main   3 OS (+ macOS)         x 5 Pythons + 1 `base` include = 16 uploads
+# `wait_for_ci: true` is what keeps a push from scoring on the first 11 of its 16.
+# tests/ci/test_workflow_policy.py::TestCodecovWaitsForEveryUpload derives the 11 from tests.yml's
+# matrix and fails if this count drifts out of step with it.
+codecov:
+  notify:
+    after_n_builds: 11
+    wait_for_ci: true
+
 coverage:
   status:
     project:

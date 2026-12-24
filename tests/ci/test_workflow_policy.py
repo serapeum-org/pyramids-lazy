@@ -145,3 +145,85 @@ class TestCodecovToleratesCrossPlatformJitter:
             "codecov.yml's `project` threshold is 0, which cannot absorb the coverage lost by "
             "dropping macOS on PRs; `codecov/project` will fail on source-free pull requests."
         )
+
+
+class TestCodecovWaitsForEveryUpload:
+    """codecov.yml's `after_n_builds` must equal the coverage uploads a pull request produces.
+
+    Codecov scores `project`/`patch` only once it has seen `after_n_builds` uploads. tests.yml
+    uploads one coverage report per cell of the job that carries a `codecov/codecov-action` step
+    (here, `main-package`). On a pull request that is the PR-arm `os` list x the Python list plus
+    any `include` row on that arm -- macOS is excluded. If `after_n_builds` is below that count,
+    Codecov scores early on a partial total and `codecov/project` flickers red; if above, the count
+    is never reached on a PR and the check never posts at all. This guard derives the number from
+    the matrix so it cannot silently drift when the matrix changes. `wait_for_ci` additionally
+    keeps a push to main (which also runs macOS, so more uploads) from scoring on its first N.
+    """
+
+    @staticmethod
+    def _coverage_jobs() -> dict[str, object]:
+        """Return `{job: job dict}` for each tests.yml job that uploads coverage via codecov-action."""
+        parsed = yaml.safe_load(_TESTS_WORKFLOW.read_text(encoding="utf-8"))
+        jobs = {
+            name: job
+            for name, job in parsed["jobs"].items()
+            if any(
+                "codecov/codecov-action" in str(step.get("uses", ""))
+                for step in job.get("steps", [])
+            )
+        }
+        assert jobs, (
+            "no tests.yml job uploads coverage via codecov/codecov-action, so the upload-count "
+            "guard has nothing to bind to. If the upload moved, point this guard at it."
+        )
+        return jobs
+
+    @staticmethod
+    def _pull_request_cells(job: object) -> int:
+        """Count the coverage uploads one job produces on a pull request (its PR-arm matrix cells)."""
+        matrix = job.get("strategy", {}).get("matrix", {})
+        os_expr = matrix["os"]
+        arms = re.findall(r"'(\[[^']*\])'", os_expr) if isinstance(os_expr, str) else []
+        assert arms, (
+            f"a coverage job's `os` matrix is not an event-keyed expression ({os_expr!r}); the "
+            f"pull-request arm cannot be read to count uploads."
+        )
+        pull_request_os = yaml.safe_load(arms[0])
+        environments = matrix["environment"]
+        cells = len(pull_request_os) * len(environments)
+        for include_row in matrix.get("include", []):
+            if include_row.get("os") in pull_request_os:
+                cells += 1
+        return cells
+
+    def _expected_pull_request_uploads(self) -> int:
+        """Sum the PR-arm coverage uploads across every coverage-uploading job."""
+        return sum(
+            self._pull_request_cells(job) for job in self._coverage_jobs().values()
+        )
+
+    @staticmethod
+    def _notify() -> dict:
+        """Return codecov.yml's `codecov.notify` block."""
+        assert _CODECOV_CONFIG.is_file(), f"codecov.yml is missing ({_CODECOV_CONFIG})."
+        parsed = yaml.safe_load(_CODECOV_CONFIG.read_text(encoding="utf-8"))
+        return parsed.get("codecov", {}).get("notify", {})
+
+    def test_after_n_builds_matches_the_pull_request_upload_count(self):
+        """`after_n_builds` equals the uploads a PR produces, so Codecov never scores early or waits forever."""
+        expected = self._expected_pull_request_uploads()
+        after_n_builds = self._notify().get("after_n_builds")
+        assert after_n_builds == expected, (
+            f"codecov.yml after_n_builds={after_n_builds!r} but a pull request uploads {expected} "
+            f"coverage reports (the coverage job's PR-arm matrix cells). A lower value scores "
+            f"`project` early on a partial total (red flicker); a higher one is never reached on a "
+            f"PR so the check never posts. Keep it in step with tests.yml's matrix."
+        )
+
+    def test_wait_for_ci_is_enabled(self):
+        """`wait_for_ci` keeps a push (more uploads than a PR) from scoring on its first N uploads."""
+        assert self._notify().get("wait_for_ci") is True, (
+            "codecov.yml must set `codecov.notify.wait_for_ci: true` so a push to main -- which also "
+            "runs macOS and so uploads more than a pull request -- waits for its whole run before "
+            "Codecov scores coverage, rather than scoring on the first `after_n_builds` uploads."
+        )
