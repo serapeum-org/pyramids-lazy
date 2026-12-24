@@ -11,17 +11,16 @@ hypothetical: run 44936415149, the push for PR #43's merge commit, failed four b
 Two things therefore have to hold, and neither is visible from reading the trigger alone:
 
 - the arm is live, behind the `paths` filter that keeps it off a PR which does not touch the build;
-- the ref `resolve-ref` hands every build job is one `actions/checkout` can actually resolve. On a
-  `pull_request` event `github.ref_name` is the unqualified `<pr_number>/merge`, and checkout's
-  `getCheckoutInfo` treats an unqualified ref as branch-or-tag: no `refs/heads/54/merge` and no tag of
-  that name exist, so it raises "A branch or tag with the name '54/merge' could not be found". Flipping
-  the trigger on without a `pull_request` arm in the `case` block fails every build job at step one.
+- the ref `resolve-ref` hands every build job names one commit for the whole run. Each job checks that
+  ref out when it starts, so a branch name or `refs/pull/<n>/merge` can move while a job waits for a
+  runner, and the merge ref is gone once the pull request is merged. Only a release and a dispatch that
+  names a branch have an arm of their own; every other event gets `github.sha`.
 
 The ref logic is driven through a real `bash` with the workflow's own `run:` script, rather than
-reimplemented here: a reimplementation only proves it agrees with itself. Four things are
+reimplemented here: a reimplementation only proves it agrees with itself. Three things are
 nevertheless modelled, and each refuses input it cannot represent rather than guessing:
-`_substitute` (GitHub expressions), `_paths_filter_selects` (the `paths` glob),
-`_case_arms` (the `case` arm styles) and `_checkout_can_resolve` (checkout's ref resolution).
+`_substitute` (GitHub expressions), `_paths_filter_selects` (the `paths` glob) and `_case_arms`
+(the `case` arm styles).
 
 The GitHub-side facts the simulated contexts encode come from the published docs, not from
 inspection of a live payload: `github.ref_name` is `<pr_number>/merge` for a pull request that was
@@ -98,7 +97,7 @@ _PATHS_GLOB_CHARS = frozenset("*?+[]")
 #
 # Excluding `"` costs the double-quoted header style: `"pull_request")` is invisible to this
 # regex. Restyling an arm that way does not pass silently -- the `;;` cross-check in `_case_arms`
-# fails, reading 3 headers against 4 `;;` for one restyled arm and 0 against 4 when all four are
+# fails, reading 2 headers against 3 `;;` for one restyled arm and 0 against 3 when all three are
 # -- but the message it raises names the terminator count and this regex, not the arm that was
 # just edited. Restyle with single quotes, or widen the charset here and re-check that the
 # `REF="$(...)"` body line still cannot match.
@@ -115,12 +114,13 @@ _ARM_HEADER = re.compile(
 # Every event the resolve step must handle: the context that drives it and the ref it must
 # produce. `test_every_modelled_event_resolves_its_ref` iterates this, and the arm-coverage gate
 # derives its expected arm set from these keys -- so an arm cannot be added to the step without
-# either being driven here or failing the gate. `schedule` is not a trigger; it stands in for
-# whatever future event reaches the catch-all `*` arm.
-_CATCH_ALL_EVENTS = {"schedule"}
+# either being driven here or failing the gate. `push` and `pull_request` have no arm of their
+# own and reach the catch-all `*`. `schedule` is not a trigger; it stands in for whatever future
+# event reaches that arm.
+_CATCH_ALL_EVENTS = {"push", "pull_request", "schedule"}
 
-# The commit behind a simulated event. It differs from every branch name used here, so a test
-# expecting it fails if the step hands out the branch instead.
+# The commit behind a simulated event. It differs from every branch and merge ref used here, so a
+# test expecting it fails if the step hands out one of those instead.
 _EVENT_SHA = "01935a6" + "0" * 33
 
 _EVENT_CASES: dict[str, tuple[dict[str, str], str]] = {
@@ -130,6 +130,7 @@ _EVENT_CASES: dict[str, tuple[dict[str, str], str]] = {
             "github.event_name": "workflow_dispatch",
             "inputs.branch": "ci/54-bundle-wheels-pr-arm",
             "github.ref_name": "main",
+            "github.sha": _EVENT_SHA,
         },
         "ci/54-bundle-wheels-pr-arm",
     ),
@@ -138,8 +139,17 @@ _EVENT_CASES: dict[str, tuple[dict[str, str], str]] = {
             "github.event_name": "pull_request",
             "github.ref_name": "54/merge",
             "github.event.pull_request.number": "54",
+            "github.sha": _EVENT_SHA,
         },
-        "refs/pull/54/merge",
+        _EVENT_SHA,
+    ),
+    "push": (
+        {
+            "github.event_name": "push",
+            "github.ref_name": "main",
+            "github.sha": _EVENT_SHA,
+        },
+        _EVENT_SHA,
     ),
     "schedule": (
         {
@@ -292,9 +302,8 @@ def _substitute(script: str, context: dict[str, str]) -> str:
     than refuses. GitHub's documented falsy list is `false, 0, -0, "", '', null`; this model treats
     only `""` as falsy, so a `||` whose left operand is the string `false`, `0`, `-0` or `null`
     returns that string where GitHub would fall through to the right operand. That divergence is
-    not reachable from the resolve step as written: its only `||` is
-    `inputs.branch || github.ref_name`, and `inputs.branch` is declared `type: string` with
-    `default: ""`. It stays a boundary rather than a bug only while that holds --
+    not reachable from the resolve step as written: it carries no `||`, and the fallback for a
+    blank `inputs.branch` is done by the shell. It stays a boundary rather than a bug only while that holds --
     `inputs.dry_run_release` is a `type: boolean` input of this same workflow (read by the release
     job's `if`, which this file compares as text instead of substituting), so a boolean context
     reaching this step is the one rewrite that would make the model quietly wrong instead of loud.
@@ -453,59 +462,6 @@ def _resolve_ref(context: dict[str, str], cwd: Path) -> str:
     return written[-1].removeprefix("ref=")
 
 
-def _checkout_can_resolve(ref: str) -> bool:
-    """Whether `actions/checkout` can resolve `ref` without a same-named branch or tag.
-
-    Follows `getCheckoutInfo` in checkout's `src/ref-helper.ts`: a ref starting with `refs/` is
-    taken as fully qualified, anything else has to exist as `origin/<ref>` or as a tag.
-
-    What it models is exactly that qualified/unqualified split, with one deliberate tightening: the
-    comparison is case-sensitive, which `getCheckoutInfo` is not (it upper-cases the ref first).
-    Git refs are case-sensitive, so treating `Refs/pull/54/merge` as qualified would be generous.
-
-    It does NOT model whether the job ultimately succeeds. `refs/notes/x`,
-    `refs/remotes/origin/main` and even `refs/` all answer True here and would reach checkout's
-    bare-`REFS/` branch and then fail to fetch. None of them can reach this helper: the only values
-    the step produces are `refs/pull/<n>/merge`, a commit SHA, a branch name, and the release-ref
-    artifact's contents.
-
-    Args:
-        ref: The value passed to the action's `ref:` input.
-
-    Returns:
-        bool: True when the ref is fully qualified.
-
-    Examples:
-        - The qualified merge ref this workflow now builds from:
-            ```python
-            >>> _checkout_can_resolve("refs/pull/54/merge")
-            True
-
-            ```
-        - The unqualified form `github.ref_name` yields on a pull request:
-            ```python
-            >>> _checkout_can_resolve("54/merge")
-            False
-
-            ```
-        - A branch name is unqualified too; checkout accepts it only because
-          `origin/main` exists, which this predicate deliberately does not model:
-            ```python
-            >>> _checkout_can_resolve("main")
-            False
-
-            ```
-        - Case matters, because git refs are case-sensitive even though checkout's
-          prefix test is not:
-            ```python
-            >>> _checkout_can_resolve("Refs/pull/54/merge")
-            False
-
-            ```
-    """
-    return ref.startswith("refs/")
-
-
 def _case_span() -> str:
     """Return the text between the resolve step's `case ... in` and its `esac`.
 
@@ -526,7 +482,7 @@ def _case_arms() -> set[str]:
     Parses the `case ... esac` span rather than scanning the whole step, and accepts the arm
     styles `case` allows but this step does not currently use -- a pattern on its own line with
     its body beneath, an alternation (`a|b)`), and a single-quoted pattern -- because the earlier
-    one-line-only regex returned the same four names for all of those and let a new arm pass
+    one-line-only regex returned the same names for all of those and let a new arm pass
     unnoticed. The arm count is cross-checked against the `;;` terminators so a parse that reads
     too few arms fails instead of agreeing with the expected set.
 
@@ -544,10 +500,10 @@ def _case_arms() -> set[str]:
         AssertionError: If the number of arm headers found does not match the `;;` count.
 
     Examples:
-        - The step's four arms, read off the live workflow:
+        - The step's three arms, read off the live workflow:
             ```python
             >>> sorted(_case_arms())
-            ['*', 'pull_request', 'workflow_dispatch', 'workflow_run']
+            ['*', 'workflow_dispatch', 'workflow_run']
 
             ```
     """
@@ -694,61 +650,32 @@ class TestThePullRequestArmIsLive:
 
 
 @requires_bash
-class TestTheResolvedRefIsCheckoutable:
+class TestTheResolvedRefIsPinned:
     """`resolve-ref`'s output feeds `actions/checkout`'s `ref:` in every build job."""
 
-    def test_a_pull_request_resolves_to_a_fully_qualified_merge_ref(self, tmp_path):
-        """The regression this guards: `github.ref_name` alone is `54/merge`, which checkout rejects.
+    def test_a_pull_request_resolves_to_its_merge_commit(self, tmp_path):
+        """A pull request is pinned to its merge commit, not to the ref that points at it.
 
         Args:
             tmp_path: Working directory for the step, from pytest.
 
         Test scenario:
-            A `pull_request` event on PR 54, where `github.ref_name` is `54/merge` and
-            `github.event.pull_request.number` is `54`.
-
-            `_EVENT_CASES` drives this event too; this stays as the named, readable statement of
-            the regression the whole change exists for.
+            A `pull_request` event on PR 54, where `github.ref_name` is `54/merge`. Neither that
+            name nor `refs/pull/54/merge` may come out: checkout rejects the first as neither a
+            branch nor a tag, and GitHub deletes the second when the pull request is merged. Run
+            51091493056 lost ten queued jobs that way when PR #112 was merged.
         """
         resolved = _resolve_ref(
             {
                 "github.event_name": "pull_request",
                 "github.ref_name": "54/merge",
                 "github.event.pull_request.number": "54",
+                "github.sha": _EVENT_SHA,
             },
             tmp_path,
         )
 
-        assert resolved == "refs/pull/54/merge"
-        assert _checkout_can_resolve(resolved)
-        assert resolved != "54/merge", (
-            "an unqualified merge ref fails every build job at checkout"
-        )
-
-    @pytest.mark.parametrize("number", ["1", "1234"])
-    def test_any_pr_number_is_qualified_the_same_way(self, number, tmp_path):
-        """The number is interpolated, so a 1- or 4-digit PR must qualify like the 54 above.
-
-        Args:
-            number: The pull request number for the simulated event.
-            tmp_path: Working directory for the step, from pytest.
-
-        Test scenario:
-            A 1-digit and a 4-digit number, because the arm builds the ref by interpolating
-            `github.event.pull_request.number` into `refs/pull/<n>/merge` rather than matching a
-            shape -- so nothing about the digit count may change the result.
-        """
-        resolved = _resolve_ref(
-            {
-                "github.event_name": "pull_request",
-                "github.ref_name": f"{number}/merge",
-                "github.event.pull_request.number": number,
-            },
-            tmp_path,
-        )
-
-        assert resolved == f"refs/pull/{number}/merge"
-        assert _checkout_can_resolve(resolved)
+        assert resolved == _EVENT_SHA
 
     def test_a_push_resolves_to_the_pushed_commit(self, tmp_path):
         """A push is pinned to its commit, so every job of the run checks out the same tree.
@@ -758,10 +685,10 @@ class TestTheResolvedRefIsCheckoutable:
 
         Test scenario:
             A `push` event, which has no arm of its own -- the step's arms are `workflow_run`,
-            `workflow_dispatch`, `pull_request` and `*`, so a push reaches the catch-all and
-            takes `github.sha`. It used to take `github.ref_name`, and each job then checked out
-            whatever `main` was when that job started: run 51343782525 built its wheel from
-            `01935a6` and, after two more merges, ran the macOS suite from `7a91eb9` against it.
+            `workflow_dispatch` and `*`, so a push reaches the catch-all and takes `github.sha`.
+            It used to take `github.ref_name`, and each job then checked out whatever `main` was
+            when that job started: run 51343782525 built its wheel from `01935a6` and, after two
+            more merges, ran the macOS suite from `7a91eb9` against it.
         """
         resolved = _resolve_ref(
             {
@@ -775,16 +702,14 @@ class TestTheResolvedRefIsCheckoutable:
         assert resolved == _EVENT_SHA
 
     def test_a_dispatch_prefers_the_requested_branch(self, tmp_path):
-        """`inputs.branch || github.ref_name` -- the manual pre-merge build path.
+        """A branch named in the dispatch form wins -- the manual pre-merge build path.
 
         Args:
             tmp_path: Working directory for the step, from pytest.
 
         Test scenario:
-            A dispatch that fills `inputs.branch` while `github.ref_name` is `main`, so a pass
-            proves the left operand wins rather than both happening to agree. This is the only
-            `||` in the step, and both of its operands are string-valued -- the reason
-            `_substitute`'s emptiness-only falsiness is sufficient here.
+            A dispatch that fills `inputs.branch` while the event carries a commit of its own, so
+            a pass proves the input wins rather than both happening to agree.
 
             Deliberately overlaps the `workflow_dispatch` row of `_EVENT_CASES`: the row proves the
             arm is exercised, this names the build path that depends on it.
@@ -794,14 +719,17 @@ class TestTheResolvedRefIsCheckoutable:
                 "github.event_name": "workflow_dispatch",
                 "inputs.branch": "ci/54-bundle-wheels-pr-arm",
                 "github.ref_name": "main",
+                "github.sha": _EVENT_SHA,
             },
             tmp_path,
         )
 
         assert resolved == "ci/54-bundle-wheels-pr-arm"
 
-    def test_a_dispatch_without_a_branch_falls_back_to_the_selected_ref(self, tmp_path):
-        """Blank input means "the ref chosen in the UI".
+    def test_a_dispatch_without_a_branch_falls_back_to_the_selected_commit(
+        self, tmp_path
+    ):
+        """Blank input means the commit the ref chosen in the UI pointed at.
 
         Args:
             tmp_path: Working directory for the step, from pytest.
@@ -812,11 +740,15 @@ class TestTheResolvedRefIsCheckoutable:
             submitted untouched.
         """
         resolved = _resolve_ref(
-            {"github.event_name": "workflow_dispatch", "github.ref_name": "main"},
+            {
+                "github.event_name": "workflow_dispatch",
+                "github.ref_name": "main",
+                "github.sha": _EVENT_SHA,
+            },
             tmp_path,
         )
 
-        assert resolved == "main"
+        assert resolved == _EVENT_SHA
 
     def test_a_release_still_resolves_to_the_uploaded_release_ref(self, tmp_path):
         """The bump lives on the release branch, not `head_branch`; that artifact is its only source.
@@ -1067,8 +999,7 @@ class TestTheModelsRefuseWhatTheyCannotRepresent:
             The step interpolates `${{ }}` straight into shell, and enabling `pull_request` made
             this workflow reachable by a pull request from a fork -- so "every interpolated field
             is one an outsider cannot set" became load-bearing and untested. It holds today:
-            `github.event.pull_request.number` is numeric, `github.ref_name` on a pull request is
-            `<n>/merge` derived from that number, `github.sha` is a commit hash, and
+            `github.event_name` is set by GitHub, `github.sha` is a commit hash, and
             `inputs.branch` needs write access to dispatch. `github.head_ref` -- the fork's own
             branch name, free text chosen by the PR author -- is deliberately not used, and this
             test is what fails if an arm added later reaches for it.
@@ -1079,10 +1010,8 @@ class TestTheModelsRefuseWhatTheyCannotRepresent:
         """
         trusted = {
             "github.event_name",
-            "github.ref_name",
             "github.sha",
             "inputs.branch",
-            "github.event.pull_request.number",
         }
 
         bodies = _resolve_expressions()
@@ -1101,13 +1030,12 @@ class TestTheModelsRefuseWhatTheyCannotRepresent:
         """The guard above is only useful if the step itself stays inside the modelled grammar.
 
         Test scenario:
-            The step currently carries five expressions -- `github.event_name`, `inputs.branch`,
-            `github.ref_name`, `github.sha` and `github.event.pull_request.number` -- all bare
-            lookups inside the grammar. They arrive through the step's `env:` block rather than `${{ }}`
-            inside `run:`, which is why the scan reads both; `_substitute` still refuses anything
-            richer, so `env:` is not a way around the model. An expression added outside the
-            grammar fails here rather than being silently approximated by every test that runs
-            the step.
+            The step currently carries three expressions -- `github.event_name`, `inputs.branch`
+            and `github.sha` -- all bare lookups inside the grammar. They arrive through the
+            step's `env:` block rather than `${{ }}` inside `run:`, which is why the scan reads
+            both; `_substitute` still refuses anything richer, so `env:` is not a way around the
+            model. An expression added outside the grammar fails here rather than being silently
+            approximated by every test that runs the step.
         """
         bodies = _resolve_expressions()
         assert bodies, "no expressions found -- this guard would pass vacuously"
@@ -1339,7 +1267,7 @@ class TestTheTrustedContextAllowlistCatchesAnUntrustedContext:
             self._GUARD().test_only_trusted_contexts_are_interpolated_into_the_shell()
 
     def test_a_step_reading_only_trusted_contexts_still_passes(self, monkeypatch):
-        """The guard must accept the four allowlisted contexts, or it is a blanket refusal.
+        """The guard must accept the allowlisted contexts, or it is a blanket refusal.
 
         Args:
             monkeypatch: Replaces the step with one reading only allowlisted contexts.
@@ -1347,7 +1275,7 @@ class TestTheTrustedContextAllowlistCatchesAnUntrustedContext:
         Test scenario:
             The other direction of the same `read <= trusted` comparison. An inverted or
             mis-typed comparison (`trusted <= read`, or comparing against the wrong set) still
-            passes against the live step, whose four contexts happen to be exactly the
+            passes against the live step, whose contexts happen to be exactly the
             allowlist -- a subset drawn from it is what separates the two.
         """
         monkeypatch.setattr(
@@ -1356,7 +1284,7 @@ class TestTheTrustedContextAllowlistCatchesAnUntrustedContext:
             lambda: {
                 "id": "ref",
                 "run": 'REF="$BRANCH"\n',
-                "env": {"BRANCH": "${{ inputs.branch || github.ref_name }}"},
+                "env": {"BRANCH": "${{ inputs.branch || github.sha }}"},
             },
         )
 
@@ -1666,7 +1594,7 @@ class TestTheArmTerminatorCountsOnlyEndOfLineSemicolons:
     with: `test_the_tests_drive_every_case_arm` compares the parsed arms against `_EVENT_CASES`,
     so a parse that silently reads too few arms has to be caught by something else. Counting the
     raw substring made the count wrong in one direction and the regex makes it wrong in the
-    other, so both need a test -- the live step has four plain arms and exercises neither.
+    other, so both need a test -- the live step has three plain arms and exercises neither.
     """
 
     def test_a_body_string_carrying_two_semicolons_does_not_inflate_the_count(
