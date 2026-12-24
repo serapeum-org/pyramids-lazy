@@ -11,9 +11,9 @@ import yaml
 # this repo registers a `core` marker (pyproject.toml); keep it
 pytestmark = pytest.mark.core
 
-_TESTS_WORKFLOW = (
-    Path(__file__).resolve().parents[2] / ".github" / "workflows" / "tests.yml"
-)
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_TESTS_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "tests.yml"
+_CODECOV_CONFIG = _REPO_ROOT / "codecov.yml"
 
 
 class TestMacOSRunsOnMainButNotOnPullRequests:
@@ -106,3 +106,42 @@ class TestMacOSRunsOnMainButNotOnPullRequests:
                 f"{pull_request_arm} vs {without_macos}. Only macOS may be event-gated -- a PR "
                 f"must still run every other platform."
             )
+
+
+class TestCodecovToleratesCrossPlatformJitter:
+    """codecov.yml must let `codecov/project` absorb the coverage lost by dropping macOS on PRs.
+
+    `TestMacOSRunsOnMainButNotOnPullRequests` keeps macOS off pull-request runs, so a PR uploads
+    coverage from fewer platforms than the `main` baseline it is scored against. Lines exercised
+    only on macOS then read as uncovered on the PR, dropping the aggregate a fraction of a percent
+    -- which fails Codecov's default `project` status (target = base, threshold = 0) on PRs that
+    changed no source. A `project` threshold absorbs that cross-platform jitter while a real
+    regression beyond it still fails. The two policies are coupled: remove the threshold while
+    macOS stays off PRs and every PR's `codecov/project` goes red again.
+    """
+
+    @staticmethod
+    def _project_threshold_percent() -> float:
+        """Return `coverage.status.project.default.threshold` from codecov.yml, as a float percent."""
+        assert _CODECOV_CONFIG.is_file(), (
+            f"codecov.yml is missing ({_CODECOV_CONFIG}). With no config Codecov scores `project` "
+            f"against the base at a 0 threshold, so dropping macOS on PRs fails the check on every "
+            f"source-free PR. Add a `coverage.status.project.default.threshold` to absorb the jitter."
+        )
+        parsed = yaml.safe_load(_CODECOV_CONFIG.read_text(encoding="utf-8"))
+        project = parsed.get("coverage", {}).get("status", {}).get("project", {})
+        default = project.get("default", {}) if isinstance(project, dict) else {}
+        threshold = default.get("threshold") if isinstance(default, dict) else None
+        assert threshold is not None, (
+            "codecov.yml declares no `coverage.status.project.default.threshold`. macOS is off "
+            "pull-request runs (see TestMacOSRunsOnMainButNotOnPullRequests), so without a "
+            "threshold `codecov/project` fails on every source-free PR."
+        )
+        return float(str(threshold).rstrip("%").strip())
+
+    def test_project_status_has_a_threshold_that_absorbs_cross_platform_jitter(self):
+        """A non-zero `project` threshold exists, so the macOS-off-PR coverage delta does not fail CI."""
+        assert self._project_threshold_percent() > 0, (
+            "codecov.yml's `project` threshold is 0, which cannot absorb the coverage lost by "
+            "dropping macOS on PRs; `codecov/project` will fail on source-free pull requests."
+        )

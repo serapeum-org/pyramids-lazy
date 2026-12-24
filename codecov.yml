@@ -1,0 +1,24 @@
+# Codecov configuration.
+#
+# tests.yml resolves its `os` matrix from the event: a pull request runs ubuntu + windows, while a
+# push to `main` also runs macOS (see tests/ci/test_workflow_policy.py). So a PR uploads coverage
+# from fewer platforms than the `main` baseline Codecov scores it against. Lines exercised only on
+# macOS read as uncovered on the PR, dropping the aggregate a fraction of a percent -- which, with
+# Codecov's default `project` status (target = base, threshold = 0), fails `codecov/project` on
+# pull requests that changed no source at all. The threshold below absorbs that cross-platform
+# jitter; a genuine regression beyond it still fails the check.
+#
+# This repo declares no `after_n_builds`: only the `main-package` matrix uploads coverage, and the
+# project does not gate on a fixed upload count (unlike pyramids-core, whose two-job matrix needs
+# it). If a coverage-uploading job is ever added, reconsider whether an upload count is needed.
+coverage:
+  status:
+    project:
+      default:
+        # Absorb small, legitimate cross-platform coverage jitter (some code is OS/Python-gated),
+        # so a fraction-of-a-percent difference does not fail this advisory check; a genuine drop
+        # beyond the threshold still fails it.
+        threshold: 1%
+    patch:
+      default:
+        informational: false
