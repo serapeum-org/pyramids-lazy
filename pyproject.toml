@@ -194,13 +194,19 @@ repair-wheel-command = [
 
 [tool.cibuildwheel.windows]
 # NEW and CI-iterated: build-windows.ps1 compiles ogr_Parquet.dll + Arrow against the libgdal in
-# core's win_amd64 wheel. delvewheel vendors the Arrow DLLs but EXCLUDES core's libgdal (hashed
-# name, resolved from the installed pyramids-core). The hashed-DLL name changing between core
-# releases and the duckdb.dll dependency are the known rough edges here.
+# core's win_amd64 wheel and stages the Arrow DLLs into build/arrow-vendor (NOT the package).
+# repair-windows.py then runs `delvewheel repair --analyze-existing` to vendor those Arrow DLLs into
+# pyramids_lazy.libs/ with MANGLED names -- so they cannot shadow a separately-installed pyarrow's
+# identically-named DLLs on Windows (#125) -- while EXCLUDING core's libgdal (hashed name, recorded by
+# build-windows.ps1; the plugin delay-loads + host-resolves it, #99). win_dll prepends
+# pyramids_lazy.libs to %PATH% so GDAL's plain LoadLibrary finds the mangled DLLs at load. The
+# hashed-DLL name changing between core releases and the duckdb.dll dependency are the known rough
+# edges here. Staging Arrow inside the package (the pre-#125 shape) made delvewheel leave the DLLs
+# untouched -- in-wheel DLLs are not mangled -- which is exactly how the collision shipped.
 before-all = ["powershell -File ci/parquet-plugin/build-windows.ps1"]
 before-build = ["python -m pip install delvewheel wheel"]
 repair-wheel-command = [
-    "delvewheel repair --exclude libgdal --add-path src/pyramids_lazy/gdalplugins -w {dest_dir} {wheel}",
+    "python ci/parquet-plugin/repair-windows.py {wheel} {dest_dir}",
 ]
 
 

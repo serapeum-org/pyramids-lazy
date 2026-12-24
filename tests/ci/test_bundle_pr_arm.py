@@ -614,9 +614,10 @@ def _paths_filter_selects(path: str) -> bool:
 
             ```
         - The Windows DLL-bootstrap module is listed by name, because breaking it makes the
-          driver fail to load and only `verify windows AMD64` catches it:
+          driver fail to load and only `verify windows AMD64` catches it (it moved into the
+          `_bootstrap` subpackage in #85):
             ```python
-            >>> _paths_filter_selects("src/pyramids_lazy/_win_dll.py")
+            >>> _paths_filter_selects("src/pyramids_lazy/_bootstrap/win_dll.py")
             True
 
             ```
@@ -658,7 +659,7 @@ class TestThePullRequestArmIsLive:
         assert _triggers()["pull_request"]["paths"] == [
             "pyproject.toml",
             "src/pyramids_lazy/__init__.py",
-            "src/pyramids_lazy/_win_dll.py",
+            "src/pyramids_lazy/_bootstrap/win_dll.py",
             "ci/parquet-plugin/**",
             "setup.py",
             ".github/workflows/bundle-pypi-wheels.yml",
@@ -918,6 +919,7 @@ class TestThePathsFilterSelectsOnlyBuildTouchingPullRequests:
             "setup.py",
             "pyproject.toml",
             "src/pyramids_lazy/__init__.py",
+            "src/pyramids_lazy/_bootstrap/win_dll.py",
             ".github/workflows/bundle-pypi-wheels.yml",
         ],
     )
@@ -931,9 +933,11 @@ class TestThePathsFilterSelectsOnlyBuildTouchingPullRequests:
             The six build scripts named in issue #54, plus `verify.py`, `setup.py` (which forces
             the `py3-none-<plat>` tag), `pyproject.toml` (which holds `[tool.cibuildwheel]`'s
             `before-all` / `repair-wheel-command` entries and the `package-data` line that puts
-            the driver in the wheel), `src/pyramids_lazy/__init__.py` (whose Windows block
-            prepends the installed `gdalplugins/` directory to `PATH`, the only thing that lets
-            GDAL resolve the plugin's self-vendored Arrow DLLs) and the workflow itself.
+            the driver in the wheel), `src/pyramids_lazy/__init__.py` and its
+            `_bootstrap/win_dll.py` (whose Windows block prepends `gdalplugins/`, the
+            delvewheel-mangled `pyramids_lazy.libs/` Arrow directory and core's lib dir to `PATH`,
+            the only thing that lets GDAL resolve the plugin's bundled Arrow and GDAL DLLs) and the
+            workflow itself.
         """
         assert _paths_filter_selects(path), (
             f"{path} changes the wheel but would not build it"
