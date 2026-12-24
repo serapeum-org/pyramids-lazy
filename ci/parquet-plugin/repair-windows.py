@@ -108,5 +108,5 @@ def main(argv: list[str]) -> int:
     return subprocess.call(command)
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # pragma: no cover - process entry point
     raise SystemExit(main(sys.argv))
