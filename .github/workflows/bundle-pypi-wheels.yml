@@ -165,33 +165,30 @@ jobs:
         # inside `run:`. A `${{ }}` there is textual substitution performed before bash sees the
         # script, so a value carrying shell metacharacters would execute as code.
         #
-        # Nothing interpolated here is fork-controlled TODAY: on a pull_request both the number
-        # and `github.ref_name` (`<n>/merge`) derive from the PR number, and `inputs.branch` needs
-        # write access to dispatch -- which is why zizmor reported nothing here before the move.
+        # Nothing interpolated here is fork-controlled TODAY: `github.event_name` and `github.sha`
+        # are set by GitHub, and `inputs.branch` needs write access to dispatch -- which is why
+        # zizmor reported nothing here before the move.
         # This is defence in depth: it removes the class of bug, so a later arm reaching for
         # `github.head_ref` (the fork's own branch name, free text) cannot turn into one. The
         # guard on that is `test_only_trusted_contexts_are_interpolated_into_the_shell` in
         # tests/ci/test_bundle_pr_arm.py, which reads this `env:` block as well as the script.
         #
-        # `${INPUT_BRANCH:-$REF_NAME}` reproduces the old `inputs.branch || github.ref_name`
-        # exactly: an empty input falls back.
+        # `${INPUT_BRANCH:-$COMMIT_SHA}`: an empty input falls back to the commit of the ref chosen
+        # in the UI.
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_BRANCH: ${{ inputs.branch }}
-          REF_NAME: ${{ github.ref_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           case "$EVENT_NAME" in
             workflow_run) REF="$(cat .release-ref/release-ref.txt)" ;;
-            workflow_dispatch) REF="${INPUT_BRANCH:-$REF_NAME}" ;;
-            # On a PR, github.ref_name is the UNQUALIFIED "<pr_number>/merge". actions/checkout
-            # treats an unqualified ref as branch-or-tag (getCheckoutInfo in src/ref-helper.ts):
-            # neither refs/heads/<n>/merge nor a tag of that name exists, so it fails with
-            # "A branch or tag with the name '<n>/merge' could not be found" -- every build job
-            # dies at step one. Qualify it to the merge ref the PR event actually points at.
-            pull_request) REF="refs/pull/${PR_NUMBER}/merge" ;;
-            *) REF="$REF_NAME" ;;
+            workflow_dispatch) REF="${INPUT_BRANCH:-$COMMIT_SHA}" ;;
+            # push / pull_request: the commit that triggered the run, as in pyramids-core. Every job
+            # checks this ref out when it starts, so a branch name gives a job that waited for a
+            # runner whatever was merged meanwhile, and it tests this run's wheel with a newer
+            # commit's tests. A PR's refs/pull/<n>/merge moves too, and is gone once it is merged.
+            *) REF="$COMMIT_SHA" ;;
           esac
           echo "resolved ref: ${REF}"
           echo "ref=${REF}" >> "$GITHUB_OUTPUT"
@@ -324,11 +321,11 @@ jobs:
 
   # Every verify job checks out `needs.resolve-ref.outputs.ref` and so declares resolve-ref,
   # even though build-linux-wheels already depends on it: an undeclared need renders the
-  # expression EMPTY rather than failing, and checkout then falls back to github.ref. That is
-  # the same ref on a push or a pull request, but on the release path github.ref is the default
-  # branch while the wheel is built from the release/auto-* branch carrying the version bump --
-  # so verify.py WOULD HAVE RUN from a different tree than the wheel it was verifying. Latent, not
-  # historical: this workflow has never run on a workflow_run event (every run so far is a push,
+  # expression EMPTY rather than failing, and checkout then falls back to the triggering event's
+  # own ref and commit. That is the right tree on a push or a pull request, but on the release
+  # path it is the default branch while the wheel is built from the release/auto-* branch carrying
+  # the version bump -- so verify.py WOULD HAVE RUN from a different tree than the wheel it was
+  # verifying. Latent, not historical: this workflow has never run on a workflow_run event (every run so far is a push,
   # a pull_request or a workflow_dispatch), and 0.1.0/0.1.1/0.2.0 all predate it, so no published
   # wheel was verified against the wrong tree. The first release through this arm would have been.
   verify-debian12:
