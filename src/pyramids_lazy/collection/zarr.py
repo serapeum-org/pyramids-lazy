@@ -32,6 +32,7 @@ from pyramids.lazy_support import (
 )
 
 from pyramids_lazy._bootstrap.optional import lazy_hint
+from pyramids_lazy.raster.zarr import drop_replaced_metadata
 
 
 def _finalize_collection_metadata(resolved_store: Any, meta: Any, files: list) -> None:
@@ -41,6 +42,7 @@ def _finalize_collection_metadata(resolved_store: Any, meta: Any, files: list) -
     ``GeoTransform``, ``epsg``, ``nodata``, ``band_names``, ``time_length`` + a pyramids version
     marker on the ``data`` array + root group.
     """
+    drop_replaced_metadata(resolved_store)
     finalize_zarr_metadata(
         resolved_store,
         root_attrs={
@@ -306,6 +308,11 @@ def read_collection_from_zarr(
     nodata_list = cast("list | None", data_attrs.get("nodata"))
     if nodata_list and any(v is not None for v in nodata_list):
         no_data_value: Any = list(nodata_list)
+    elif "nodata" not in data_attrs:
+        # Not a collection's cube but a 4-D NetCDF variable written by `Dataset.io.to_zarr`. Its
+        # `no_data_value` list has one entry per flattened band, which does not fit the band axis
+        # here, so take `_FillValue`: the one value its bands agree on, absent when they do not.
+        no_data_value = data_attrs.get("_FillValue")
     else:
         no_data_value = None
     dtype = np.dtype(cast(str, data_attrs.get("dtype", "float32")))

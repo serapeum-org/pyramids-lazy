@@ -1,8 +1,10 @@
 """Fixtures and GDAL-cache control for the pyramids-lazy performance benchmarks.
 
-These benchmarks are deliberately *outside* ``testpaths = ["tests"]``, so the ``test`` / ``main`` /
-CI test tasks never collect them. Run them explicitly with ``pixi run -e dev benchmark`` (or
-``pytest benchmarks``). They cover the compute backend's hot paths — the hand-built dask graph
+These benchmarks live inside ``testpaths = ["tests"]`` but carry the ``benchmark`` marker (a module-level
+``pytestmark`` plus pytest-benchmark's per-test ``@pytest.mark.benchmark``), so the tree-wide ``test`` /
+``main`` / CI test tasks deselect them with ``-m "not benchmark"`` and never time them. Run them explicitly
+with ``pixi run -e dev benchmark`` (``pytest tests/benchmarks -m benchmark --benchmark-only``). They cover
+the compute backend's hot paths — the hand-built dask graph
 (``build_lazy_array``), the only fully-parallel raster Zarr write, and the lazy NetCDF read — plus an
 eager-core read as the eager-vs-lazy baseline, for regression detection, not profiling. The Zarr
 benchmarks call ``backend.*`` directly; the lazy NetCDF benchmarks dispatch into the backend through

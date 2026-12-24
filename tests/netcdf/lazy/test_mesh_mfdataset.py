@@ -192,13 +192,13 @@ class TestEagerParity:
 
     @requires_dask
     def test_joined_time_values_match_eager(self, tmp_path):
-        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
+        from pyramids_lazy.mesh.mfdataset import _time_stamps, open_mesh_mfdataset
 
         _write_run(tmp_path, dated=True)
         pattern = str(tmp_path / "run_*.nc")
         eager = MeshDataset.open_mfdataset(pattern)
         lazy = open_mesh_mfdataset(pattern).compute()
-        assert lazy.time_values == eager.time_values
+        assert _time_stamps(lazy) == _time_stamps(eager)
         assert lazy["d"].n_time_steps == 3
 
     @requires_dask
@@ -262,6 +262,34 @@ class TestEagerParity:
         paths = _write_run(tmp_path, dated=True)
         lazy = open_mesh_mfdataset(str(paths[0])).compute()
         assert lazy["d"].n_time_steps == 1
+
+    @requires_dask
+    def test_a_run_of_several_files_names_no_source(self, tmp_path):
+        """A mesh stacked from different files names none of them (#111).
+
+        Naming the first one made `mesh.io.to_kerchunk` index that file alone. The value is spelled
+        out rather than read off the eager result, which only drops the name from
+        serapeum-org/pyramids-core#1874 on.
+        """
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
+
+        paths = [str(path) for path in _write_run(tmp_path, dated=True)]
+        lazy = open_mesh_mfdataset(paths, chunks="auto")
+        assert lazy.compute()._file_name is None
+        # `compute` clears the name on the result; the head it rebuilds from is left as it was.
+        assert lazy._head._file_name == paths[2]
+        assert lazy.compute()["d"].data[:, 0].tolist() == [2.0, 9.0, 10.0]
+
+    @requires_dask
+    @pytest.mark.parametrize("repeats", [1, 2])
+    def test_a_run_of_one_file_keeps_its_source(self, tmp_path, repeats):
+        """One file is still named, also when it is stacked with itself, as core's `concat` does."""
+        from pyramids_lazy.mesh.mfdataset import open_mesh_mfdataset
+
+        path = str(_write_run(tmp_path, dated=True)[0])
+        mesh = open_mesh_mfdataset([path] * repeats, chunks="auto").compute()
+        assert mesh._file_name == path
+        assert mesh["d"].n_time_steps == repeats
 
 
 class TestStaticVariables:
@@ -489,8 +517,34 @@ class TestBackendForwarding:
         assert backend.lazy_mesh_type() is LazyMeshDataset
 
 
+class _MeshWithBothNames:
+    """A mesh of a core that renamed `time_values`, where reading the old name warns."""
+
+    time_stamp = ["stamp"]
+
+    @property
+    def time_values(self):
+        raise AssertionError("the deprecated name must not be read")
+
+
+class _MeshWithOldName:
+    """A mesh of a core up to 0.90.0, which has only `time_values`."""
+
+    time_values = ["stamp"]
+
+
+class TestTimeStamps:
+    """The stamps are read under the name the installed core gives them."""
+
+    @pytest.mark.parametrize("mesh", [_MeshWithBothNames(), _MeshWithOldName()])
+    def test_reads_time_stamp_when_core_has_it(self, mesh):
+        from pyramids_lazy.mesh.mfdataset import _time_stamps
+
+        assert _time_stamps(mesh) == ["stamp"]
+
+
 class TestTimeCoordinateJoin:
-    """A run missing a time coordinate in some file drops the stale one, as concat does."""
+    """A run whose files share no one time coordinate carries none, as concat does."""
 
     @requires_dask
     def test_a_mix_of_dated_and_undated_files_drops_the_stale_time_values(
@@ -514,7 +568,49 @@ class TestTimeCoordinateJoin:
             "stale coordinate must be dropped"
         )
         assert "time_values" not in eager["d"].attributes
+        assert not {TIME_UNITS_ATTR, TIME_CALENDAR_ATTR} & set(lazy["d"].attributes), (
+            "the units describe the dropped stamps, so they go with them"
+        )
         np.testing.assert_array_equal(lazy["d"].data, eager["d"].data)
+
+    @requires_dask
+    @pytest.mark.parametrize(
+        "days, expected",
+        [
+            pytest.param((1, None), None, id="dates-then-numbers"),
+            pytest.param((None, 1), None, id="numbers-then-dates"),
+            pytest.param((None, None), [0.0, 0.0], id="numbers-only"),
+        ],
+    )
+    def test_plain_number_stamps_join_only_with_each_other(
+        self, tmp_path, days, expected
+    ):
+        """Dates beside plain numbers leave no time axis; numbers alone still join (#117).
+
+        Core reads the stored numbers of a time axis without CF units from
+        serapeum-org/pyramids-core#1890 on. They are set by hand here, so the test also covers the
+        releases before it, which read no stamps from such a file.
+        """
+        from pyramids_lazy.mesh.mfdataset import LazyMeshDataset, _build_lazy_variables
+
+        parts = []
+        for index, day in enumerate(days):
+            path = tmp_path / f"{index}.nc"
+            _write_one(
+                path,
+                data={"d": [[1.0, 2.0]]},
+                dims={"d": ("time", "mesh2d_nFaces")},
+                dated_day=day,
+            )
+            part = MeshDataset.read_file(str(path))
+            if day is None:
+                part["d"].attributes = {**part["d"].attributes, "time_values": [0.0]}
+            parts.append(part)
+
+        joined = LazyMeshDataset(parts[0], *_build_lazy_variables(parts, None, None))
+        attributes = joined.compute()["d"].attributes
+        assert attributes.get("time_values") == expected
+        assert not {TIME_UNITS_ATTR, TIME_CALENDAR_ATTR} & set(attributes)
 
     @requires_dask
     def test_mixed_dated_and_undated_under_sort_true_keeps_undated_in_place(

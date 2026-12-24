@@ -17,7 +17,8 @@ $Plat = if ($env:PLAT) { $env:PLAT } else { "win_amd64" }
 $PyTag = if ($env:PYTAG) { $env:PYTAG } else { "cp312" }
 $Work = if ($env:WORK) { $env:WORK } else { "C:/pp" }
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$PkgPlugins = Join-Path (Resolve-Path (Join-Path $ScriptDir "../..")) "src/pyramids_lazy/gdalplugins"
+$RepoRoot = Resolve-Path (Join-Path $ScriptDir "../..")
+$PkgPlugins = Join-Path $RepoRoot "src/pyramids_lazy/gdalplugins"
 
 New-Item -ItemType Directory -Force -Path $Work, $PkgPlugins | Out-Null
 $py = "python"
@@ -159,12 +160,20 @@ $pluginDll = Get-ChildItem -Recurse $pluginBuild -Filter "ogr_Parquet.dll" | Sel
 if (-not $pluginDll) { throw "ogr_Parquet.dll was not produced" }
 Pop-Location
 
-Write-Host "=== 5. stage into the package; delvewheel (repair) vendors Arrow, excludes libgdal ==="
+Write-Host "=== 5. stage plugin into the package; Arrow DLLs into build/arrow-vendor for delvewheel ==="
 Copy-Item $pluginDll.FullName $PkgPlugins
 Copy-Item "$gdalSrc/LICENSE.TXT" "$PkgPlugins/GDAL-LICENSE.txt"
 Copy-Item "$Work/apache-arrow-$ArrowVersion/LICENSE.txt" "$PkgPlugins/Arrow-LICENSE.txt"
 Copy-Item "$Work/apache-arrow-$ArrowVersion/NOTICE.txt" "$PkgPlugins/Arrow-NOTICE.txt"
-# delvewheel --add-path (set in pyproject) points at the Arrow DLLs so repair can vendor them.
-Copy-Item "$arrowPrefix/bin/*.dll" $PkgPlugins -ErrorAction SilentlyContinue
-Write-Host "staged $($pluginDll.Name) into $PkgPlugins"
+# The Arrow DLLs must NOT ship inside the package: delvewheel leaves in-wheel DLLs untouched, so they
+# would keep pyarrow's leaf names (arrow.dll, arrow_dataset.dll, parquet.dll, ...) and shadow a
+# separately-installed pyarrow on Windows (#125). Stage them OUTSIDE the package instead, where
+# repair-windows.py's `delvewheel repair --analyze-existing --add-path build/arrow-vendor` vendors them
+# into pyramids_lazy.libs/ with hashed names. Record core's hashed gdal DLL name so repair can
+# --exclude it: the plugin only delay-loads + host-resolves that GDAL (#99), never vendors it.
+$arrowVendor = Join-Path $RepoRoot "build/arrow-vendor"
+New-Item -ItemType Directory -Force -Path $arrowVendor | Out-Null
+Copy-Item "$arrowPrefix/bin/*.dll" $arrowVendor -ErrorAction SilentlyContinue
+Set-Content -Path (Join-Path $arrowVendor "core-gdal-dll-name.txt") -Value $coreGdal.Name -NoNewline
+Write-Host "staged $($pluginDll.Name) into $PkgPlugins; Arrow DLLs + $($coreGdal.Name) record into $arrowVendor"
 Pop-Location

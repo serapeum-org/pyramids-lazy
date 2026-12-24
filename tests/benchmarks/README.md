@@ -5,9 +5,10 @@ Micro-benchmarks for pyramids-lazy's hot paths, built on
 backend operation X slower?"* — regression detection, not profiling. For *"why is X slow"* reach for
 a profiler (`pyinstrument`, `scalene`) instead.
 
-This directory is deliberately **outside `testpaths = ["tests"]`**, so it is never collected by the
-`test` / `main` / `test-all` tasks — your normal test runtime is unchanged. Benchmarks only run when
-you ask for them.
+This directory lives under `tests/` but every test carries the **`benchmark` marker** (a module-level
+`pytestmark` plus pytest-benchmark's per-test `@pytest.mark.benchmark`), so the tree-wide `test` / `main` /
+`test-all` tasks deselect it with `-m "not benchmark"` and never time it — your normal test runtime is
+unchanged. Benchmarks are timed only when you ask for them.
 
 ## Running
 
@@ -16,21 +17,21 @@ you ask for them.
 pixi run -e dev benchmark
 
 # equivalently / with options
-pixi run -e dev pytest benchmarks --benchmark-only
+pixi run -e dev pytest tests/benchmarks -m benchmark --benchmark-only
 
 # one module or one group
-pixi run -e dev pytest benchmarks/test_bench_zarr.py
-pixi run -e dev pytest benchmarks --benchmark-only -k zarr
+pixi run -e dev pytest tests/benchmarks/test_bench_zarr.py -m benchmark
+pixi run -e dev pytest tests/benchmarks -m benchmark --benchmark-only -k zarr
 ```
 
 ## Catching a regression
 
 ```bash
 # save a baseline on the branch you trust
-pixi run -e dev pytest benchmarks --benchmark-autosave
+pixi run -e dev pytest tests/benchmarks -m benchmark --benchmark-autosave
 
 # on a change, compare and fail if the mean regresses > 10%
-pixi run -e dev pytest benchmarks --benchmark-compare --benchmark-compare-fail=mean:10%
+pixi run -e dev pytest tests/benchmarks -m benchmark --benchmark-compare --benchmark-compare-fail=mean:10%
 ```
 
 Saved runs live under `.benchmarks/` (git-ignored).
@@ -58,6 +59,10 @@ Shared GitHub runners are too noisy to compare absolute milliseconds commit-to-c
 `benchmarks.yml` workflow runs on a **nightly** schedule (and on demand), stores the raw
 `--benchmark-json` as an artifact, and never fails a PR on timing. Compare locally with
 `pytest-benchmark compare`, or across nightly artifacts.
+
+Every PR *does* run each benchmark body once, **untimed**, via the `benchmark_smoke` job in `tests.yml`
+(`pixi run -e dev benchmark-smoke`, i.e. `-m benchmark --benchmark-disable`). That is a correctness check —
+it catches a core↔plugin dispatch break the moment it lands — not a timing gate.
 
 Results land at the
 [Benchmarks workflow](https://github.com/serapeum-org/pyramids-lazy/actions/workflows/benchmarks.yml) — each run's

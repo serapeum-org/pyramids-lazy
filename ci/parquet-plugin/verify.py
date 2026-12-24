@@ -1,6 +1,6 @@
 """Prove a built plugin wheel actually works, not merely that it built.
 
-Four assertions, run against an environment where ``pyramids-core`` and the freshly built
+Five assertions, run against an environment where ``pyramids-core`` and the freshly built
 ``pyramids-lazy-parquet`` are both installed:
 
 1. the plugin resolves libgdal correctly -- read per platform, because only macOS has a clean
@@ -16,7 +16,9 @@ Four assertions, run against an environment where ``pyramids-core`` and the fres
    GDAL is delay-loaded and not a direct bound import;
 2. nothing in the wheel links ``libpython``, which the ``py3-none`` tag promises;
 3. GDAL registers the Parquet driver once the plugin directory is on ``GDAL_DRIVER_PATH``;
-4. a real ``.parquet`` round-trips through core's own GDAL and reaches a ``GeoDataFrame``.
+4. a real ``.parquet`` round-trips through core's own GDAL and reaches a ``GeoDataFrame``;
+5. on Windows, ``pyarrow.dataset`` still imports after the driver has loaded -- the bundled Arrow
+   DLLs must not shadow pyarrow's own by leaf name (serapeum-org/pyramids-lazy#125).
 
 Assertion 4 goes through ``osgeo.ogr`` and ``pyramids.feature._ogr.datasource_to_gdf``, NOT
 through ``FeatureCollection.iter_features`` / ``read_file``. That is not a shortcut -- those
@@ -728,6 +730,44 @@ def _round_trip(  # pragma: no cover - reached only from check_driver
     print(f"  as a GeoDataFrame   : {len(frame)} rows, crs={frame.crs}")
 
 
+def check_pyarrow_coexists() -> None:
+    """Assertion 5 (Windows): ``pyarrow.dataset`` still imports after the driver has loaded.
+
+    The native Windows wheel ships the driver's Arrow runtime (``arrow.dll``, ``arrow_dataset.dll``,
+    ``parquet.dll``, ...) in ``gdalplugins/``. Windows resolves an implicit DLL import by leaf name
+    against whatever module of that name is already resident, so once GDAL's driver scan has loaded the
+    plugin's Arrow DLLs, a later ``import pyarrow.dataset`` binds its ``_dataset`` extension to the
+    plugin's ``arrow_dataset.dll`` -- which lacks a symbol pyarrow needs -- and fails with ``ImportError:
+    ... DLL load failed while importing _dataset`` (serapeum-org/pyramids-lazy#125). Mangling the bundled
+    Arrow DLL names removes the clash; this is that fix's regression oracle.
+
+    The clash is a Windows leaf-name collision, so the assertion is Windows-only: off Windows it prints
+    ``n/a``. Where pyarrow is not installed (the pip-layout verify leg) there is nothing to clash with, so
+    it is skipped. The caller runs this only after :func:`check_driver`, so the plugin's Arrow DLLs are
+    already resident -- importing pyarrow first is the known workaround and would mask the bug.
+
+    Raises:
+        SystemExit: On Windows with pyarrow installed, if ``import pyarrow.dataset`` fails -- the #125
+            regression.
+    """
+    if not sys.platform.startswith("win"):
+        print("  pyarrow coexistence : n/a (not Windows)")
+        return
+    try:
+        import pyarrow  # noqa: PLC0415 - optional; only the Windows conda verify leg installs it
+    except ModuleNotFoundError:
+        print("  pyarrow coexistence : skipped (pyarrow not installed)")
+        return
+    try:
+        import pyarrow.dataset  # noqa: F401,PLC0415 - the import that #125 breaks
+    except ImportError as exc:
+        raise SystemExit(
+            "pyarrow.dataset failed to import after the driver loaded -- the bundled Arrow DLLs are "
+            f"shadowing pyarrow's own by leaf name (serapeum-org/pyramids-lazy#125): {exc}"
+        ) from exc
+    print(f"  pyarrow coexistence : OK (pyarrow {pyarrow.__version__})")
+
+
 def main(argv: list[str]) -> int:
     """Run every assertion, printing what was checked.
 
@@ -741,7 +781,7 @@ def main(argv: list[str]) -> int:
         SystemExit: ``2`` from ``argparse`` for an unrecognised option, or ``0`` for ``--help``
             -- both before any assertion runs. Otherwise the diagnosis raised by whichever
             assertion failed first: discovery, then :func:`check_link`, then
-            :func:`check_driver`.
+            :func:`check_driver`, then :func:`check_pyarrow_coexists`.
     """
     parser = argparse.ArgumentParser(description=_SUMMARY)
     parser.add_argument(
@@ -757,6 +797,8 @@ def main(argv: list[str]) -> int:
     resolution = check_link(plugins)
     print("--- runtime ---")
     check_driver(plugins, args.via_entry_point)
+    print("--- pyarrow coexistence ---")
+    check_pyarrow_coexists()
     print(f"\nALL CHECKS PASSED ({resolution})")
     return 0
 

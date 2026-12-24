@@ -13,6 +13,11 @@ pytest.importorskip("dask")
 
 from pyramids.netcdf.netcdf import NetCDF  # noqa: E402
 
+# Module-level selection gate: now that the suite lives inside ``testpaths = ["tests"]``, the tree-wide
+# tasks deselect it with ``-m "not benchmark"`` (the directory no longer does that work). Additive to
+# the per-test ``@pytest.mark.benchmark(group=...)`` the pytest-benchmark plugin consumes.
+pytestmark = pytest.mark.benchmark
+
 
 @pytest.fixture
 def three_d_var(netcdf_path):

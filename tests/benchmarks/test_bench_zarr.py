@@ -14,6 +14,11 @@ pytest.importorskip("dask")
 
 from pyramids_lazy import backend  # noqa: E402
 
+# Module-level selection gate: now that the suite lives inside ``testpaths = ["tests"]``, the tree-wide
+# tasks deselect it with ``-m "not benchmark"`` (the directory no longer does that work). Additive to
+# the per-test ``@pytest.mark.benchmark(group=...)`` the pytest-benchmark plugin consumes.
+pytestmark = pytest.mark.benchmark
+
 
 @pytest.mark.benchmark(group="zarr-write")
 def test_write_dataset_to_zarr(benchmark, source_dataset, tmp_path):
@@ -75,6 +80,6 @@ def test_read_dataset_from_zarr(benchmark, source_dataset, tmp_path):
         recovered = backend.read_dataset_from_zarr(
             store, chunks=None, storage_options=None, level=1, data_name=None
         )
-        return np.asarray(recovered.read_array())
+        return np.asarray(recovered.io.read_array())
 
     benchmark(_read)

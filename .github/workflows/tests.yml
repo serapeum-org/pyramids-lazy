@@ -9,7 +9,9 @@ on:
   pull_request:
 
 # Cancel superseded runs on PRs: a new push to a PR cancels the previous in-progress run
-# instead of letting both compete for the (limited, especially macOS) hosted-runner pool.
+# instead of letting both compete for the hosted-runner pool. A pull request competes for ubuntu
+# and windows only -- macOS scarcity is why the matrix below leaves it off the pull-request arm,
+# not why these runs cancel each other.
 # main is exempt — every commit merged to main must run the full suite independently, so a
 # later merge never cancels an earlier commit's verification. main gets a unique run_id group
 # (never shared, never cancelled); PRs keep the per-ref group with cancel-in-progress.
@@ -30,7 +32,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS only on pushes to main, not on pull requests. It is the scarcest hosted runner and
+        # this workflow asks for 5 of them per run. GitHub accepts no `if:` on a matrix row --
+        # a row either exists or it does not -- so the list itself is resolved from the event.
+        # main still covers macOS, which is the point: platform-specific failures (on pyramids-core,
+        # PROJ returning ~1e-11 rather than 0.0 for a zero-length geodesic) are invisible on the
+        # other two platforms.
+        os: ${{ fromJSON(github.event_name == 'pull_request'
+              && '["ubuntu-latest","windows-latest"]'
+              || '["ubuntu-latest","windows-latest","macos-latest"]') }}
         # Full-stack (dev + the [parquet] vector extra) across every supported Python.
         environment: [py311, py312, py313, py314, py315]
         # The no-[parquet] shape (on 3.11, where the backend-discovery bug was specific) runs as one
@@ -131,3 +141,30 @@ jobs:
         if: always()
         shell: bash
         run: cat gateway.log || true
+
+  # Benchmark smoke: run every benchmark body once on each PR WITHOUT timing it (--benchmark-disable, no
+  # calibration rounds), so a core<->plugin dispatch break surfaces red on the PR that causes it instead of
+  # a post-merge nightly. Timing stays off the PR path on purpose — shared runners are too noisy to gate on
+  # absolute ms (see tests/benchmarks/README.md); the nightly benchmarks.yml owns the trend chart.
+  # Collection alone is insufficient: pytest imports every module when collecting but never runs a body, so
+  # a collect-only check catches an import error and misses an AttributeError inside a test.
+  benchmark_smoke:
+    name: benchmark_smoke (run bodies, no timing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a # pixi/v1.3.0
+        with:
+          environments: dev
+          activate-environment: dev
+          cache: true
+          version: v0.84.2
+
+      - name: Run the benchmark bodies once (no timing)
+        # --locked asserts the committed pixi.lock matches pyproject, matching the other jobs.
+        run: pixi run --locked -e dev benchmark-smoke

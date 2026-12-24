@@ -34,16 +34,18 @@ Coupling note: this reaches core only through the *public* :class:`MeshDataset` 
 ``_mfdataset`` reaches ``NetCDF``), but then drives it through private members that are **not** on the
 versioned ``pyramids.lazy_support`` facade -- ``_data_variables``, ``_file_name``,
 :meth:`MeshDataset._assert_same_topology`, :meth:`MeshDataset._rebuild`, and the hand-mirrored
-``_TIME_UNITS_ATTR``. These are exactly what core's own ``concat`` / ``open_mfdataset`` use, so they
-are de-facto stable, but a core rename would break this plugin with no ``LAZY_SUPPORT_API_VERSION``
-guard to catch it at import. Graduating them onto the facade is tracked as follow-up; the parity
-tests (whose fixtures stamp files with core's own ``TIME_UNITS_ATTR``) would fail loudly on a drift.
+``_TIME_UNITS_ATTR`` / ``_TIME_CALENDAR_ATTR``. These are exactly what core's own ``concat`` /
+``open_mfdataset`` use, so they are de-facto stable, but a core rename would break this plugin with
+no ``LAZY_SUPPORT_API_VERSION`` guard to catch it at import. Graduating them onto the facade is
+tracked as follow-up; the parity tests (whose fixtures stamp files with core's own
+``TIME_UNITS_ATTR``) would fail loudly on a drift.
 """
 
 from __future__ import annotations
 
 import glob
 import warnings
+from numbers import Real
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -62,11 +64,12 @@ _LAZY_IMPORT_ERROR = lazy_hint(
 
 # Replicated from `pyramids.netcdf.ugrid.dataset` so the lazy sort matches the eager
 # `MeshDataset.open_mfdataset` exactly (issue #1378 / pyramids-core#1458). These are read off the
-# public `MeshDataset` surface (`time_values`, variable `attributes`); the one private constant and
+# public `MeshDataset` surface (`time_stamp`, variable `attributes`); the private constants and
 # the stamp-ordering rule are mirrored here rather than imported, to keep this module off core's
 # internal `dataset` module (the lazy layer reaches core through its public classes + the
 # `pyramids.lazy_support` facade, never a private module).
 _TIME_UNITS_ATTR = "time_units"
+_TIME_CALENDAR_ATTR = "calendar"
 
 
 def _stamp_order(stamp: Any) -> tuple:
@@ -174,6 +177,22 @@ def _resolve_mesh_paths(paths: str | Path | list) -> list:
     return resolved
 
 
+def _time_stamps(dataset: MeshDataset) -> list | None:
+    """Read a mesh's parsed time stamps under the name the installed core gives them.
+
+    Core renamed ``MeshDataset.time_values`` to ``time_stamp`` after 0.90.0 and deprecated the old
+    name. The fallback can go once the ``pyramids-core`` floor has ``time_stamp``.
+
+    Args:
+        dataset: The mesh to read.
+
+    Returns:
+        list | None: The stamps, or ``None`` when no variable carries a time dimension.
+    """
+    name = "time_stamp" if hasattr(type(dataset), "time_stamp") else "time_values"
+    return getattr(dataset, name)
+
+
 def _sort_dated(datasets: list) -> list:
     """Order the **dated** datasets among themselves, leaving undated ones in place.
 
@@ -191,7 +210,7 @@ def _sort_dated(datasets: list) -> list:
     dated_slots = [
         index
         for index, dataset in enumerate(datasets)
-        if dataset.time_values
+        if _time_stamps(dataset)
         and any(
             _TIME_UNITS_ATTR in var.attributes
             for var in dataset._data_variables.values()
@@ -200,7 +219,7 @@ def _sort_dated(datasets: list) -> list:
 
     def first_stamp(dataset: MeshDataset) -> tuple:
         """The sort key of a dated dataset: its earliest stamp."""
-        stamps = dataset.time_values
+        stamps = _time_stamps(dataset)
         assert stamps is not None  # dated_slots holds only non-empty-time datasets
         return _stamp_order(stamps[0])
 
@@ -262,7 +281,8 @@ def _build_lazy_variables(
 
     Returns:
         tuple: ``(var_arrays, joined_time_values)`` -- the temporal variables' dask arrays keyed by
-        name, and their joined ``time_values`` lists (``None`` when a part carried no coordinate).
+        name, and their joined ``time_values`` lists (``None`` when a part carried no coordinate, or
+        when one part's plain numbers meet another's dates).
 
     Raises:
         ImportError: When ``dask`` is not installed.
@@ -291,6 +311,7 @@ def _build_lazy_variables(
         axis = var.time_axis_index
         blocks = []
         times: list = []
+        is_number: set[bool] = set()
         has_times = True
         for part in parts:
             part_var = part._data_variables[name]
@@ -320,11 +341,13 @@ def _build_lazy_variables(
                 has_times = False
             else:
                 times.extend(list(part_times))
+                is_number.update(isinstance(stamp, Real) for stamp in part_times)
         stacked = da.concatenate(blocks, axis=axis)
         if chunks is not None:
             stacked = stacked.rechunk(chunks)
         var_arrays[name] = stacked
-        joined_time_values[name] = times if has_times else None
+        # A file without CF time units has plain numbers for stamps; no axis holds them and dates.
+        joined_time_values[name] = times if has_times and len(is_number) < 2 else None
     return var_arrays, joined_time_values
 
 
@@ -378,7 +401,12 @@ class LazyMeshDataset:
     """
 
     def __init__(
-        self, head: MeshDataset, var_arrays: dict, joined_time_values: dict
+        self,
+        head: MeshDataset,
+        var_arrays: dict,
+        joined_time_values: dict,
+        *,
+        file_name: str | None = None,
     ) -> None:
         """Assemble the wrapper from the head dataset and the stacked temporal variables.
 
@@ -388,11 +416,14 @@ class LazyMeshDataset:
             var_arrays: One :class:`dask.array.Array` per temporal variable, keyed by name, each
                 already concatenated along its time axis across the run.
             joined_time_values: The joined ``time_values`` coordinate per temporal variable
-                (``None`` when some file carried no coordinate), applied at :meth:`compute`.
+                (``None`` when the files share no one coordinate), applied at :meth:`compute`.
+            file_name: The one file the whole run came from, which the computed mesh reports as its
+                source. ``None`` when there is no single one.
         """
         self._head = head
         self._var_arrays = var_arrays
         self._joined_time_values = joined_time_values
+        self._file_name = file_name
 
     @property
     def mesh(self) -> Any:
@@ -484,6 +515,12 @@ class LazyMeshDataset:
         joined ``time_values`` coordinate; static variables come from the head file unchanged. (For
         a single file the eager path returns the head dataset itself; this rebuilds an equal one.)
 
+        When a file has no time stamps, or one file's are dates and another's plain numbers, the result
+        carries no ``time_values``, and none of the units or calendar that went with them.
+
+        The result names its source file only when the whole run came from one file. Stacked from
+        several it names none, so ``mesh.io.to_kerchunk`` refuses it rather than index the first.
+
         Returns:
             MeshDataset: The time-stacked dataset, fully in memory.
         """
@@ -498,15 +535,19 @@ class LazyMeshDataset:
             if times is not None:
                 new_var.attributes = {**var.attributes, "time_values": times}
             elif "time_values" in new_var.attributes:
-                # Some part had no time coordinate, so the joined axis has none; drop the stale,
-                # too-short `time_values` carried over by `with_data` (mirrors concat).
+                # The files share no one time coordinate, so the joined axis has none. Drop the
+                # stale, too-short `time_values` carried over by `with_data`, and the units and
+                # calendar that described them (mirrors concat).
                 new_var.attributes = {
                     key: value
                     for key, value in new_var.attributes.items()
-                    if key != "time_values"
+                    if key not in ("time_values", _TIME_UNITS_ATTR, _TIME_CALENDAR_ATTR)
                 }
             new_variables[name] = new_var
-        return self._head._rebuild(new_variables)
+        result = self._head._rebuild(new_variables)
+        # `_rebuild` carries the head's name over. Set it on the result, not the head.
+        result._file_name = self._file_name
+        return result
 
     def load(self) -> MeshDataset:
         """Alias for :meth:`compute`."""
@@ -618,4 +659,7 @@ def open_mesh_mfdataset(
             )
 
     var_arrays, joined_time_values = _build_lazy_variables(datasets, chunks, driver)
-    return LazyMeshDataset(head, var_arrays, joined_time_values)
+    # Same rule as core's `concat`: a joined mesh names a file only when every part came from it.
+    sources = {dataset._file_name for dataset in datasets}
+    file_name = sources.pop() if len(sources) == 1 else None
+    return LazyMeshDataset(head, var_arrays, joined_time_values, file_name=file_name)
