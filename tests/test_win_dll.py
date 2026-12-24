@@ -34,7 +34,9 @@ def test_bundled_plugin_dir_resolves_to_the_package_root() -> None:
     assert bundled_plugin_dir() == package_root / "gdalplugins"
 
 
-def _layout(root: Path, *, with_core_libs: bool) -> tuple[Path, str]:
+def _layout(
+    root: Path, *, with_core_libs: bool, with_lazy_libs: bool = False
+) -> tuple[Path, str]:
     """Build a synthetic ``site-packages`` layout and return ``(plugin_dir, core_init_file)``."""
     plugin_dir = root / "pyramids_lazy" / "gdalplugins"
     plugin_dir.mkdir(parents=True)
@@ -43,6 +45,8 @@ def _layout(root: Path, *, with_core_libs: bool) -> tuple[Path, str]:
     core_init.write_text("", encoding="utf-8")
     if with_core_libs:
         (root / "pyramids_core.libs").mkdir()
+    if with_lazy_libs:
+        (root / "pyramids_lazy.libs").mkdir()
     return plugin_dir, str(core_init)
 
 
@@ -63,6 +67,45 @@ def test_omits_core_libs_when_absent(tmp_path: Path) -> None:
     dirs = plugin_dll_search_dirs(plugin_dir, core_init)
 
     assert dirs == [plugin_dir]
+
+
+def test_includes_lazy_libs_dir_when_present(tmp_path: Path) -> None:
+    """The #125 oracle: the delvewheel-mangled ``pyramids_lazy.libs`` Arrow dir is on the search list.
+
+    GDAL loads the plugin with a plain ``LoadLibrary`` that consults ``%PATH%`` only, so the directory
+    delvewheel vendors the (mangled) Arrow DLLs into must be yielded here to be prepended to ``%PATH%``
+    downstream. Without this entry the plugin would fail to resolve its Arrow imports once they were
+    moved out of ``gdalplugins`` and mangled.
+    """
+    plugin_dir, core_init = _layout(tmp_path, with_core_libs=False, with_lazy_libs=True)
+
+    dirs = plugin_dll_search_dirs(plugin_dir, core_init)
+
+    assert dirs == [plugin_dir, tmp_path / "pyramids_lazy.libs"]
+
+
+def test_omits_lazy_libs_when_absent(tmp_path: Path) -> None:
+    """A source/sdist install has no ``pyramids_lazy.libs`` (Arrow is not vendored); it is not yielded."""
+    plugin_dir, core_init = _layout(
+        tmp_path, with_core_libs=False, with_lazy_libs=False
+    )
+
+    dirs = plugin_dll_search_dirs(plugin_dir, core_init)
+
+    assert tmp_path / "pyramids_lazy.libs" not in dirs
+
+
+def test_includes_both_lazy_libs_and_core_libs_when_present(tmp_path: Path) -> None:
+    """A PyPI wheel-on-wheel layout: the Arrow dir (ours) and the GDAL dir (core's) are both listed."""
+    plugin_dir, core_init = _layout(tmp_path, with_core_libs=True, with_lazy_libs=True)
+
+    dirs = plugin_dll_search_dirs(plugin_dir, core_init)
+
+    assert dirs == [
+        plugin_dir,
+        tmp_path / "pyramids_lazy.libs",
+        tmp_path / "pyramids_core.libs",
+    ]
 
 
 def test_tolerates_unlocatable_core(tmp_path: Path) -> None:
