@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import pathlib
 
-from pyramids.lazy_support import DummyLock
+import numpy as np
+from pyramids.lazy_support import DummyLock, default_lock
 
-from pyramids_lazy.netcdf.array import _resolve_lock
+from pyramids_lazy.netcdf import array as array_mod
+from pyramids_lazy.netcdf.array import _resolve_lock, build_lazy_array
 
 
 class TestResolveLock:
@@ -62,4 +64,43 @@ class TestResolveLock:
         sentinel = object()
         assert _resolve_lock(sentinel, "store/a.nc") is sentinel, (
             "an explicit lock must pass through"
+        )
+
+
+class TestBuildLazyArrayUsesPathKeyedLock:
+    """`build_lazy_array` must hand the `CachingFileManager` a lock keyed by the file path.
+
+    Guards the call site `_resolve_lock(lock, path)`: reverting it to `_resolve_lock(lock)` would hand
+    the manager a fresh, unkeyed lock — re-opening the #126 segfault — yet leave the `TestResolveLock`
+    cases (which call `_resolve_lock` directly) green. This test fails on that revert. The file-opening
+    shape probe and the manager are stubbed, so it needs no GDAL/h5py and runs on every OS.
+    """
+
+    def test_manager_receives_a_lock_keyed_by_path(self, monkeypatch) -> None:
+        """The lock the builder gives the manager shares one mutex with `default_lock(str(path))`."""
+        captured: dict[str, object] = {}
+
+        class _SpyManager:
+            def __init__(
+                self, *args: object, lock: object = None, **kwargs: object
+            ) -> None:
+                captured["lock"] = lock
+
+        monkeypatch.setattr(
+            array_mod,
+            "_mdarray_shape_and_dtype",
+            lambda path, variable_name: (
+                (4, 4),
+                np.dtype("float32"),
+                (2, 2),
+                False,
+                False,
+            ),
+        )
+        monkeypatch.setattr(array_mod, "CachingFileManager", _SpyManager)
+
+        build_lazy_array("store/a.nc", "v", chunks=(2, 2), orient=False)
+
+        assert captured["lock"].lock is default_lock("store/a.nc").lock, (
+            "build_lazy_array must key the default lock by the store path"
         )
