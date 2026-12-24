@@ -1,6 +1,6 @@
 """The lazy MDArray read lock is keyed by store path, so same-file readers serialise.
 
-Regression guard for the native segfault surfaced by serapeum-org/pyramids-lazy#125's CI (exit 139 in
+Regression guard for the native segfault surfaced by serapeum-org/pyramids-lazy#126's CI (exit 139 in
 `osgeo._gdal.OpenMDArray`): `_resolve_lock(None)` used to hand every lazy array a *fresh* `default_lock()`,
 so two `CachingFileManager`s opening the same NetCDF/HDF5 store concurrently from dask worker threads (an
 unpack graph and a chunked read of the same file) never serialised and raced inside GDAL's non-thread-safe
@@ -21,7 +21,7 @@ class TestResolveLock:
     """`_resolve_lock` turns the `lock` kwarg plus the store path into a concrete lock object."""
 
     def test_same_path_shares_one_underlying_mutex(self) -> None:
-        """Two default locks for the same path share a mutex, so concurrent opens serialise (#125)."""
+        """Two default locks for the same path share a mutex, so concurrent opens serialise (#126)."""
         a = _resolve_lock(None, "store/a.nc")
         b = _resolve_lock(None, "store/a.nc")
         assert a.lock is b.lock, (
@@ -46,7 +46,7 @@ class TestResolveLock:
         )
 
     def test_no_path_returns_a_fresh_independent_lock(self) -> None:
-        """Without a path the pre-#125 behaviour holds: each call is an independent lock."""
+        """Without a path the pre-fix behaviour holds: each call is an independent lock."""
         assert _resolve_lock(None).lock is not _resolve_lock(None).lock, (
             "no-path locks must be fresh"
         )

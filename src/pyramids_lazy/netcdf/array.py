@@ -97,7 +97,7 @@ def _resolve_lock(lock: Any, path: str | None = None) -> Any:
       onto one lock: GDAL/HDF5 is not thread-safe, so two `CachingFileManager`s opening the same
       store concurrently from dask worker threads (e.g. an unpack graph and a chunked read of the
       same file) otherwise race in `OpenMDArray` and crash the interpreter with a native segfault
-      (serapeum-org/pyramids-lazy#125's CI surfaced this). Different files still get different locks,
+      (serapeum-org/pyramids-lazy#126's CI surfaced this). Different files still get different locks,
       so reads across files stay parallel. With no `path`, a fresh independent lock is returned.
     * `False` → :class:`pyramids.base._locks.DummyLock` (no-op).
     * anything else → returned unchanged (assumed to be a lock-protocol object).
