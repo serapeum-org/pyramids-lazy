@@ -87,25 +87,32 @@ def mask_no_data(arr: Any, fill: Any) -> Any:
     return result
 
 
-def _resolve_lock(lock: Any) -> Any:
+def _resolve_lock(lock: Any, path: str | None = None) -> Any:
     """Resolve the `lock` kwarg into a concrete lock object.
 
-    * `None` → :func:`pyramids.base._locks.default_lock` (a fresh
-      :class:`SerializableLock` in single-process mode, a
-      `dask.distributed.Lock` when a distributed client is running).
+    * `None` → :func:`pyramids.base._locks.default_lock`, **keyed by `path`** when one is given
+      (a :class:`SerializableLock` sharing one process-local mutex per path in single-process mode,
+      a `dask.distributed.Lock` when a distributed client is running). Keying by the file path is
+      what makes independent lazy arrays over the **same** file serialise their GDAL multidim reads
+      onto one lock: GDAL/HDF5 is not thread-safe, so two `CachingFileManager`s opening the same
+      store concurrently from dask worker threads (e.g. an unpack graph and a chunked read of the
+      same file) otherwise race in `OpenMDArray` and crash the interpreter with a native segfault
+      (serapeum-org/pyramids-lazy#125's CI surfaced this). Different files still get different locks,
+      so reads across files stay parallel. With no `path`, a fresh independent lock is returned.
     * `False` → :class:`pyramids.base._locks.DummyLock` (no-op).
-    * anything else → returned unchanged (assumed to be a
-      lock-protocol object).
+    * anything else → returned unchanged (assumed to be a lock-protocol object).
 
     Args:
         lock: Value passed by the caller.
+        path: The store path the lock guards, used as the `default_lock` token so same-file readers
+            share one mutex. `None` (the default) yields a fresh, independent lock as before.
 
     Returns:
         A lock-protocol object supporting `acquire` / `release` /
         context-manager use.
     """
     if lock is None:
-        resolved = default_lock()
+        resolved = default_lock(str(path)) if path is not None else default_lock()
     elif lock is False:
         resolved = DummyLock()
     else:
@@ -805,7 +812,7 @@ def build_lazy_array(
         variable_name,
     )
     chunk_shape = _normalize_chunks(chunks, shape, block_size, dtype)
-    resolved_lock = _resolve_lock(lock)
+    resolved_lock = _resolve_lock(lock, path)
     key_id = manager_id if manager_id is not None else (path, variable_name)
     manager = CachingFileManager(
         gdal_mdarray_open,
