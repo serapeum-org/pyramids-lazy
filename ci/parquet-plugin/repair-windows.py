@@ -180,7 +180,10 @@ def relocate_vendored_dlls_into_gdalplugins(wheel: Path, dest_dir: Path) -> Path
         record_body += f"{record_entry},,\n"
         emitted.append((record_entry, record_body.encode("utf-8")))
 
-    with tempfile.TemporaryDirectory() as tmp:
+    # Stage inside dest_dir (not the system temp) so the final replace() is same-volume: os.replace
+    # has no cross-drive fallback on Windows, and a GitHub runner's %TEMP% can sit on a different
+    # drive from dest_dir, which would fail the repair with WinError 18.
+    with tempfile.TemporaryDirectory(dir=dest_dir) as tmp:
         staged = Path(tmp) / wheel.name
         with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as out:
             for arcname, data in emitted:
