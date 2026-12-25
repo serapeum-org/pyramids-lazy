@@ -63,6 +63,9 @@ class TestContainerBoundary:
             lambda lazy: lazy.argmax("time"),
             lambda lazy: lazy.idxmin("time"),
             lambda lazy: lazy.idxmax("time"),
+            # `clip` joined this group in pyramids-core 0.91.0: the eager cube now accepts it and
+            # returns a materialised `NetCDF`, where earlier cores refused it with `ValueError`.
+            lambda lazy: lazy.clip(0.0, 1.0),
         ],
         ids=[
             "coarsen",
@@ -81,6 +84,7 @@ class TestContainerBoundary:
             "argmax",
             "idxmin",
             "idxmax",
+            "clip",
         ],
     )
     def test_op_on_a_container_warns_and_returns_an_eager_cube(self, run):
@@ -95,7 +99,6 @@ class TestContainerBoundary:
     @pytest.mark.parametrize(
         "run",
         [
-            lambda lazy: lazy.clip(0.0, 1.0),
             lambda lazy: lazy.fillna(0.0),
             lambda lazy: lazy.round(1),
             lambda lazy: lazy * 2.0,
@@ -103,7 +106,7 @@ class TestContainerBoundary:
             lambda lazy: -lazy,
             lambda lazy: abs(lazy),
         ],
-        ids=["clip", "fillna", "round", "mul", "add", "neg", "abs"],
+        ids=["fillna", "round", "mul", "add", "neg", "abs"],
     )
     def test_cellwise_op_on_a_container_warns_then_the_eager_cube_refuses(self, run):
         """A cell-wise op crosses the boundary — warning first, then the eager container's refusal."""
