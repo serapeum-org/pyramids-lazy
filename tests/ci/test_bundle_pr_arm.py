@@ -800,14 +800,12 @@ class TestAPullRequestCannotPublish:
         """A red verify must stop a publish, not merely colour the run.
 
         Test scenario:
-            The thirteen jobs the artifact's correctness depends on -- the four artifact-building
-            jobs (three wheel builds plus `sdist`), the seven gating verify jobs (five pip-wheel
-            layout plus the macOS and Windows conda-layout legs), the `test-native-wheel` suite run
-            against the published wheel, and the `verify-sdist-pure-backend` check. The Linux
-            conda-layout leg (`verify-conda-linux`) is deliberately absent: it is non-gating until
-            conda-forge publishes `pyramids` 0.90.0 (#100). `resolve-ref` is also absent: `release`
-            reads no `needs.resolve-ref` expression, so it is one of the two jobs
-            `test_the_set_of_such_jobs_is_the_expected_fifteen` leaves out.
+            The fourteen jobs the artifact's correctness depends on -- the four artifact-building
+            jobs (three wheel builds plus `sdist`), all eight verify jobs (five pip-wheel layout
+            plus the macOS, Windows and Linux conda-layout legs), the `test-native-wheel` suite run
+            against the published wheel, and the `verify-sdist-pure-backend` check. `resolve-ref` is
+            deliberately absent: `release` reads no `needs.resolve-ref` expression, so it is one of
+            the two jobs `test_the_set_of_such_jobs_is_the_expected_fifteen` leaves out.
         """
         assert set(_workflow()["jobs"]["release"]["needs"]) == {
             "build-linux-wheels",
@@ -821,6 +819,7 @@ class TestAPullRequestCannotPublish:
             "verify-windows",
             "verify-conda-macos",
             "verify-conda-windows",
+            "verify-conda-linux",
             "test-native-wheel",
             "verify-sdist-pure-backend",
         }

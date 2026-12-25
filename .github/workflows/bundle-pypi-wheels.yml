@@ -576,16 +576,11 @@ jobs:
     needs: [resolve-ref, build-linux-wheels]
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Non-gating, on purpose. This leg proves the Linux host-resolution fix (#100) in a conda
-    # layout, but it needs conda-forge `pyramids` >= 0.90.0 -- the release that re-exports
-    # promote_gdal_symbols on the lazy_support facade (serapeum-org/pyramids-core#1831), which
-    # pyramids-lazy calls to host-resolve the DT_NEEDED-less plugin. conda-forge is at 0.89.0 as of
-    # 2026-12-20, so the solve below cannot satisfy `pyramids>=0.90.0` yet and the leg stays red.
-    # `continue-on-error` keeps that pending state from failing the workflow, and the job is
-    # deliberately absent from the release gate's `needs`. Once the feedstock publishes 0.90.0:
-    # drop continue-on-error and add verify-conda-linux to the release `needs` so it gates like the
-    # macOS and Windows conda legs.
-    continue-on-error: true
+    # Proves the Linux host-resolution fix (#100) in a conda layout, and gates the release like the
+    # macOS and Windows conda legs. It needs conda-forge `pyramids` >= 0.90.0, the release that put
+    # promote_gdal_symbols on the lazy_support facade (serapeum-org/pyramids-core#1831). That is
+    # below the PyPI floor on purpose: the 0.91.0 fix chooses between several resident libgdal
+    # copies, and a conda environment has only the one every package shares.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -780,7 +775,7 @@ jobs:
     needs:
       [build-linux-wheels, build-macos-wheels, build-windows-wheels, sdist,
        verify-debian12, verify-rocky9, verify-rocky9-aarch64, verify-macos, verify-windows,
-       verify-conda-macos, verify-conda-windows,
+       verify-conda-macos, verify-conda-windows, verify-conda-linux,
        test-native-wheel, verify-sdist-pure-backend]
     runs-on: ubuntu-latest
     timeout-minutes: 15

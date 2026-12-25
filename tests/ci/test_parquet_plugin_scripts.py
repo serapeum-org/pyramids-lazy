@@ -1861,18 +1861,13 @@ class TestHostResolvedLibgdal:
         lib = self._text("lib.sh")
         assert "rpath_for_core_libs()" not in lib
 
-    def test_ci_verifies_the_conda_layout_on_every_platform_and_gates_macos_and_windows(
-        self,
-    ):
-        """The conda layout is checked on all three OSes; macOS/Windows gate, Linux is pending (#100).
+    def test_ci_verifies_the_conda_layout_on_every_platform_and_gates_the_release(self):
+        """The conda layout is checked on all three OSes, and all three gate the release.
 
         Test scenario:
-            The pip-wheel verify-* jobs could never see these failures. The macOS (#97) and Windows
-            (#99) conda legs install core from conda-forge and must block the release. The Linux
-            (#100) conda leg exists too, but is non-gating until conda-forge publishes `pyramids`
-            0.90.0 (the promote_gdal_symbols facade export): it carries `continue-on-error` and is
-            absent from the release gate's `needs`. Dropping a gating leg, or adding the Linux leg to
-            the gate before conda-forge is ready, would both regress here.
+            The pip-wheel verify-* jobs could never see these failures: macOS (#97), Windows (#99)
+            and Linux (#100) each broke only where core comes from conda-forge. Dropping a leg, or
+            taking one out of the release job's `needs`, would let that regress unseen.
         """
         workflow = (
             CI_DIR.parents[1] / ".github" / "workflows" / "bundle-pypi-wheels.yml"
@@ -1883,13 +1878,10 @@ class TestHostResolvedLibgdal:
         assert "verify-conda-linux:" in workflow
         # pyramids-core is on conda-forge under the name `pyramids` (not its PyPI name).
         assert "conda-forge python=3.12 pyramids geopandas" in workflow
-        # The Linux leg pins the promote_gdal_symbols-bearing core and is non-gating for now.
+        # The Linux leg needs the core that has promote_gdal_symbols on the facade.
         assert 'conda-forge python=3.12 "pyramids>=0.90.0" geopandas' in workflow
-        # Only macOS + Windows conda legs gate the publish; Linux is NOT in the release needs yet.
-        assert "verify-conda-macos, verify-conda-windows" in workflow
         assert (
-            "verify-conda-macos, verify-conda-windows, verify-conda-linux"
-            not in workflow
+            "verify-conda-macos, verify-conda-windows, verify-conda-linux" in workflow
         )
 
 
