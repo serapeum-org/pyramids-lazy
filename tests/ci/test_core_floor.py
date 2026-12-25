@@ -80,13 +80,13 @@ class TestCoreFloor:
         assert reqs, "no pyramids-core requirement found in pyproject.toml [project]"
 
     def test_every_core_floor_is_threadsafe(self) -> None:
-        """Every declared ``pyramids-core`` floor is >= 0.83.0, the threadsafe + API safe line.
+        """Every declared `pyramids-core` floor is >= 0.83.0, the threadsafe + API safe line.
 
         Test scenario:
-            A revert to the pre-fix ``>=0.81.0`` (non-threadsafe HDF5, and below the engine-accessor
-            API floor) drops below ``MIN_SAFE_CORE`` and fails here, so #53's non-threadsafe core can
+            A revert to the pre-fix `>=0.81.0` (non-threadsafe HDF5, and below the engine-accessor
+            API floor) drops below `MIN_SAFE_CORE` and fails here, so #53's non-threadsafe core can
             never become the minimum again. A floor anywhere from 0.83.0 up -- including today's
-            pinned ``>=0.88.0`` -- passes, because every such core is threadsafe.
+            pinned `>=0.91.0` -- passes, because every such core is threadsafe.
         """
         for req in _requirements():
             floor = _core_floor(req)

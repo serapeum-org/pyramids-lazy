@@ -1,27 +1,23 @@
 """Prove a built plugin wheel actually works, not merely that it built.
 
-Five assertions, run against an environment where ``pyramids-core`` and the freshly built
-``pyramids-lazy-parquet`` are both installed:
+Five assertions, run against an environment where `pyramids-core` and the freshly built
+`pyramids-lazy-parquet` are both installed:
 
-1. the plugin resolves libgdal correctly -- read per platform, because only macOS has a clean
-   plugin-side host resolution. On **macOS** the driver carries **no** libgdal load command and
-   resolves those symbols from the host that ``dlopen``-ed it (``-undefined dynamic_lookup``), so a
-   recorded ``@loader_path/.../pyramids/.dylibs`` hop is now a failure, not a requirement. On
-   **Linux** the driver must keep a ``DT_NEEDED`` on the installed core's libgdal soname -- ELF has
-   no flat-namespace lookup and ``osgeo`` is loaded ``RTLD_LOCAL``, so dropping it fails at
-   ``dlopen`` (``undefined symbol``); conda-layout host resolution there is tracked in #100 (blocked
-   on the core ``RTLD_GLOBAL`` change, serapeum-org/pyramids-core#1813), so for now this asserts the
-   soname matches the installed core. On **Windows** the driver delay-loads GDAL
-   (``/DELAYLOAD`` + a preload hook that binds to the resident libgdal by export), so this asserts
+1. the plugin resolves libgdal from the host process -- read per platform. On **macOS** the driver
+   carries **no** libgdal load command and resolves those symbols from the host that `dlopen`-ed it (`-undefined dynamic_lookup`), so a
+   recorded `@loader_path/.../pyramids/.dylibs` hop is now a failure, not a requirement. On
+   **Linux** the driver carries **no** libgdal `DT_NEEDED` either; pyramids-lazy publishes the
+   resident libgdal's symbols before loading it (#100). On **Windows** the driver delay-loads GDAL
+   (`/DELAYLOAD` + a preload hook that binds to the resident libgdal by export), so this asserts
    GDAL is delay-loaded and not a direct bound import;
-2. nothing in the wheel links ``libpython``, which the ``py3-none`` tag promises;
-3. GDAL registers the Parquet driver once the plugin directory is on ``GDAL_DRIVER_PATH``;
-4. a real ``.parquet`` round-trips through core's own GDAL and reaches a ``GeoDataFrame``;
-5. on Windows, ``pyarrow.dataset`` still imports after the driver has loaded -- the bundled Arrow
+2. nothing in the wheel links `libpython`, which the `py3-none` tag promises;
+3. GDAL registers the Parquet driver once the plugin directory is on `GDAL_DRIVER_PATH`;
+4. a real `.parquet` round-trips through core's own GDAL and reaches a `GeoDataFrame`;
+5. on Windows, `pyarrow.dataset` still imports after the driver has loaded -- the bundled Arrow
    DLLs must not shadow pyarrow's own by leaf name (serapeum-org/pyramids-lazy#125).
 
-Assertion 4 goes through ``osgeo.ogr`` and ``pyramids.feature._ogr.datasource_to_gdf``, NOT
-through ``FeatureCollection.iter_features`` / ``read_file``. That is not a shortcut -- those
+Assertion 4 goes through `osgeo.ogr` and `pyramids.feature._ogr.datasource_to_gdf`, NOT
+through `FeatureCollection.iter_features` / `read_file`. That is not a shortcut -- those
 paths cannot see this plugin at all. They are served by geopandas' pyogrio engine, and pyogrio's
 PyPI wheel vendors a GDAL of its own:
 
@@ -30,12 +26,12 @@ PyPI wheel vendors a GDAL of its own:
 
 Two different major sonames, so a plugin linked against core's libgdal can never be loaded by
 pyogrio's. The decision taken for this work is to keep the plugin on core's GDAL and route
-plugin-provided drivers through ``osgeo`` inside pyramids-core; that core-side routing is
-separate work, and ``datasource_to_gdf`` is the seam it will use. This script therefore asserts
+plugin-provided drivers through `osgeo` inside pyramids-core; that core-side routing is
+separate work, and `datasource_to_gdf` is the seam it will use. This script therefore asserts
 the route that is actually being built, instead of one that is structurally incapable of passing.
 
-Assertion 3 deliberately sets ``GDAL_DRIVER_PATH`` by hand rather than relying on the
-``pyramids.gdal_plugin_path`` entry point. That seam shipped in pyramids-core #1586 and is
+Assertion 3 deliberately sets `GDAL_DRIVER_PATH` by hand rather than relying on the
+`pyramids.gdal_plugin_path` entry point. That seam shipped in pyramids-core #1586 and is
 unreleased as of 2026-11-19, so a released core does not yet append companion directories. Once
 it does, `--via-entry-point` exercises the real path instead.
 

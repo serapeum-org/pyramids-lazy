@@ -4,9 +4,9 @@
 #
 # Why link against the wheel's own library rather than build GDAL and relink afterwards:
 # `auditwheel` rewrites the vendored library's DT_SONAME to a content-hashed name
-# (libgdal-58beb45a.so.39.3.13.3). Linking directly against that .so makes the plugin's DT_NEEDED
-# carry the mangled soname automatically -- no `patchelf` step, and no ABI gamble, because the
-# plugin is compiled against the exact binary that will dlopen it. Headers come from the GDAL
+# (libgdal-58beb45a.so.39.3.13.3). Linking directly against that .so leaves no ABI gamble, because
+# the plugin is compiled against the binary that will dlopen it. Its DT_NEEDED on that soname is
+# then removed (step 5), so the plugin also loads where libgdal has another name (#100). Headers come from the GDAL
 # source tarball for the matching version; nothing of GDAL is compiled.
 #
 # Runs inside quay.io/pypa/manylinux_2_28_<arch>, the image pyramids-core's Linux wheels are
@@ -280,7 +280,7 @@ GDAL_INCLUDE_DIRS="$GEN_INCLUDE"
 # GDAL's driver CMakeLists sets up a standalone project when PROJECT_SOURCE_DIR is undefined
 # (see ogr/ogrsf_frmts/parquet/CMakeLists.txt: standalone_driver_finalize). It needs to find a
 # GDAL to link; we point it at the wheel's own .so plus the source tree's headers, so the
-# resulting DT_NEEDED is the wheel's mangled soname with no post-processing.
+# resulting DT_NEEDED is the wheel's mangled soname. Step 5 removes it.
 cmake "$GDAL_SRC/ogr/ogrsf_frmts/parquet" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$ARROW_PREFIX" \
