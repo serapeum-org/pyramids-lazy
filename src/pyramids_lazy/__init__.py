@@ -37,7 +37,11 @@ extra) to call time.
 # GDAL's driver AllRegister / plugin auto-scan. If the search path is not set up first, GDAL's plain
 # LoadLibrary of the plugin cannot resolve its self-vendored Arrow DLLs or core's vendored GDAL core
 # DLL and prints `ERROR 1 ... ogr_Parquet.dll / 126` on every import (serapeum-org/pyramids-lazy#61).
-# Off the Windows wheel (source install, Linux, macOS) importing `_bootstrap.win_dll` is a no-op. The stdlib
+# Off the Windows wheel (source install, Linux, macOS) importing `_bootstrap.win_dll` is a no-op.
+# `_bootstrap.gdal_register` MUST come after `_bootstrap.seam`: on Linux it calls core's
+# `promote_gdal_symbols()` (re-exported on the facade `_seam` just validated) to publish the resident
+# libgdal RTLD_GLOBAL, then re-registers the bundled DT_NEEDED-less ogr_Parquet.so
+# (serapeum-org/pyramids-lazy#100). A no-op off Linux and on a host-managed GDAL. The stdlib
 # `importlib.metadata` and `typing` imports sort first only because they have no side effects and
 # no bearing on the DLL bootstrap.
 from importlib.metadata import PackageNotFoundError
@@ -46,6 +50,7 @@ from typing import Any
 
 import pyramids_lazy._bootstrap.win_dll  # noqa: F401 - imported first for its import-time DLL-path side effect
 import pyramids_lazy._bootstrap.seam as _seam
+import pyramids_lazy._bootstrap.gdal_register  # noqa: F401 - imported after _seam for its Linux promote+register side effect
 from pyramids_lazy.scheduler.gateway import gateway_cluster
 from pyramids_lazy.netcdf.cube import LazyNetCDF
 from pyramids_lazy.mesh.mfdataset import LazyMeshDataset

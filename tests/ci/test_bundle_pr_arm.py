@@ -800,12 +800,12 @@ class TestAPullRequestCannotPublish:
         """A red verify must stop a publish, not merely colour the run.
 
         Test scenario:
-            The thirteen jobs the artifact's correctness depends on -- the four artifact-building
-            jobs (three wheel builds plus `sdist`), all seven verify jobs (five pip-wheel layout
-            plus the macOS and Windows conda-layout legs), the `test-native-wheel` suite run against
-            the published wheel, and the `verify-sdist-pure-backend` check. `resolve-ref` is
+            The fourteen jobs the artifact's correctness depends on -- the four artifact-building
+            jobs (three wheel builds plus `sdist`), all eight verify jobs (five pip-wheel layout
+            plus the macOS, Windows and Linux conda-layout legs), the `test-native-wheel` suite run
+            against the published wheel, and the `verify-sdist-pure-backend` check. `resolve-ref` is
             deliberately absent: `release` reads no `needs.resolve-ref` expression, so it is one of
-            the two jobs `test_the_set_of_such_jobs_is_the_expected_fourteen` leaves out.
+            the two jobs `test_the_set_of_such_jobs_is_the_expected_fifteen` leaves out.
         """
         assert set(_workflow()["jobs"]["release"]["needs"]) == {
             "build-linux-wheels",
@@ -819,6 +819,7 @@ class TestAPullRequestCannotPublish:
             "verify-windows",
             "verify-conda-macos",
             "verify-conda-windows",
+            "verify-conda-linux",
             "test-native-wheel",
             "verify-sdist-pure-backend",
         }
@@ -1688,10 +1689,10 @@ def _jobs_reading_resolve_ref() -> set[str]:
         set[str]: Job ids containing a `needs.resolve-ref...` expression.
 
     Examples:
-        - Fourteen of the workflow's sixteen jobs read the resolved ref:
+        - Fifteen of the workflow's seventeen jobs read the resolved ref:
             ```python
             >>> len(_jobs_reading_resolve_ref())
-            14
+            15
             >>> "report" in _jobs_reading_resolve_ref()
             True
 
@@ -1769,7 +1770,7 @@ class TestEveryJobReadingTheResolvedRefDeclaresIt:
     """
 
     def test_every_such_job_is_wired(self):
-        """The invariant for all fourteen jobs, derived from the workflow rather than listed here.
+        """The invariant for all fifteen jobs, derived from the workflow rather than listed here.
 
         Test scenario:
             Collects every job whose definition mentions `needs.resolve-ref` -- the four
@@ -1788,11 +1789,11 @@ class TestEveryJobReadingTheResolvedRefDeclaresIt:
             f"these jobs read needs.resolve-ref without declaring it: {missing}"
         )
 
-    def test_the_set_of_such_jobs_is_the_expected_fourteen(self):
+    def test_the_set_of_such_jobs_is_the_expected_fifteen(self):
         """Guards the guard: an empty collection would make the test above vacuous.
 
         Test scenario:
-            Fourteen of the workflow's sixteen jobs, i.e. every job except `resolve-ref` itself and
+            Fifteen of the workflow's seventeen jobs, i.e. every job except `resolve-ref` itself and
             `release`. Listing them is the point: `test_every_such_job_is_wired` passes trivially
             on an empty set, so this is what proves the search found the jobs rather than nothing.
         """
@@ -1808,6 +1809,7 @@ class TestEveryJobReadingTheResolvedRefDeclaresIt:
             "verify-windows",
             "verify-conda-macos",
             "verify-conda-windows",
+            "verify-conda-linux",
             "test-native-wheel",
             "verify-sdist-pure-backend",
             "report",
