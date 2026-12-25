@@ -1487,6 +1487,8 @@ the compiled <strong>OGR-Parquet GDAL driver</strong> and its minimal Apache Arr
 <code>GDAL_DRIVER_PATH</code>, not as a C extension linking <code>libpython</code> — so a single wheel serves every
 supported Python. That is unlike <code>pyramids-core</code>, which vendors the <code>osgeo</code> C extensions and so ships
 a per-interpreter (<code>cp311</code> … <code>cp315</code>) wheel for each platform.</p>
+<p>On Linux the driver is available once <code>pyramids_lazy</code> is imported, which <code>pyramids-core</code> does the first time you use a
+lazy operation. To use the driver directly through GDAL before that, run <code>import pyramids_lazy</code> first.</p>
 <table>
 <thead>
 <tr>
@@ -1569,7 +1571,7 @@ below). It does <strong>not</strong> mean the package is unavailable there. On s
 <h2 id="dependencies"><a class="toclink" href="#dependencies">Dependencies</a><a class="headerlink" href="#dependencies" title="Permanent link">#</a></h2>
 <h3 id="runtime"><a class="toclink" href="#runtime">Runtime</a><a class="headerlink" href="#runtime" title="Permanent link">#</a></h3>
 <ul>
-<li><code>pyramids-core &gt;= 0.87.0</code> (provides the <code>pyramids</code> import, the <code>ComputeBackend</code> contract and the
+<li><code>pyramids-core &gt;= 0.91.0</code> (provides the <code>pyramids</code> import, the <code>ComputeBackend</code> contract and the
   <code>pyramids.lazy_support</code> facade; the floor is raised only when this package needs something a
   newer core added — see the rationale beside the pin in <code>pyproject.toml</code> for what each step of
   it is needed for)</li>
