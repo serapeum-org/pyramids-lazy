@@ -13443,7 +13443,7 @@ packages:
 - pypi: ./
   name: pyramids-lazy
   requires_dist:
-  - pyramids-core>=0.88.0
+  - pyramids-core>=0.90.0
   - dask>=2024.1.0
   - distributed>=2024.1.0
   - zarr>=3
