@@ -1976,8 +1976,9 @@ class TestHostResolvedLibgdal:
         assert "verify-conda-macos:" in workflow
         assert "verify-conda-windows:" in workflow
         assert "verify-conda-linux:" not in workflow
-        # pyramids-core is on conda-forge under the name `pyramids` (not its PyPI name).
-        assert "conda-forge python=3.12 pyramids geopandas" in workflow
+        # pyramids-core is on conda-forge under the name `pyramids` (not its PyPI name); pinned
+        # >=0.90.0 for the companion-plugin-dir %PATH% fix the bundled driver needs (#134 / core #1842).
+        assert 'conda-forge python=3.12 "pyramids>=0.90.0" geopandas' in workflow
         # Both conda legs are in the release job's needs list (they gate the publish).
         assert "verify-conda-macos, verify-conda-windows" in workflow
 

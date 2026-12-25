@@ -43,7 +43,13 @@ dependencies = [
     # (serapeum-org/pyramids-lazy#53, upstream fix serapeum-org/pyramids-core#1620) cannot recur on
     # any accepted core -- the crashing build, 0.81.0, shipped a non-threadsafe HDF5 and sits far
     # below the floor. tests/ci/test_core_floor.py guards the >=0.83.0 safe line against a downgrade.
-    "pyramids-core>=0.88.0",
+    #
+    # Bumped to >=0.90.0 for serapeum-org/pyramids-lazy#134: the native Windows wheel's bundled Arrow
+    # DLLs sit beside ogr_Parquet.dll in gdalplugins/, and core only puts that directory on the Windows
+    # DLL search path from 0.90.0 (the companion-plugin-dir %PATH% fix, serapeum-org/pyramids-core#1842).
+    # On older core the plugin cannot load on a bare `import pyramids` (WinError 126), so 0.90.0 is the
+    # real minimum for a working Windows plugin, not just "latest at bump time".
+    "pyramids-core>=0.90.0",
     "dask>=2024.1.0",
     "distributed>=2024.1.0",
     "zarr>=3",
