@@ -996,10 +996,10 @@ class TestVerifyDriverPath:
 class TestVerifyLinkCheck:
     """`verify.py`'s Linux link assertion — the host-resolution contract (#100).
 
-    A GDAL plugin is ``dlopen``-ed **by** libgdal, into a process where libgdal is already
-    resident, so on Linux it must carry **no** libgdal ``DT_NEEDED`` of its own and resolve those
-    symbols from the host (pyramids-lazy promotes them ``RTLD_GLOBAL`` via core's
-    ``promote_gdal_symbols()``). A plugin that still names core's hashed soname reaches a
+    A GDAL plugin is `dlopen`-ed **by** libgdal, into a process where libgdal is already
+    resident, so on Linux it must carry **no** libgdal `DT_NEEDED` of its own and resolve those
+    symbols from the host (pyramids-lazy promotes them `RTLD_GLOBAL` via core's
+    `promote_gdal_symbols()`). A plugin that still names core's hashed soname reaches a
     pip-wheel-only private file that a conda/source-GDAL core does not provide, so this now refuses
     any surviving libgdal link rather than requiring it. It is worth testing even though the rest
     of `verify.py` needs a real Linux install to exercise.
@@ -1012,10 +1012,10 @@ class TestVerifyLinkCheck:
 
     @pytest.fixture
     def staged(self, tmp_path: Path):
-        """Stage a plugin directory holding an ``ogr_Parquet.so`` with chosen dependencies.
+        """Stage a plugin directory holding an `ogr_Parquet.so` with chosen dependencies.
 
         Returns:
-            Callable[[tuple[str, ...]], Path]: Takes the plugin's ``DT_NEEDED`` entries and returns
+            Callable[[tuple[str, ...]], Path]: Takes the plugin's `DT_NEEDED` entries and returns
                 the plugin directory. No core library is faked: the host-resolution check never
                 reads one, which is the whole point of #100 (it runs in a conda layout with none).
         """
@@ -1039,9 +1039,9 @@ class TestVerifyLinkCheck:
         """The defect #100 removes: naming core's auditwheel soname a conda core cannot provide.
 
         Test scenario:
-            The old build linked ``libgdal-<hash>.so.39.3.13.3`` directly, so the plugin could
+            The old build linked `libgdal-<hash>.so.39.3.13.3` directly, so the plugin could
             only ever load beside the one pip-wheel core it was built against. A surviving libgdal
-            ``DT_NEEDED`` must now fail, because the fix is to carry none and host-resolve.
+            `DT_NEEDED` must now fail, because the fix is to carry none and host-resolve.
         """
         plugins = staged(("libgdal-58beb45a.so.39.3.13.3", "libarrow.so.2600"))
 
@@ -1769,10 +1769,10 @@ class TestSourceFetchRetries:
 class TestHostResolvedLibgdal:
     """The plugin host-resolves libgdal per platform; the build config is pinned here (#97, #99, #100).
 
-    macOS (#97) resolves via flat-namespace ``-undefined dynamic_lookup``; Windows (#99) resolves
-    via delay-load + a preload hook; Linux (#100) drops the plugin's libgdal ``DT_NEEDED`` and
-    resolves from the host after pyramids-lazy promotes the resident libgdal ``RTLD_GLOBAL`` with
-    core's ``promote_gdal_symbols()`` (serapeum-org/pyramids-core#1831). Building the plugin needs a
+    macOS (#97) resolves via flat-namespace `-undefined dynamic_lookup`; Windows (#99) resolves
+    via delay-load + a preload hook; Linux (#100) drops the plugin's libgdal `DT_NEEDED` and
+    resolves from the host after pyramids-lazy promotes the resident libgdal `RTLD_GLOBAL` with
+    core's `promote_gdal_symbols()` (serapeum-org/pyramids-core#1831). Building the plugin needs a
     full `Bundle PyPI Wheels` run, so the link configuration is pinned here as static assertions,
     where reverting a fix fails the check.
     """
