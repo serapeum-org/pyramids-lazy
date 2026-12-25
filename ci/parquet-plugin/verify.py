@@ -886,7 +886,8 @@ def main(argv: list[str]) -> int:
         SystemExit: ``2`` from ``argparse`` for an unrecognised option, or ``0`` for ``--help``
             -- both before any assertion runs. Otherwise the diagnosis raised by whichever
             assertion failed first: discovery, then :func:`check_link`, then
-            :func:`check_driver`, then :func:`check_pyarrow_coexists`.
+            :func:`check_core_only_load`, then :func:`check_driver`, then
+            :func:`check_pyarrow_coexists`.
     """
     parser = argparse.ArgumentParser(description=_SUMMARY)
     parser.add_argument(
