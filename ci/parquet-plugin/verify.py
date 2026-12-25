@@ -819,7 +819,13 @@ for index in range(2):
     feature.SetGeometry(ogr.CreateGeometryFromWkt("POINT(%d %d)" % (index, index)))
     layer.CreateFeature(feature)
 driver.CopyDataSource(source, str(target))
-count = ogr.Open(str(target)).GetLayer(0).GetFeatureCount()
+reopened = gdal.OpenEx(str(target), gdal.OF_VECTOR, allowed_drivers=["Parquet"])
+if reopened is None:
+    sys.exit("could not reopen %s through the Parquet driver" % target)
+read_layer = reopened.GetLayer(0)
+if read_layer is None:
+    sys.exit("reopened %s exposes no layer" % target)
+count = read_layer.GetFeatureCount()
 sys.exit(0 if count == 2 else "expected 2 features, read %r" % count)
 '''
 
