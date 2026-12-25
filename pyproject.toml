@@ -47,9 +47,12 @@ dependencies = [
     # Bumped to >=0.90.0 for serapeum-org/pyramids-lazy#134: the native Windows wheel's bundled Arrow
     # DLLs sit beside ogr_Parquet.dll in gdalplugins/, and core only puts that directory on the Windows
     # DLL search path from 0.90.0 (the companion-plugin-dir %PATH% fix, serapeum-org/pyramids-core#1842).
-    # On older core the plugin cannot load on a bare `import pyramids` (WinError 126), so 0.90.0 is the
-    # real minimum for a working Windows plugin, not just "latest at bump time".
-    "pyramids-core>=0.90.0",
+    # On older core the plugin cannot load on a bare `import pyramids` (WinError 126), so 0.90.0 carries
+    # the Windows fix. The floor is 0.91.0 because the lazy-cube boundary suite
+    # (tests/netcdf/lazy/test_lazy_cube_boundary.py) now expects the eager NetCDF cube to *accept*
+    # `clip` and return a materialised cube; core added that in 0.91.0, where earlier cores refused it
+    # with `ValueError`. 0.91.0 also still carries the #1842 Windows DLL-search-path fix #134 needs.
+    "pyramids-core>=0.91.0",
     "dask>=2024.1.0",
     "distributed>=2024.1.0",
     "zarr>=3",

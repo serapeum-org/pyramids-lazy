@@ -10,7 +10,8 @@ in the 0.83.0 and 0.87.0 wheel binaries).
 *already* threadsafe -- #53 cannot recur on any core this backend accepts. This guard pins that safety
 line: every declared floor must stay ``>= 0.83.0``, so a future edit cannot drop ``pyproject.toml``
 back to a non-threadsafe (and API-incompatible) core like 0.81.0. The *declared* floor is currently
-``>=0.90.0`` (required for the Windows companion-dir %PATH% fix, #134 / core #1842), which comfortably
+``>=0.91.0`` (the Windows %PATH% fix #134 needs landed in core 0.90.0 / #1842; 0.91.0 is
+the floor because the lazy-cube boundary suite now expects the eager cube to accept ``clip``), which comfortably
 satisfies the line -- but
 the invariant the guard enforces is the threadsafe + API minimum, not the latest version number.
 """
@@ -23,7 +24,7 @@ from pathlib import Path
 #: Lowest pyramids-core this backend accepts: the engine-accessor API floor, whose vendored HDF5 is
 #: also built threadsafe (``Threadsafety: ON``). Dropping below it reintroduces serapeum-org/
 #: pyramids-lazy#53 (0.81.0 shipped a non-threadsafe HDF5). This is the safety line, not the pinned
-#: latest floor (``>=0.90.0`` today).
+#: latest floor (``>=0.91.0`` today).
 MIN_SAFE_CORE = (0, 83, 0)
 
 _PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
@@ -80,7 +81,7 @@ class TestCoreFloor:
             A revert to the pre-fix ``>=0.81.0`` (non-threadsafe HDF5, and below the engine-accessor
             API floor) drops below ``MIN_SAFE_CORE`` and fails here, so #53's non-threadsafe core can
             never become the minimum again. A floor anywhere from 0.83.0 up -- including today's
-            pinned ``>=0.90.0`` -- passes, because every such core is threadsafe.
+            pinned ``>=0.91.0`` -- passes, because every such core is threadsafe.
         """
         for req in _requirements():
             floor = _core_floor(req)
