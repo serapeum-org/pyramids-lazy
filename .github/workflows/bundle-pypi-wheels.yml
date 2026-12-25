@@ -110,15 +110,15 @@ on:
 # Bump together with the digest table. It is deliberately NOT kept in step with the
 # `pyramids-core` floor in pyproject.toml: this pin only has to serve a core whose GDAL is in the
 # digest table, so the two move for different reasons and may sit at different versions (the
-# floor is currently 0.90.0). The gdal_plugin_path seam this wheel registers through landed in
-# 0.81.0 and is unchanged since. 0.90.0 still resolves GDAL 3.13.3 (core's ci/gdal-pin.py defaults
+# floor is currently 0.91.0). The gdal_plugin_path seam this wheel registers through landed in
+# 0.81.0 and is unchanged since. 0.91.0 still resolves GDAL 3.13.3 (core's ci/gdal-pin.py defaults
 # to `gdal >=3.13.3,<3.13.4`, same as 0.83.0), so PINNED_GDAL_VERSION and every `verify_sha256` key
 # in ci/parquet-plugin/build.sh (all of them keyed on the GDAL/Arrow version, never on the core
-# version) are untouched by this bump. The pin rose to 0.90.0 so the pip-wheel verify legs install a
-# core that re-exports promote_gdal_symbols on the lazy_support facade (serapeum-org/pyramids-core
-# #1831), which pyramids-lazy calls to host-resolve the DT_NEEDED-less Linux plugin (#100).
+# version) are untouched by this bump. The pin rose to 0.91.0 so the pip-wheel verify legs install a
+# core whose promote_gdal_symbols publishes core's own libgdal and not pyogrio's older one
+# (serapeum-org/pyramids-core#1873). pyramids-lazy calls it to load the Linux plugin (#100).
 env:
-  PINNED_CORE_VERSION: "0.90.0"
+  PINNED_CORE_VERSION: "0.91.0"
   # The GDAL the pinned core links. Linux/macOS derive it from the downloaded
   # libgdal; Windows cannot (its gdal-<hash>.dll carries no version), so it is
   # passed explicitly. Bump together with core and the digest table.

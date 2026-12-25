@@ -375,29 +375,29 @@ def _check_link_pe(plugins: Path) -> str:
 
 
 def _check_link_elf(plugins: Path) -> str:
-    """Linux counterpart of :func:`check_link`, read from the plugin's ELF ``DT_NEEDED``.
+    """Linux counterpart of :func:`check_link`, read from the plugin's ELF `DT_NEEDED`.
 
-    The host-resolution contract, identical to macOS: a GDAL plugin is ``dlopen``-ed **by** libgdal
-    into a process where it is already resident, so it must carry **no** libgdal ``DT_NEEDED`` of
-    its own. ELF has no flat-namespace lookup and CPython loads ``osgeo`` with ``RTLD_LOCAL``, so
+    The host-resolution contract, identical to macOS: a GDAL plugin is `dlopen`-ed **by** libgdal
+    into a process where it is already resident, so it must carry **no** libgdal `DT_NEEDED` of
+    its own. ELF has no flat-namespace lookup and CPython loads `osgeo` with `RTLD_LOCAL`, so
     pyramids-lazy publishes the resident libgdal's symbols process-globally with core's
-    ``promote_gdal_symbols()`` (serapeum-org/pyramids-core#1831) before the plugin loads; the plugin
-    then resolves ``_ZTI8OGRLayer`` and friends from that promoted copy. A surviving libgdal
-    ``DT_NEEDED`` names core's auditwheel-mangled ``libgdal-<hash>.so.*`` -- a pip-wheel-only private
+    `promote_gdal_symbols()` (serapeum-org/pyramids-core#1831) before the plugin loads; the plugin
+    then resolves `_ZTI8OGRLayer` and friends from that promoted copy. A surviving libgdal
+    `DT_NEEDED` names core's auditwheel-mangled `libgdal-<hash>.so.*` -- a pip-wheel-only private
     file no conda/source-GDAL core provides -- so it is now a failure, not a requirement (#100). The
     core wheel's vendored directory is no longer consulted; this runs unchanged in a conda layout
     with none.
 
     Args:
-        plugins: The installed ``gdalplugins`` directory.
+        plugins: The installed `gdalplugins` directory.
 
     Returns:
-        str: A short description of how the plugin resolves libgdal, for ``main`` to print.
+        str: A short description of how the plugin resolves libgdal, for `main` to print.
 
     Raises:
-        SystemExit: If the plugin directory holds no ``ogr_Parquet.{so,dylib}``, the plugin or a
+        SystemExit: If the plugin directory holds no `ogr_Parquet.{so,dylib}`, the plugin or a
             staged object is not a readable ELF object, the plugin records any libgdal
-            ``DT_NEEDED``, or a staged object links ``libpython``.
+            `DT_NEEDED`, or a staged object links `libpython`.
     """
     drivers = sorted(plugins.glob("ogr_Parquet.*"))
     drivers = [p for p in drivers if p.suffix in {".so", ".dylib"}]
@@ -438,31 +438,31 @@ def check_link(plugins: Path) -> str:
     resolution:
 
     * **macOS** -- the plugin records **no** libgdal load command and resolves those symbols from
-      the host via ``-undefined dynamic_lookup`` (:func:`_check_link_macho`).
-    * **Linux** -- the plugin records **no** libgdal ``DT_NEEDED`` and resolves those symbols from
+      the host via `-undefined dynamic_lookup` (:func:`_check_link_macho`).
+    * **Linux** -- the plugin records **no** libgdal `DT_NEEDED` and resolves those symbols from
       the host (:func:`_check_link_elf`), the same host-resolution contract as macOS. ELF has no
-      flat-namespace lookup and CPython loads ``osgeo`` with ``RTLD_LOCAL``, so pyramids-lazy
+      flat-namespace lookup and CPython loads `osgeo` with `RTLD_LOCAL`, so pyramids-lazy
       publishes the resident libgdal's symbols process-globally with core's
-      ``promote_gdal_symbols()`` (serapeum-org/pyramids-core#1831, 0.90.0) before the plugin loads.
-      A surviving libgdal ``DT_NEEDED`` names a pip-wheel-only private file a conda/source core
+      `promote_gdal_symbols()` (serapeum-org/pyramids-core#1831, 0.90.0) before the plugin loads.
+      A surviving libgdal `DT_NEEDED` names a pip-wheel-only private file a conda/source core
       cannot provide, so it is now a failure, not a requirement (#100).
-    * **Windows** -- the plugin delay-loads GDAL (``/DELAYLOAD`` + a preload hook) and
+    * **Windows** -- the plugin delay-loads GDAL (`/DELAYLOAD` + a preload hook) and
       host-resolves at first call, so this asserts GDAL is in the **delay-load** directory and not
       a direct bound import (:func:`_check_link_pe`). Fixed in #99.
 
     Args:
-        plugins: The installed ``gdalplugins`` directory.
+        plugins: The installed `gdalplugins` directory.
 
     Returns:
-        str: A short description of how the plugin resolves libgdal, for ``main`` to print.
+        str: A short description of how the plugin resolves libgdal, for `main` to print.
 
     Raises:
-        SystemExit: If the plugin directory holds no ``ogr_Parquet.so`` / ``.dylib``; and, on
+        SystemExit: If the plugin directory holds no `ogr_Parquet.so` / `.dylib`; and, on
             Linux, if the plugin or a staged object is not an ELF object, the plugin records a
-            libgdal ``DT_NEEDED`` (it must host-resolve instead), or a staged object links
-            ``libpython``. A damaged object -- ELF magic but truncated, 32-bit or corrupt -- is
+            libgdal `DT_NEEDED` (it must host-resolve instead), or a staged object links
+            `libpython`. A damaged object -- ELF magic but truncated, 32-bit or corrupt -- is
             reported the same way, by :func:`_parsed_needed`, rather than escaping as the parser's
-            ``ValueError``.
+            `ValueError`.
     """
     if sys.platform == "darwin":
         # macOS carries no DT_SONAME; the ELF parser rejects Mach-O outright. Assert the

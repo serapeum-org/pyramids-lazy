@@ -1,12 +1,12 @@
 """Unit tests for the Linux promote + re-register bootstrap (serapeum-org/pyramids-lazy#100).
 
-The bug these pin: on Linux the bundled ``gdalplugins/ogr_Parquet.so`` carries no libgdal
-``DT_NEEDED`` and resolves those symbols from the host. CPython loads ``osgeo._gdal`` with
-``RTLD_LOCAL`` and ELF has no flat-namespace lookup, so the plugin cannot see the GDAL symbols until
-the resident libgdal is promoted ``RTLD_GLOBAL``. :func:`promote_and_register` calls core's
-``promote_gdal_symbols()`` (facade, pyramids-core >= 0.90.0) and, once it reports success, re-adds the
-plugin directory that core's #1810 containment dropped from ``GDAL_DRIVER_PATH`` and re-runs
-``AllRegister``. The real promotion is Linux-only, so these tests drive the orchestration with the
+The bug these pin: on Linux the bundled `gdalplugins/ogr_Parquet.so` carries no libgdal
+`DT_NEEDED` and resolves those symbols from the host. CPython loads `osgeo._gdal` with
+`RTLD_LOCAL` and ELF has no flat-namespace lookup, so the plugin cannot see the GDAL symbols until
+the resident libgdal is promoted `RTLD_GLOBAL`. :func:`promote_and_register` calls core's
+`promote_gdal_symbols()` (facade, pyramids-core >= 0.90.0) and, once it reports success, re-adds the
+plugin directory that core's #1810 containment dropped from `GDAL_DRIVER_PATH` and re-runs
+`AllRegister`. The real promotion is Linux-only, so these tests drive the orchestration with the
 primitive and GDAL mocked, and therefore run on every OS.
 """
 
@@ -23,11 +23,11 @@ import pyramids_lazy._bootstrap.gdal_register as gdal_register
 
 @pytest.fixture
 def _patched_lazy_support(monkeypatch):
-    """Yield a setter that installs a fake ``promote_gdal_symbols`` on core's facade.
+    """Yield a setter that installs a fake `promote_gdal_symbols` on core's facade.
 
     Returns:
-        Callable[[object], None]: Takes the fake to bind as ``pyramids.lazy_support``'s
-            ``promote_gdal_symbols`` (``raising=False`` so it works against a core that has none).
+        Callable[[object], None]: Takes the fake to bind as `pyramids.lazy_support`'s
+            `promote_gdal_symbols` (`raising=False` so it works against a core that has none).
     """
     import pyramids.lazy_support as lazy_support
 
@@ -55,13 +55,13 @@ def _recorded_gdal(monkeypatch, *, existing: str = ""):
 def test_an_old_core_without_the_facade_export_is_a_no_op(
     monkeypatch, _patched_lazy_support, tmp_path: Path
 ):
-    """Under the published >=0.90.0 floor this cannot happen; an editable under-floor core must not crash.
+    """Under the published >=0.91.0 floor this cannot happen; an editable under-floor core must not crash.
 
     Test scenario:
         A native wheel (so a bundled plugin dir exists, past the first guard) sits beside a source/
-        PYTHONPATH core older than 0.90.0 with no ``promote_gdal_symbols`` on the facade, so the
-        ``from pyramids.lazy_support import ...`` raises ``ImportError``. The driver stays unavailable
-        (as before the fix) rather than taking down ``import pyramids_lazy``.
+        PYTHONPATH core older than 0.90.0 with no `promote_gdal_symbols` on the facade, so the
+        `from pyramids.lazy_support import ...` raises `ImportError`. The driver stays unavailable
+        (as before the fix) rather than taking down `import pyramids_lazy`.
     """
     import pyramids.lazy_support as lazy_support
 
@@ -79,7 +79,7 @@ def test_an_old_core_without_the_facade_export_is_a_no_op(
 def test_a_promotion_that_does_not_fire_skips_registration(
     monkeypatch, _patched_lazy_support, tmp_path: Path
 ):
-    """Off Linux / host-managed GDAL, ``promote_gdal_symbols()`` returns False and nothing re-registers."""
+    """Off Linux / host-managed GDAL, `promote_gdal_symbols()` returns False and nothing re-registers."""
     plugin_dir = tmp_path / "gdalplugins"
     plugin_dir.mkdir()
     monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
@@ -94,7 +94,7 @@ def test_a_promotion_that_does_not_fire_skips_registration(
 def test_a_successful_promotion_re_adds_the_plugin_dir_and_registers(
     monkeypatch, _patched_lazy_support, tmp_path: Path
 ):
-    """The success path: the plugin directory leads ``GDAL_DRIVER_PATH`` and ``AllRegister`` runs."""
+    """The success path: the plugin directory leads `GDAL_DRIVER_PATH` and `AllRegister` runs."""
     plugin_dir = tmp_path / "gdalplugins"
     plugin_dir.mkdir()
     _patched_lazy_support(lambda: True)
@@ -112,7 +112,7 @@ def test_a_successful_promotion_re_adds_the_plugin_dir_and_registers(
 def test_an_existing_driver_path_is_preserved_and_deduplicated(
     monkeypatch, _patched_lazy_support, tmp_path: Path
 ):
-    """A pre-existing ``GDAL_DRIVER_PATH`` keeps its other entries; the plugin dir is not duplicated."""
+    """A pre-existing `GDAL_DRIVER_PATH` keeps its other entries; the plugin dir is not duplicated."""
     plugin_dir = tmp_path / "gdalplugins"
     plugin_dir.mkdir()
     other = str(tmp_path / "other_plugins")
@@ -133,8 +133,8 @@ def test_an_env_only_driver_path_is_read_when_the_config_option_is_empty(
     """The `or os.environ` fallback: an inherited GDAL_DRIVER_PATH set only in the environment is kept.
 
     Test scenario:
-        ``gdal.GetConfigOption`` can report an empty string even when the process inherited a
-        ``GDAL_DRIVER_PATH`` in its environment, so the composition must fall back to ``os.environ``
+        `gdal.GetConfigOption` can report an empty string even when the process inherited a
+        `GDAL_DRIVER_PATH` in its environment, so the composition must fall back to `os.environ`
         and preserve that entry rather than dropping it.
     """
     plugin_dir = tmp_path / "gdalplugins"
@@ -154,12 +154,12 @@ def test_an_env_only_driver_path_is_read_when_the_config_option_is_empty(
 def test_a_source_install_without_a_plugin_dir_does_not_even_promote(
     monkeypatch, _patched_lazy_support, tmp_path: Path
 ):
-    """No bundled ``gdalplugins/`` (sdist/source install) -> return before promoting or registering.
+    """No bundled `gdalplugins/` (sdist/source install) -> return before promoting or registering.
 
     Test scenario:
         The plugin-directory check comes first, so with nothing to make resolvable the function must
         not widen libgdal's symbol scope at all -- promoting where no plugin needs it is the pyproj/
-        shapely ``nan`` hazard. Assert ``promote_gdal_symbols`` is never called and nothing registers.
+        shapely `nan` hazard. Assert `promote_gdal_symbols` is never called and nothing registers.
     """
     promote_calls = {"n": 0}
 
