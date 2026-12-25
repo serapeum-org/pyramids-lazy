@@ -2003,6 +2003,9 @@ class TestVerifyCli:
         monkeypatch.setattr(
             verify, "check_driver", lambda p, e: calls.append(("driver", p, e))
         )
+        # check_core_only_load spawns a real pyramids-only subprocess on Windows; stub it like
+        # check_driver so this flow test does not need a built plugin.
+        monkeypatch.setattr(verify, "check_core_only_load", lambda p: None)
 
         code = verify.main(["verify.py"])
 
@@ -2019,6 +2022,7 @@ class TestVerifyCli:
         monkeypatch.setattr(verify, "_plugin_dir", lambda: plugins)
         monkeypatch.setattr(verify, "check_link", lambda p: "so")
         monkeypatch.setattr(verify, "check_driver", lambda p, e: seen.update(via=e))
+        monkeypatch.setattr(verify, "check_core_only_load", lambda p: None)
 
         verify.main(["verify.py", "--via-entry-point"])
 
