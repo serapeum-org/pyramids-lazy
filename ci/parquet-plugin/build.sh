@@ -4,9 +4,9 @@
 #
 # Why link against the wheel's own library rather than build GDAL and relink afterwards:
 # `auditwheel` rewrites the vendored library's DT_SONAME to a content-hashed name
-# (libgdal-58beb45a.so.39.3.13.3). Linking directly against that .so makes the plugin's DT_NEEDED
-# carry the mangled soname automatically -- no `patchelf` step, and no ABI gamble, because the
-# plugin is compiled against the exact binary that will dlopen it. Headers come from the GDAL
+# (libgdal-58beb45a.so.39.3.13.3). Linking directly against that .so leaves no ABI gamble, because
+# the plugin is compiled against the binary that will dlopen it. Its DT_NEEDED on that soname is
+# then removed (step 5), so the plugin also loads where libgdal has another name (#100). Headers come from the GDAL
 # source tarball for the matching version; nothing of GDAL is compiled.
 #
 # Runs inside quay.io/pypa/manylinux_2_28_<arch>, the image pyramids-core's Linux wheels are
@@ -106,7 +106,6 @@ rm -rf "$WORK/core" && mkdir -p "$WORK/core"
 # unexplained cmake error. `-print -quit` also avoids the SIGPIPE that `| head -1` risks.
 CORE_GDAL="$(find "$WORK/core" \( -name 'libgdal-*.so.*' -o -name 'libgdal.so.*' \) -print -quit)"
 [ -n "$CORE_GDAL" ] || die "no libgdal found in the core wheel"
-CORE_LIBS="$(dirname "$CORE_GDAL")"
 CORE_SONAME="$("$PY" "$SCRIPT_DIR/soname.py" "$CORE_GDAL")"
 echo "vendored libgdal : $(basename "$CORE_GDAL")"
 echo "its DT_SONAME    : $CORE_SONAME"
@@ -281,7 +280,7 @@ GDAL_INCLUDE_DIRS="$GEN_INCLUDE"
 # GDAL's driver CMakeLists sets up a standalone project when PROJECT_SOURCE_DIR is undefined
 # (see ogr/ogrsf_frmts/parquet/CMakeLists.txt: standalone_driver_finalize). It needs to find a
 # GDAL to link; we point it at the wheel's own .so plus the source tree's headers, so the
-# resulting DT_NEEDED is the wheel's mangled soname with no post-processing.
+# resulting DT_NEEDED is the wheel's mangled soname. Step 5 removes it.
 cmake "$GDAL_SRC/ogr/ogrsf_frmts/parquet" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$ARROW_PREFIX" \
@@ -341,11 +340,9 @@ while [ -n "$pending" ]; do
         pending="$pending$deps"$'\n'
     done <<< "$current"
 done
-# $ORIGIN finds the Arrow libs beside the plugin; the second entry reaches core's private
-# lib directory from <site-packages>/pyramids_lazy/gdalplugins/. That directory's
-# name is read off the wheel that was actually extracted rather than hard-coded, so a core
-# that renames it (or reverts to the older pyramids/.libs) is followed instead of silently
-# producing a plugin whose RPATH points nowhere.
+# $ORIGIN finds the Arrow libs (and libatomic) beside the plugin. The plugin no longer reaches
+# into core's private lib directory: host resolution (#100) strips its libgdal link, so it needs
+# nothing from pyramids_core.libs/ and a plain $ORIGIN is the only RPATH it carries.
 # Vendor the non-base system libraries Arrow links. libatomic.so.1 is the one the
 # manylinux_2_28 policy does NOT guarantee on the target (auditwheel would normally bundle it);
 # without it the plugin loads fine on the build image but fails on a minimal glibc target
@@ -359,14 +356,19 @@ for syslib in libatomic.so.1; do
         echo "  staged $syslib (non-base system dep)"
     fi
 done
-CORE_LIBS_NAME="$(basename "$CORE_LIBS")"
-CORE_RPATH="$(rpath_for_core_libs "$CORE_LIBS_NAME")"
-echo "core lib dir: $CORE_LIBS_NAME -> RPATH $CORE_RPATH"
-patchelf --set-rpath "$CORE_RPATH" "$STAGE/ogr_Parquet.so"
-# Every vendored lib beside the plugin finds its siblings via $ORIGIN (Arrow libs + libatomic).
+# Host resolution (#100): the plugin must name no specific libgdal. It was compiled and linked
+# against core's exact vendored libgdal, so its symbols resolved at build time with no ABI gamble,
+# but that left a DT_NEEDED on the auditwheel-mangled soname (libgdal-<hash>.so.*) and would have
+# needed an RPATH into core's private pyramids_core.libs/. Both reach a pip-wheel-only private
+# layout a conda/source-GDAL core does not have, so drop them: remove the libgdal DT_NEEDED. At
+# runtime pyramids-lazy promotes the resident libgdal RTLD_GLOBAL (core's promote_gdal_symbols(),
+# serapeum-org/pyramids-core#1831) before the plugin loads, so the stripped symbols resolve from
+# the host -- the same policy as macOS (#97, -undefined dynamic_lookup) and Windows (#99, delay-load).
+patchelf --remove-needed "$CORE_SONAME" "$STAGE/ogr_Parquet.so"
+# Every vendored lib beside the plugin -- and now the plugin itself -- finds its siblings via
+# $ORIGIN (Arrow libs + libatomic); the plugin needs nothing else once its libgdal link is gone.
 for so in "$STAGE"/*.so*; do
     [ -f "$so" ] || continue
-    [ "$(basename "$so")" = "ogr_Parquet.so" ] && continue
     patchelf --set-rpath "\$ORIGIN" "$so"
 done
 # Not `|| true`: stripping takes the staged payload from ~52 MB to ~39 MB, so a silent
@@ -387,9 +389,13 @@ final_needs="$(patchelf --print-needed "$STAGE/ogr_Parquet.so" | tr -d '\r')" \
     || die "patchelf --print-needed failed on the staged plugin"
 echo "DT_NEEDED of the plugin:"
 printf '%s\n' "$final_needs" | sed 's/^/  /'
-if ! needs_contains "$final_needs" "$CORE_SONAME"; then
-    die "plugin does not link the wheel's libgdal soname ($CORE_SONAME)"
-fi
+# Host-resolution contract (#100): the plugin must carry NO libgdal DT_NEEDED -- it resolves those
+# symbols from the libgdal already resident in the process (pyramids-lazy promotes it RTLD_GLOBAL
+# via core's promote_gdal_symbols()). A surviving libgdal link means --remove-needed above did not
+# take, and the wheel would again only load beside the one pip-wheel core it was built against.
+case "$final_needs" in
+    *libgdal*) die "plugin still links a libgdal soname; it must host-resolve (no libgdal DT_NEEDED)" ;;
+esac
 case "$final_needs" in
     *libpython*) die "plugin links libpython; it must stay interpreter-independent" ;;
 esac

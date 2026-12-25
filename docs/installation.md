@@ -28,6 +28,9 @@ the compiled **OGR-Parquet GDAL driver** and its minimal Apache Arrow runtime un
 supported Python. That is unlike `pyramids-core`, which vendors the `osgeo` C extensions and so ships
 a per-interpreter (`cp311` … `cp315`) wheel for each platform.
 
+On Linux the driver is available once `pyramids_lazy` is imported, which `pyramids-core` does the first time you use a
+lazy operation. To use the driver directly through GDAL before that, run `import pyramids_lazy` first.
+
 | Platform (wheel tag) | `pyramids-lazy` | `pyramids-core` |
 |---|:---:|:---:|
 | `manylinux_2_28_x86_64` — glibc Linux x86-64 | ✅ | ✅ |
@@ -74,7 +77,7 @@ Both gaps therefore need a `pyramids-core` change, not a `pyramids-lazy` one.
 
 ### Runtime
 
-- `pyramids-core >= 0.87.0` (provides the `pyramids` import, the `ComputeBackend` contract and the
+- `pyramids-core >= 0.91.0` (provides the `pyramids` import, the `ComputeBackend` contract and the
   `pyramids.lazy_support` facade; the floor is raised only when this package needs something a
   newer core added — see the rationale beside the pin in `pyproject.toml` for what each step of
   it is needed for)

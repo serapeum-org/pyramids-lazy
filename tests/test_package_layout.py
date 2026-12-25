@@ -32,6 +32,7 @@ _DOMAIN_MODULES = [
     "pyramids_lazy._bootstrap.optional",
     "pyramids_lazy._bootstrap.seam",
     "pyramids_lazy._bootstrap.win_dll",
+    "pyramids_lazy._bootstrap.gdal_register",
     "pyramids_lazy._bootstrap.deferred",
     "pyramids_lazy.raster.read",
     "pyramids_lazy.raster.focal",

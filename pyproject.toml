@@ -44,14 +44,19 @@ dependencies = [
     # any accepted core -- the crashing build, 0.81.0, shipped a non-threadsafe HDF5 and sits far
     # below the floor. tests/ci/test_core_floor.py guards the >=0.83.0 safe line against a downgrade.
     #
-    # Bumped to >=0.90.0 for serapeum-org/pyramids-lazy#134: the native Windows wheel's bundled Arrow
-    # DLLs sit beside ogr_Parquet.dll in gdalplugins/, and core only puts that directory on the Windows
-    # DLL search path from 0.90.0 (the companion-plugin-dir %PATH% fix, serapeum-org/pyramids-core#1842).
-    # On older core the plugin cannot load on a bare `import pyramids` (WinError 126), so 0.90.0 carries
-    # the Windows fix. The floor is 0.91.0 because the lazy-cube boundary suite
-    # (tests/netcdf/lazy/test_lazy_cube_boundary.py) now expects the eager NetCDF cube to *accept*
-    # `clip` and return a materialised cube; core added that in 0.91.0, where earlier cores refused it
-    # with `ValueError`. 0.91.0 also still carries the #1842 Windows DLL-search-path fix #134 needs.
+    # Bumped to >=0.91.0 for two reasons that converge on the same floor:
+    #   - serapeum-org/pyramids-lazy#134 (Windows): the native wheel's bundled Arrow DLLs sit beside
+    #     ogr_Parquet.dll in gdalplugins/, and core only puts that directory on the Windows DLL search
+    #     path from 0.90.0 (the companion-plugin-dir %PATH% fix, serapeum-org/pyramids-core#1842); on
+    #     older core the plugin cannot load on a bare `import pyramids` (WinError 126).
+    #   - serapeum-org/pyramids-lazy#100 (Linux): `_bootstrap.gdal_register` calls `promote_gdal_symbols`
+    #     at import so the Linux ogr_Parquet.so, which has no libgdal DT_NEEDED, can load. 0.90.0 added
+    #     it to the `pyramids.lazy_support` facade (serapeum-org/pyramids-core#1831) but could promote
+    #     pyogrio's older libgdal instead of core's (undefined symbol); 0.91.0 promotes core's own
+    #     (serapeum-org/pyramids-core#1873).
+    # The lazy-cube boundary suite (tests/netcdf/lazy/test_lazy_cube_boundary.py) also now expects the
+    # eager NetCDF cube to *accept* `clip` and return a materialised cube; core added that in 0.91.0,
+    # where earlier cores refused it with `ValueError`.
     "pyramids-core>=0.91.0",
     "dask>=2024.1.0",
     "distributed>=2024.1.0",
