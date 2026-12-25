@@ -1,3 +1,13 @@
+## 0.7.2 (2026-12-25)
+
+### Fix
+
+- **netcdf**: serialise lazy MDArray reads of one file onto a shared lock (#131)
+- **ci**: pin every bundle job to the commit that triggered the run (#124)
+- **parquet-plugin**: stop the bundled Arrow DLLs shadowing pyarrow on Windows (#126)
+- **zarr**: apply a (bands, rows, cols) chunk tuple to multi-band sources (#121)
+- **mesh**: leave no time axis on a lazy join of dates and plain numbers (#122)
+
 ## 0.7.1 (2026-12-23)
 
 ### Fix
