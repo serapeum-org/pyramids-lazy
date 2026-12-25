@@ -467,9 +467,8 @@ jobs:
   # fetched rather than depending on a preinstalled $CONDA or pinning a setup action.
   #
   # macOS (#97, flat-namespace -undefined dynamic_lookup) and Windows (#99, delay-load + preload
-  # hook) both host-resolve plugin-side, so both have a conda leg. Linux does not: ELF has no flat
-  # lookup and osgeo loads RTLD_LOCAL, so a plugin with no libgdal DT_NEEDED fails at dlopen
-  # (undefined symbol); that needs the core RTLD_GLOBAL change (#100 / pyramids-core#1813).
+  # hook) host-resolve plugin-side. Linux (#100) needs pyramids-lazy to promote libgdal first,
+  # because ELF has no flat lookup and osgeo loads RTLD_LOCAL. All three have a conda leg.
   verify-conda-macos:
     name: verify conda layout (macos ${{ matrix.arch }})
     needs: [resolve-ref, build-macos-wheels]
@@ -616,7 +615,9 @@ jobs:
               assert not stale.is_dir(), f"unexpected vendored dir in a conda core: {stale}"
           print("conda core OK (no private vendored gdal dir):", pkg)
           PY
-          python ci/parquet-plugin/verify.py
+          # Through the entry point, as a user reaches it. Exporting the plugin directory instead
+          # makes core load the plugin during `import pyramids`, before libgdal is promoted.
+          python ci/parquet-plugin/verify.py --via-entry-point
 
   test-native-wheel:
     # Runs the actual test suite against the PUBLISHED native wheel the way a pip user installs it

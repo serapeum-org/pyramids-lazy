@@ -1883,6 +1883,12 @@ class TestHostResolvedLibgdal:
         assert (
             "verify-conda-macos, verify-conda-windows, verify-conda-linux" in workflow
         )
+        # On Linux an exported plugin directory is loaded during `import pyramids`, before
+        # libgdal is promoted, and the import fails. This leg must go through the entry point.
+        linux_leg = workflow.split("  verify-conda-linux:")[1].split(
+            "  test-native-wheel:"
+        )[0]
+        assert "verify.py --via-entry-point" in linux_leg
 
 
 class TestVerifyCli:

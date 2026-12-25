@@ -105,8 +105,55 @@ def test_a_successful_promotion_re_adds_the_plugin_dir_and_registers(
     gdal_register.promote_and_register()
 
     assert calls["all_register"] == 1
-    assert os.environ["GDAL_DRIVER_PATH"].split(os.pathsep)[0] == str(plugin_dir)
     assert calls["set"] == str(plugin_dir)
+
+
+def test_the_plugin_dir_is_not_exported_to_child_processes(
+    monkeypatch, _patched_lazy_support, tmp_path: Path
+):
+    """`os.environ` is left alone, because a child process inherits it before it has promoted libgdal.
+
+    Test scenario:
+        Core treats an inherited `GDAL_DRIVER_PATH` as its own, so a child that inherits the plugin
+        directory loads the plugin during `import pyramids`, fails, and cannot import pyramids. That
+        breaks a process-based dask cluster on Linux. Both an unset and a set variable must survive.
+    """
+    plugin_dir = tmp_path / "gdalplugins"
+    plugin_dir.mkdir()
+    _patched_lazy_support(lambda: True)
+    monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
+    _recorded_gdal(monkeypatch)
+
+    monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
+    gdal_register.promote_and_register()
+    assert "GDAL_DRIVER_PATH" not in os.environ
+
+    monkeypatch.setenv("GDAL_DRIVER_PATH", "user_plugins")
+    gdal_register.promote_and_register()
+    assert os.environ["GDAL_DRIVER_PATH"] == "user_plugins"
+
+
+@pytest.mark.parametrize("previous", ["", "other_plugins"], ids=["unset", "set"])
+def test_a_plugin_that_will_not_load_costs_only_its_driver(
+    monkeypatch, caplog, _patched_lazy_support, tmp_path: Path, previous: str
+):
+    """A failing `AllRegister` is logged and undone, so `import pyramids_lazy` still succeeds."""
+    plugin_dir = tmp_path / "gdalplugins"
+    plugin_dir.mkdir()
+    _patched_lazy_support(lambda: True)
+    monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
+    monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
+    calls = _recorded_gdal(monkeypatch, existing=previous)
+
+    def _fail() -> None:
+        raise RuntimeError("ogr_Parquet.so: undefined symbol: _ZTI8OGRLayer")
+
+    monkeypatch.setattr(gdal, "AllRegister", _fail)
+
+    gdal_register.promote_and_register()
+
+    assert calls["set"] == (previous or None)
+    assert "undefined symbol: _ZTI8OGRLayer" in caplog.text
 
 
 def test_an_existing_driver_path_is_preserved_and_deduplicated(
@@ -120,11 +167,11 @@ def test_an_existing_driver_path_is_preserved_and_deduplicated(
     _patched_lazy_support(lambda: True)
     monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
     monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
-    _recorded_gdal(monkeypatch, existing=existing)
+    calls = _recorded_gdal(monkeypatch, existing=existing)
 
     gdal_register.promote_and_register()
 
-    assert os.environ["GDAL_DRIVER_PATH"].split(os.pathsep) == [str(plugin_dir), other]
+    assert str(calls["set"]).split(os.pathsep) == [str(plugin_dir), other]
 
 
 def test_an_env_only_driver_path_is_read_when_the_config_option_is_empty(
@@ -144,11 +191,11 @@ def test_an_env_only_driver_path_is_read_when_the_config_option_is_empty(
     monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
     monkeypatch.setenv("GDAL_DRIVER_PATH", other)
     # GetConfigOption returns "" (the default here), forcing the os.environ fallback arm.
-    _recorded_gdal(monkeypatch, existing="")
+    calls = _recorded_gdal(monkeypatch, existing="")
 
     gdal_register.promote_and_register()
 
-    assert os.environ["GDAL_DRIVER_PATH"].split(os.pathsep) == [str(plugin_dir), other]
+    assert str(calls["set"]).split(os.pathsep) == [str(plugin_dir), other]
 
 
 def test_a_source_install_without_a_plugin_dir_does_not_even_promote(

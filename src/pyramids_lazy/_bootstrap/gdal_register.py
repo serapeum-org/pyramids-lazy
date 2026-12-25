@@ -30,9 +30,12 @@ need no promotion.
 
 from __future__ import annotations
 
+import logging
 import os
 
 from pyramids_lazy._bootstrap.win_dll import bundled_plugin_dir
+
+logger = logging.getLogger(__name__)
 
 
 def promote_and_register() -> None:
@@ -45,6 +48,9 @@ def promote_and_register() -> None:
     promoting, so it never widens libgdal's symbol scope where nothing needs it. Off Linux, on a
     host-managed GDAL environment, or on an older core it also returns early, so macOS/Windows and
     source installs are unaffected.
+
+    If GDAL cannot load the plugin, the driver path is put back and a warning is logged: only the
+    Parquet driver is lost.
     """
     plugin_dir = bundled_plugin_dir()
     if not plugin_dir.is_dir():
@@ -68,6 +74,9 @@ def promote_and_register() -> None:
     # Core's #1810 containment drops a companion that failed its first dlopen from
     # GDAL_DRIVER_PATH -- on Linux that is exactly this plugin before its symbols were promoted.
     # Re-add our own directory (first, deduplicated), then AllRegister now that libgdal is global.
+    # Only the config option is set, never `os.environ`: a child process inherits the environment
+    # but not the promotion, and core loads an inherited directory during `import pyramids`, so the
+    # child could not import pyramids at all.
     target = str(plugin_dir)
     existing = gdal.GetConfigOption("GDAL_DRIVER_PATH", "") or os.environ.get(
         "GDAL_DRIVER_PATH", ""
@@ -75,10 +84,17 @@ def promote_and_register() -> None:
     entries = [target] + [
         entry for entry in existing.split(os.pathsep) if entry and entry != target
     ]
-    composed = os.pathsep.join(entries)
-    os.environ["GDAL_DRIVER_PATH"] = composed
-    gdal.SetConfigOption("GDAL_DRIVER_PATH", composed)
-    gdal.AllRegister()
+    gdal.SetConfigOption("GDAL_DRIVER_PATH", os.pathsep.join(entries))
+    try:
+        gdal.AllRegister()
+    except RuntimeError as exc:
+        # The plugin is optional: losing its driver must not make the whole backend unimportable.
+        gdal.SetConfigOption("GDAL_DRIVER_PATH", existing or None)
+        logger.warning(
+            "the bundled OGR Parquet driver is unavailable, GDAL could not load it from %s: %s",
+            target,
+            exc,
+        )
 
 
 promote_and_register()
