@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798111222736,
+  "lastUpdate": 1798198027427,
   "repoUrl": "https://github.com/serapeum-org/pyramids-lazy",
   "entries": {
     "Benchmark": [
@@ -2130,6 +2130,77 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0007489921893182484",
             "extra": "mean: 8.263597846154022 msec\nrounds: 65"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Mostafa Farrag",
+            "username": "MAfarrag",
+            "email": "moah.farag@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "fb2189e84a5dad94204e26d96a83175d3de7d27e",
+          "message": "fix(netcdf): serialise lazy MDArray reads of one file onto a shared lock (#131)\n\nbuild_lazy_array resolved its default lock with _resolve_lock(None) ->\ndefault_lock() with no token, so every lazy array got a fresh, independent\nlock. Two CachingFileManagers opening the same NetCDF/HDF5 store concurrently\nfrom dask worker threads therefore never serialised and raced inside GDAL's\nnon-thread-safe OpenMDArray -- a native segfault (exit 139) that surfaced\nintermittently on #126's ubuntu-py3.11 native-wheel CI leg.\n\n- Key the default lock by the store path (default_lock(str(path))) in\n  _resolve_lock, so same-file readers share one process-local, pickle-safe\n  mutex while different files stay parallel. The primitive already exists on\n  the pyramids.lazy_support facade, so this is a one-line behavioural fix, not\n  a pyramids-core change. lock=<obj> and lock=False are unchanged.\n- Add tests/netcdf/lazy/test_mdarray_read_lock.py: the _resolve_lock contract\n  (same path => shared mutex, different paths independent, Path key, no-path\n  fresh, False -> DummyLock, explicit-lock passthrough) plus a wiring guard\n  that stubs the shape probe and spies on CachingFileManager's lock= to prove\n  build_lazy_array passes the path (fails if the call site is reverted).\n- Per-path serialisation covers same-file concurrency; cross-file HDF5\n  global-state races, if any, are a separate upstream concern.\n\nCloses #132",
+          "timestamp": "2026-12-24T23:14:24Z",
+          "url": "https://github.com/serapeum-org/pyramids-lazy/commit/fb2189e84a5dad94204e26d96a83175d3de7d27e"
+        },
+        "date": 1798198025493,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_read_array_eager",
+            "value": 6599.159453751764,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000011773102311935805",
+            "extra": "mean: 151.53445025964305 usec\nrounds: 3096"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_read_array_lazy_build",
+            "value": 728.1626214333345,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00023512759693175347",
+            "extra": "mean: 1.3733195999975578 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_read_array_lazy_compute",
+            "value": 357.8624308372304,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00024165404663201685",
+            "extra": "mean: 2.79436988582587 msec\nrounds: 254"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_chunk_lazy_cube",
+            "value": 170.37457320042049,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00010939467942206707",
+            "extra": "mean: 5.869420425920293 msec\nrounds: 108"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr",
+            "value": 12.564019424386577,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0017284478908660107",
+            "extra": "mean: 79.59236341667975 msec\nrounds: 12"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr_with_overviews",
+            "value": 9.315731048358082,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0012873565766910297",
+            "extra": "mean: 107.3453060000323 msec\nrounds: 9"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_zarr.py::test_read_dataset_from_zarr",
+            "value": 81.99074100547135,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00029110888701600773",
+            "extra": "mean: 12.196499113640996 msec\nrounds: 44"
           }
         ]
       }
