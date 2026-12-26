@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798198027427,
+  "lastUpdate": 1798282457267,
   "repoUrl": "https://github.com/serapeum-org/pyramids-lazy",
   "entries": {
     "Benchmark": [
@@ -2201,6 +2201,77 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.00029110888701600773",
             "extra": "mean: 12.196499113640996 msec\nrounds: 44"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Mostafa Farrag",
+            "username": "MAfarrag",
+            "email": "moah.farag@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "13f76ef414ee0f32e8f0563ecd22230f5354a3b6",
+          "message": "fix(parquet-plugin): load the bundled Windows Parquet driver on a bare `import pyramids` (#135)\n\nOn Windows 0.7.2 the bundled Parquet driver failed with WinError 126 unless\n`pyramids_lazy` was imported first. #126 had delvewheel vendor the Arrow DLLs\ninto `pyramids_lazy.libs/`, a directory put on the search path only by\n`win_dll`, which runs only on `import pyramids_lazy`. Core loads the plugin with\na plain LoadLibrary and never imports the package, so `import pyramids` alone\ncould not resolve the plugin's Arrow dependencies.\n\n- repair-windows.py now moves the mangled Arrow DLLs beside ogr_Parquet.dll in\n  gdalplugins/ and regenerates RECORD, so the Windows loader resolves them from\n  the plugin's own directory with no dependence on %PATH% or import order; #125\n  stays fixed because the names remain hashed\n- verify.py gains assertion 6, check_core_only_load: a Windows subprocess that\n  imports pyramids but never pyramids_lazy loads the driver and round-trips a\n  Parquet via gdal.OpenEx(allowed_drivers=[\"Parquet\"])\n- require pyramids-core>=0.91.0 and relock: 0.90.0 carries the companion-dir\n  %PATH% fix (core #1842) the relocation needs, and 0.91.0 makes the eager\n  NetCDF cube accept clip (moved to the accepted-ops boundary test)\n- build the plugin against core 0.91.0 (PINNED_CORE_VERSION) so the pip-wheel\n  verify legs install a matching core\n- cover the relocation and the core-only-load check in\n  tests/ci/test_parquet_windows_134.py\n\nCloses #134",
+          "timestamp": "2026-12-26T00:38:23Z",
+          "url": "https://github.com/serapeum-org/pyramids-lazy/commit/13f76ef414ee0f32e8f0563ecd22230f5354a3b6"
+        },
+        "date": 1798282456443,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_read_array_eager",
+            "value": 14896.79912730998,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000005368463894544474",
+            "extra": "mean: 67.12851475366419 usec\nrounds: 3423"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_read_array_lazy_build",
+            "value": 986.4326059197266,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003342264777818712",
+            "extra": "mean: 1.0137540000187073 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_read_array_lazy_compute",
+            "value": 485.21382923852923,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00014961161245726187",
+            "extra": "mean: 2.0609470294145384 msec\nrounds: 306"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_chunk_lazy_cube",
+            "value": 278.6549982548222,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00003643674729861615",
+            "extra": "mean: 3.5886670121220217 msec\nrounds: 165"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr",
+            "value": 18.261639204978355,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0008304407106914317",
+            "extra": "mean: 54.75959681250231 msec\nrounds: 16"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr_with_overviews",
+            "value": 12.509105768998007,
+            "unit": "iter/sec",
+            "range": "stddev: 0.003877818476148303",
+            "extra": "mean: 79.94176550000513 msec\nrounds: 12"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_zarr.py::test_read_dataset_from_zarr",
+            "value": 99.37329002415314,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0004223851416560927",
+            "extra": "mean: 10.063066240002172 msec\nrounds: 50"
           }
         ]
       }
