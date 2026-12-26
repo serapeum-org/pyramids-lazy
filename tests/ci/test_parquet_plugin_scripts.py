@@ -1876,10 +1876,11 @@ class TestHostResolvedLibgdal:
         assert "verify-conda-macos:" in workflow
         assert "verify-conda-windows:" in workflow
         assert "verify-conda-linux:" in workflow
-        # pyramids-core is on conda-forge under the name `pyramids` (not its PyPI name).
-        assert "conda-forge python=3.12 pyramids geopandas" in workflow
-        # The Linux leg needs the core that has promote_gdal_symbols on the facade.
+        # pyramids-core is on conda-forge under the name `pyramids` (not its PyPI name); all three
+        # conda legs pin `pyramids>=0.90.0` -- the floor carrying the companion-plugin-dir %PATH% fix
+        # (#134 / core #1842) and promote_gdal_symbols for the Linux plugin (#100 / core #1873).
         assert 'conda-forge python=3.12 "pyramids>=0.90.0" geopandas' in workflow
+        # All three conda legs are in the release job's needs list (they gate the publish).
         assert (
             "verify-conda-macos, verify-conda-windows, verify-conda-linux" in workflow
         )
@@ -1912,6 +1913,9 @@ class TestVerifyCli:
         monkeypatch.setattr(
             verify, "check_driver", lambda p, e: calls.append(("driver", p, e))
         )
+        # check_core_only_load spawns a real pyramids-only subprocess on Windows; stub it like
+        # check_driver so this flow test does not need a built plugin.
+        monkeypatch.setattr(verify, "check_core_only_load", lambda p: None)
 
         code = verify.main(["verify.py"])
 
@@ -1928,6 +1932,7 @@ class TestVerifyCli:
         monkeypatch.setattr(verify, "_plugin_dir", lambda: plugins)
         monkeypatch.setattr(verify, "check_link", lambda p: "so")
         monkeypatch.setattr(verify, "check_driver", lambda p, e: seen.update(via=e))
+        monkeypatch.setattr(verify, "check_core_only_load", lambda p: None)
 
         verify.main(["verify.py", "--via-entry-point"])
 

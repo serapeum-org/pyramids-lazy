@@ -1,6 +1,6 @@
 """Prove a built plugin wheel actually works, not merely that it built.
 
-Five assertions, run against an environment where `pyramids-core` and the freshly built
+Six assertions, run against an environment where `pyramids-core` and the freshly built
 `pyramids-lazy-parquet` are both installed:
 
 1. the plugin resolves libgdal from the host process -- read per platform. On **macOS** the driver
@@ -14,7 +14,10 @@ Five assertions, run against an environment where `pyramids-core` and the freshl
 3. GDAL registers the Parquet driver once the plugin directory is on `GDAL_DRIVER_PATH`;
 4. a real `.parquet` round-trips through core's own GDAL and reaches a `GeoDataFrame`;
 5. on Windows, `pyarrow.dataset` still imports after the driver has loaded -- the bundled Arrow
-   DLLs must not shadow pyarrow's own by leaf name (serapeum-org/pyramids-lazy#125).
+   DLLs must not shadow pyarrow's own by leaf name (serapeum-org/pyramids-lazy#125);
+6. on Windows, the driver loads in a fresh process that imports `pyramids` but never
+   `pyramids_lazy` -- the mangled Arrow DLLs must sit beside `ogr_Parquet.dll` so core can load
+   the plugin without `win_dll`'s `%PATH%` setup running (serapeum-org/pyramids-lazy#134).
 
 Assertion 4 goes through `osgeo.ogr` and `pyramids.feature._ogr.datasource_to_gdf`, NOT
 through `FeatureCollection.iter_features` / `read_file`. That is not a shortcut -- those
@@ -764,6 +767,88 @@ def check_pyarrow_coexists() -> None:
     print(f"  pyarrow coexistence : OK (pyarrow {pyarrow.__version__})")
 
 
+#: Body of the subprocess assertion 6 runs: import pyramids (NEVER pyramids_lazy), register the driver
+#: from GDAL_DRIVER_PATH, and round-trip a tiny Parquet through it. `%`-formatting and double quotes keep
+#: it free of f-strings / braces so it survives being passed to ``python -c``.
+_CORE_ONLY_SCRIPT = '''\
+import os, sys, tempfile, pathlib
+os.environ["GDAL_DRIVER_PATH"] = sys.argv[1]
+os.environ["PYRAMIDS_KEEP_GDAL_ENV"] = "1"
+import pyramids  # noqa: F401 -- NOT pyramids_lazy: core must load the plugin on its own
+from osgeo import gdal, ogr
+gdal.UseExceptions()
+gdal.AllRegister()
+driver = ogr.GetDriverByName("Parquet")
+if driver is None:
+    sys.exit("the Parquet driver did not register")
+target = pathlib.Path(tempfile.mkdtemp()) / "points.parquet"
+source = ogr.GetDriverByName("MEM").CreateDataSource("mem")
+layer = source.CreateLayer("pts")
+for index in range(2):
+    feature = ogr.Feature(layer.GetLayerDefn())
+    feature.SetGeometry(ogr.CreateGeometryFromWkt("POINT(%d %d)" % (index, index)))
+    layer.CreateFeature(feature)
+driver.CopyDataSource(source, str(target))
+reopened = gdal.OpenEx(str(target), gdal.OF_VECTOR, allowed_drivers=["Parquet"])
+if reopened is None:
+    sys.exit("could not reopen %s through the Parquet driver" % target)
+read_layer = reopened.GetLayer(0)
+if read_layer is None:
+    sys.exit("reopened %s exposes no layer" % target)
+count = read_layer.GetFeatureCount()
+sys.exit(0 if count == 2 else "expected 2 features, read %r" % count)
+'''
+
+
+def check_core_only_load(plugins: Path) -> None:
+    """Assertion 6 (Windows): the plugin loads in a process that imports pyramids but NOT pyramids_lazy.
+
+    Core loads the bundled plugin with a plain ``LoadLibrary`` and never imports ``pyramids_lazy``, so
+    ``win_dll.py``'s ``%PATH%`` setup does not run. If the plugin's Arrow DLLs live anywhere other than
+    beside ``ogr_Parquet.dll`` (they were mangled into ``pyramids_lazy.libs`` by #126), the loader can't
+    resolve them and the driver fails with ``WinError 126`` on ``import pyramids`` alone
+    (serapeum-org/pyramids-lazy#134). This spawns a fresh interpreter that imports only ``pyramids``,
+    registers the driver from ``GDAL_DRIVER_PATH``, and round-trips a Parquet through it.
+
+    The check is Windows-only (the leaf-name / search-path mechanics are Windows'). The subprocess runs
+    with the ``pyramids_lazy.libs`` entry stripped from ``%PATH%``, so it reproduces the core-only load
+    faithfully even when the parent verify process has already imported ``pyramids_lazy``.
+
+    Args:
+        plugins: The installed ``gdalplugins`` directory (passed to the subprocess as
+            ``GDAL_DRIVER_PATH`` and used to locate the sibling ``pyramids_lazy.libs`` to strip).
+
+    Raises:
+        SystemExit: On Windows, if the pyramids-only subprocess cannot load the driver and read the
+            Parquet back -- the #134 regression.
+    """
+    if not sys.platform.startswith("win"):
+        print("  core-only load      : n/a (not Windows)")
+        return
+    lazy_libs = os.path.normcase(
+        str(plugins.parent.parent / "pyramids_lazy.libs").rstrip("\\/")
+    )
+    env = dict(os.environ)
+    env["PATH"] = os.pathsep.join(
+        part
+        for part in env.get("PATH", "").split(os.pathsep)
+        if part and os.path.normcase(part.rstrip("\\/")) != lazy_libs
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", _CORE_ONLY_SCRIPT, str(plugins)],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr.strip() or proc.stdout.strip() or "").splitlines()
+        raise SystemExit(
+            "the Parquet driver failed to load in a process that imports pyramids but never "
+            f"pyramids_lazy (serapeum-org/pyramids-lazy#134): {detail[-1] if detail else proc.returncode}"
+        )
+    print("  core-only load      : OK (a pyramids-only process read the parquet)")
+
+
 def main(argv: list[str]) -> int:
     """Run every assertion, printing what was checked.
 
@@ -777,7 +862,8 @@ def main(argv: list[str]) -> int:
         SystemExit: ``2`` from ``argparse`` for an unrecognised option, or ``0`` for ``--help``
             -- both before any assertion runs. Otherwise the diagnosis raised by whichever
             assertion failed first: discovery, then :func:`check_link`, then
-            :func:`check_driver`, then :func:`check_pyarrow_coexists`.
+            :func:`check_core_only_load`, then :func:`check_driver`, then
+            :func:`check_pyarrow_coexists`.
     """
     parser = argparse.ArgumentParser(description=_SUMMARY)
     parser.add_argument(
@@ -791,6 +877,8 @@ def main(argv: list[str]) -> int:
     print(f"plugin directory: {plugins}")
     print("--- link ---")
     resolution = check_link(plugins)
+    print("--- core-only load ---")
+    check_core_only_load(plugins)
     print("--- runtime ---")
     check_driver(plugins, args.via_entry_point)
     print("--- pyarrow coexistence ---")

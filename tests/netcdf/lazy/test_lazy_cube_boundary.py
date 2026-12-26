@@ -63,6 +63,8 @@ class TestContainerBoundary:
             lambda lazy: lazy.argmax("time"),
             lambda lazy: lazy.idxmin("time"),
             lambda lazy: lazy.idxmax("time"),
+            # `clip` joined this group in pyramids-core 0.91.0: the eager cube now accepts it and
+            # returns a materialised `NetCDF`, where earlier cores refused it with `ValueError`.
             lambda lazy: lazy.clip(0.0, 1.0),
         ],
         ids=[
