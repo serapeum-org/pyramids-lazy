@@ -1,3 +1,10 @@
+## 0.7.3 (2026-12-26)
+
+### Fix
+
+- **parquet-plugin**: load the bundled Windows Parquet driver on a bare `import pyramids` (#135)
+- **parquet-plugin**: load the Linux Parquet driver in conda environments (#107)
+
 ## 0.7.2 (2026-12-25)
 
 ### Fix
