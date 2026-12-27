@@ -1951,6 +1951,21 @@ class TestBundledArrowPrivateNames:
         assert "patchelf --replace-needed" in text, "DT_NEEDED on the plugin + staged libs is rewritten"
         assert 'for so in "$STAGE"/libarrow*.so* "$STAGE"/libparquet*.so*' in text
 
+    def test_every_conda_verify_leg_installs_pypi_pyarrow(self):
+        """All three conda verify legs install PyPI pyarrow so the coexistence check is exercised.
+
+        Test scenario:
+            check_pyarrow_coexists skips when pyarrow is absent. The macOS/Linux clash (#137) is only
+            caught if the conda legs install the PyPI pyarrow wheel (the one that self-vendors Arrow),
+            as the Windows leg already did for #125 -- so all three legs must pip-install it.
+        """
+        workflow = (
+            CI_DIR.parents[1] / ".github" / "workflows" / "bundle-pypi-wheels.yml"
+        ).read_text(encoding="utf-8")
+        assert workflow.count("pip install pyarrow --only-binary=:all:") == 3, (
+            "each of the macOS, Windows and Linux conda verify legs must install PyPI pyarrow"
+        )
+
 
 class TestVerifyCli:
     """The verifier's own flow, with the runtime half stubbed.
