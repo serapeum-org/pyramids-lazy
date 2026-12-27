@@ -13,8 +13,9 @@ Six assertions, run against an environment where `pyramids-core` and the freshly
 2. nothing in the wheel links `libpython`, which the `py3-none` tag promises;
 3. GDAL registers the Parquet driver once the plugin directory is on `GDAL_DRIVER_PATH`;
 4. a real `.parquet` round-trips through core's own GDAL and reaches a `GeoDataFrame`;
-5. on Windows, `pyarrow.dataset` still imports after the driver has loaded -- the bundled Arrow
-   DLLs must not shadow pyarrow's own by leaf name (serapeum-org/pyramids-lazy#125);
+5. `pyarrow` still imports after the driver has loaded -- the bundled Arrow libraries must not
+   shadow pyarrow's own by DLL leaf name (Windows, serapeum-org/pyramids-lazy#125) or by shared
+   install name / soname (macOS and Linux, serapeum-org/pyramids-lazy#137);
 6. on Windows, the driver loads in a fresh process that imports `pyramids` but never
    `pyramids_lazy` -- the mangled Arrow DLLs must sit beside `ogr_Parquet.dll` so core can load
    the plugin without `win_dll`'s `%PATH%` setup running (serapeum-org/pyramids-lazy#134).
@@ -730,39 +731,42 @@ def _round_trip(  # pragma: no cover - reached only from check_driver
 
 
 def check_pyarrow_coexists() -> None:
-    """Assertion 5 (Windows): ``pyarrow.dataset`` still imports after the driver has loaded.
+    """Assertion 5: `pyarrow` still imports after the driver has loaded (Windows, macOS and Linux).
 
-    The native Windows wheel ships the driver's Arrow runtime (``arrow.dll``, ``arrow_dataset.dll``,
-    ``parquet.dll``, ...) in ``gdalplugins/``. Windows resolves an implicit DLL import by leaf name
-    against whatever module of that name is already resident, so once GDAL's driver scan has loaded the
-    plugin's Arrow DLLs, a later ``import pyarrow.dataset`` binds its ``_dataset`` extension to the
-    plugin's ``arrow_dataset.dll`` -- which lacks a symbol pyarrow needs -- and fails with ``ImportError:
-    ... DLL load failed while importing _dataset`` (serapeum-org/pyramids-lazy#125). Mangling the bundled
-    Arrow DLL names removes the clash; this is that fix's regression oracle.
+    The native wheel ships the driver's Arrow runtime beside the plugin in `gdalplugins/`. When those
+    libraries share a name with pyarrow's own, the OS reuses the copy already loaded by GDAL's driver
+    scan -- which exports only the subset of symbols the driver needs -- and a later `import pyarrow`
+    binds to it and fails. The symptom differs by platform but the cause is one shared name:
 
-    The clash is a Windows leaf-name collision, so the assertion is Windows-only: off Windows it prints
-    ``n/a``. Where pyarrow is not installed (the pip-layout verify leg) there is nothing to clash with, so
-    it is skipped. The caller runs this only after :func:`check_driver`, so the plugin's Arrow DLLs are
-    already resident -- importing pyarrow first is the known workaround and would mask the bug.
+    - Windows resolves an implicit DLL import by leaf name, so `import pyarrow.dataset` binds its
+      `_dataset` extension to the plugin's `arrow_dataset.dll` and fails with `ImportError: ... DLL load
+      failed while importing _dataset` (serapeum-org/pyramids-lazy#125).
+    - macOS and Linux reuse a dylib/shared object already loaded under the same `@rpath` install name /
+      soname, so `import pyarrow` itself fails with a missing-symbol `ImportError` (e.g. `OpaqueType`)
+      (serapeum-org/pyramids-lazy#137).
+
+    Giving the bundled libraries private names (`libpyramids_lazy_*`) removes the clash on every
+    platform; this is that fix's regression oracle. Where pyarrow is not installed (the pip-layout verify
+    leg) there is nothing to clash with, so it is skipped. The caller runs this only after
+    :func:`check_driver`, so the driver's Arrow libraries are already resident -- importing pyarrow first
+    is the known workaround and would mask the bug.
 
     Raises:
-        SystemExit: On Windows with pyarrow installed, if ``import pyarrow.dataset`` fails -- the #125
+        SystemExit: With pyarrow installed, if importing it (or `pyarrow.dataset`) fails because the
+            bundled Arrow libraries shadow pyarrow's own -- the #125 (Windows) / #137 (macOS, Linux)
             regression.
     """
-    if not sys.platform.startswith("win"):
-        print("  pyarrow coexistence : n/a (not Windows)")
-        return
     try:
-        import pyarrow  # noqa: PLC0415 - optional; only the Windows conda verify leg installs it
+        import pyarrow  # noqa: PLC0415 - optional; only the conda verify legs install it
+        import pyarrow.dataset  # noqa: F401,PLC0415 - the submodule import that #125 breaks on Windows
     except ModuleNotFoundError:
         print("  pyarrow coexistence : skipped (pyarrow not installed)")
         return
-    try:
-        import pyarrow.dataset  # noqa: F401,PLC0415 - the import that #125 breaks
     except ImportError as exc:
         raise SystemExit(
-            "pyarrow.dataset failed to import after the driver loaded -- the bundled Arrow DLLs are "
-            f"shadowing pyarrow's own by leaf name (serapeum-org/pyramids-lazy#125): {exc}"
+            "pyarrow failed to import after the driver loaded -- the bundled Arrow libraries are "
+            "shadowing pyarrow's own (serapeum-org/pyramids-lazy#125 on Windows, #137 on macOS/Linux): "
+            f"{exc}"
         ) from exc
     print(f"  pyarrow coexistence : OK (pyarrow {pyarrow.__version__})")
 
