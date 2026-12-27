@@ -226,7 +226,9 @@ class TestCheckPyarrowCoexists:
     """
 
     @pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
-    def test_runs_on_every_platform_not_just_windows(self, monkeypatch, capsys, platform) -> None:
+    def test_runs_on_every_platform_not_just_windows(
+        self, monkeypatch, capsys, platform
+    ) -> None:
         """The check no longer short-circuits off Windows: with pyarrow healthy it reports OK, never n/a.
 
         Test scenario:
@@ -239,7 +241,9 @@ class TestCheckPyarrowCoexists:
         verify.check_pyarrow_coexists()
 
         out = capsys.readouterr().out
-        assert "OK" in out and "n/a" not in out, f"{platform} must run the check, got: {out!r}"
+        assert "OK" in out and "n/a" not in out, (
+            f"{platform} must run the check, got: {out!r}"
+        )
 
     def test_absent_pyarrow_is_skipped(self, monkeypatch, capsys) -> None:
         """With no pyarrow there is nothing to clash with, so the check is skipped (any platform).
@@ -264,12 +268,16 @@ class TestCheckPyarrowCoexists:
         monkeypatch.setattr(verify.sys, "platform", "darwin")
         _fake_import(
             monkeypatch,
-            pyarrow_exc=ImportError("Symbol not found: __ZTVN5arrow9extension10OpaqueTypeE"),
+            pyarrow_exc=ImportError(
+                "Symbol not found: __ZTVN5arrow9extension10OpaqueTypeE"
+            ),
         )
 
         with pytest.raises(SystemExit) as exc:
             verify.check_pyarrow_coexists()
-        assert "#137" in str(exc.value), f"the diagnosis must cite #137, got: {exc.value}"
+        assert "#137" in str(exc.value), (
+            f"the diagnosis must cite #137, got: {exc.value}"
+        )
 
     def test_windows_dataset_import_failure_raises_125(self, monkeypatch) -> None:
         """On Windows a failing ``import pyarrow.dataset`` is the #125 regression and exits non-zero.

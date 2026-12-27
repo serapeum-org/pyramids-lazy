@@ -1920,7 +1920,9 @@ class TestBundledArrowPrivateNames:
         )
         assert "libpyramids_lazy_" in text, "the bundled dylibs must get private names"
         assert "otool -D" in text, "the old install name is read with otool -D"
-        assert 'install_name_tool -id "@rpath/$new"' in text, "each copy's install id is rewritten"
+        assert 'install_name_tool -id "@rpath/$new"' in text, (
+            "each copy's install id is rewritten"
+        )
         assert "-change" in text, "inter-library + plugin references are rewritten"
 
     def test_macos_rpath_and_resign_loops_match_the_private_names(self):
@@ -1946,9 +1948,13 @@ class TestBundledArrowPrivateNames:
             not ship) is left alone.
         """
         text = self._text("build.sh")
-        assert "libpyramids_lazy_" in text, "the staged Arrow libs must get private sonames"
+        assert "libpyramids_lazy_" in text, (
+            "the staged Arrow libs must get private sonames"
+        )
         assert "patchelf --set-soname" in text, "each renamed .so gets its soname set"
-        assert "patchelf --replace-needed" in text, "DT_NEEDED on the plugin + staged libs is rewritten"
+        assert "patchelf --replace-needed" in text, (
+            "DT_NEEDED on the plugin + staged libs is rewritten"
+        )
         assert 'for so in "$STAGE"/libarrow*.so* "$STAGE"/libparquet*.so*' in text
 
     def test_every_conda_verify_leg_installs_pypi_pyarrow(self):
