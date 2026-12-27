@@ -267,3 +267,64 @@ class TestVendorableDeps:
         result = _run(f'is_vendorable_dep "{name}" || echo SKIP')
 
         assert result.stdout.strip() == "SKIP"
+
+
+@requires_bash
+class TestArrowNeededRewrites:
+    """arrow_needed_rewrites: select the Arrow rename pairs whose `old` soname is actually DT_NEEDED.
+
+    The Linux rename (build.sh) must rewrite the DT_NEEDED of the plugin and every staged lib from the
+    original Arrow soname to its private `libpyramids_lazy_` name. `patchelf --print-needed` prints one
+    soname per line, so the membership test has to treat that newline-delimited list as a set --
+    serapeum-org/pyramids-lazy#137's first fix used a space-bounded glob that never matched an interior
+    entry and silently skipped every rewrite.
+    """
+
+    def test_matches_an_interior_newline_delimited_need(self):
+        """An Arrow soname between libstdc++ and libc (patchelf's newline format) is still selected.
+
+        Test scenario:
+            Two rename pairs are offered; only `libarrow.so.2600`, which is present as an interior
+            line, is emitted -- the exact case the space-bounded glob failed on.
+        """
+        result = _run(
+            "printf 'libarrow.so.2600\\nlibstdc++.so.6\\nlibc.so.6\\n' | "
+            "arrow_needed_rewrites "
+            "'libarrow.so.2600=libpyramids_lazy_arrow.so.2600' "
+            "'libparquet.so.2600=libpyramids_lazy_parquet.so.2600'"
+        )
+
+        assert (
+            result.stdout.strip() == "libarrow.so.2600=libpyramids_lazy_arrow.so.2600"
+        ), f"only the present Arrow soname should be selected, got: {result.stdout!r}"
+
+    def test_skips_a_pair_whose_old_soname_is_absent(self):
+        """A rename pair whose `old` is not a DT_NEEDED entry is not emitted (no spurious rewrite).
+
+        Test scenario:
+            With only libstdc++/libc needed, neither Arrow pair is selected, so the caller runs no
+            --replace-needed on this object.
+        """
+        result = _run(
+            "printf 'libstdc++.so.6\\nlibc.so.6\\n' | "
+            "arrow_needed_rewrites 'libarrow.so.2600=libpyramids_lazy_arrow.so.2600'"
+        )
+
+        assert result.stdout.strip() == "", (
+            f"an absent soname must not be selected, got: {result.stdout!r}"
+        )
+
+    def test_handles_a_trailing_carriage_return(self):
+        """CRLF-tainted patchelf output still matches: the CR is stripped before the set test.
+
+        Test scenario:
+            A `\\r` on each line (as a CRLF-emitting reader would produce) must not defeat the match.
+        """
+        result = _run(
+            "printf 'libarrow.so.2600\\r\\nlibc.so.6\\r\\n' | "
+            "arrow_needed_rewrites 'libarrow.so.2600=libpyramids_lazy_arrow.so.2600'"
+        )
+
+        assert (
+            result.stdout.strip() == "libarrow.so.2600=libpyramids_lazy_arrow.so.2600"
+        ), f"a trailing CR must not defeat the match, got: {result.stdout!r}"

@@ -178,14 +178,21 @@ class TestMain:
 
 
 def _fake_import(
-    monkeypatch, *, pyarrow_missing: bool = False, dataset_exc: Exception | None = None
+    monkeypatch,
+    *,
+    pyarrow_missing: bool = False,
+    pyarrow_exc: Exception | None = None,
+    dataset_exc: Exception | None = None,
 ):
     """Install a ``builtins.__import__`` that simulates pyarrow's state, delegating everything else.
 
     Args:
         monkeypatch: pytest's monkeypatch fixture.
-        pyarrow_missing: When true, ``import pyarrow`` raises ``ModuleNotFoundError``.
-        dataset_exc: When set, ``import pyarrow.dataset`` raises it (the #125 shape is ``ImportError``).
+        pyarrow_missing: When true, ``import pyarrow`` raises ``ModuleNotFoundError`` (truly absent).
+        pyarrow_exc: When set, ``import pyarrow`` raises it. The #137 macOS shape is an ``ImportError``
+            for a missing symbol (`OpaqueType`) because the resident driver's `libarrow` was loaded first.
+        dataset_exc: When set, ``import pyarrow.dataset`` raises it (the #125 Windows shape is an
+            ``ImportError`` for a failed ``_dataset`` DLL load).
 
     Returns:
         The fake ``pyarrow`` namespace (carrying ``__version__``) the stub hands back.
@@ -197,6 +204,8 @@ def _fake_import(
         if name == "pyarrow":
             if pyarrow_missing:
                 raise ModuleNotFoundError("No module named 'pyarrow'")
+            if pyarrow_exc is not None:
+                raise pyarrow_exc
             return fake_pa
         if name == "pyarrow.dataset":
             if dataset_exc is not None:
@@ -209,32 +218,66 @@ def _fake_import(
 
 
 class TestCheckPyarrowCoexists:
-    """verify.py assertion 5: ``pyarrow.dataset`` must still import after the driver loads (Windows)."""
+    """verify.py assertion 5: ``pyarrow`` must still import after the driver loads (win/macOS/Linux).
 
-    def test_non_windows_is_not_applicable(self, monkeypatch, capsys) -> None:
-        """Off Windows the leaf-name clash cannot happen, so it prints n/a and imports no pyarrow.
+    The bundled Arrow runtime clashes with pyarrow's own on every platform the wheel targets -- by DLL
+    leaf name on Windows (#125) and by shared install name / soname on macOS and Linux (#137) -- so the
+    check runs everywhere, not just Windows.
+    """
+
+    @pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
+    def test_runs_on_every_platform_not_just_windows(
+        self, monkeypatch, capsys, platform
+    ) -> None:
+        """The check no longer short-circuits off Windows: with pyarrow healthy it reports OK, never n/a.
 
         Test scenario:
-            With ``sys.platform`` forced to linux, the function returns early with an ``n/a`` note.
+            With ``sys.platform`` forced to each target and a healthy pyarrow, the function imports it
+            and prints OK -- proving the macOS/Linux clash (#137) is now exercised, not skipped as n/a.
         """
-        monkeypatch.setattr(verify.sys, "platform", "linux")
+        monkeypatch.setattr(verify.sys, "platform", platform)
+        _fake_import(monkeypatch)
 
         verify.check_pyarrow_coexists()
 
-        assert "n/a" in capsys.readouterr().out, "non-Windows should report n/a"
+        out = capsys.readouterr().out
+        assert "OK" in out and "n/a" not in out, (
+            f"{platform} must run the check, got: {out!r}"
+        )
 
-    def test_windows_without_pyarrow_is_skipped(self, monkeypatch, capsys) -> None:
-        """On Windows with no pyarrow there is nothing to clash with, so the check is skipped.
+    def test_absent_pyarrow_is_skipped(self, monkeypatch, capsys) -> None:
+        """With no pyarrow there is nothing to clash with, so the check is skipped (any platform).
 
         Test scenario:
             ``import pyarrow`` raises ``ModuleNotFoundError``; the function must skip, not fail.
         """
-        monkeypatch.setattr(verify.sys, "platform", "win32")
+        monkeypatch.setattr(verify.sys, "platform", "darwin")
         _fake_import(monkeypatch, pyarrow_missing=True)
 
         verify.check_pyarrow_coexists()
 
         assert "skipped" in capsys.readouterr().out, "missing pyarrow should be skipped"
+
+    def test_macos_pyarrow_import_failure_raises(self, monkeypatch) -> None:
+        """On macOS a failing ``import pyarrow`` (missing symbol) is the #137 regression and exits.
+
+        Test scenario:
+            ``import pyarrow`` raises ``ImportError`` for a missing ``OpaqueType`` symbol -- pyarrow
+            bound to the driver's resident ``libarrow`` -- so the function must raise ``SystemExit``.
+        """
+        monkeypatch.setattr(verify.sys, "platform", "darwin")
+        _fake_import(
+            monkeypatch,
+            pyarrow_exc=ImportError(
+                "Symbol not found: __ZTVN5arrow9extension10OpaqueTypeE"
+            ),
+        )
+
+        with pytest.raises(SystemExit) as exc:
+            verify.check_pyarrow_coexists()
+        assert "#137" in str(exc.value), (
+            f"the diagnosis must cite #137, got: {exc.value}"
+        )
 
     def test_windows_dataset_import_failure_raises_125(self, monkeypatch) -> None:
         """On Windows a failing ``import pyarrow.dataset`` is the #125 regression and exits non-zero.
@@ -255,13 +298,13 @@ class TestCheckPyarrowCoexists:
             f"the diagnosis must cite #125, got: {exc.value}"
         )
 
-    def test_windows_success_reports_ok_with_version(self, monkeypatch, capsys) -> None:
-        """When both imports succeed on Windows it prints OK with pyarrow's version.
+    def test_success_reports_ok_with_version(self, monkeypatch, capsys) -> None:
+        """When both imports succeed it prints OK with pyarrow's version.
 
         Test scenario:
             pyarrow and pyarrow.dataset both import; the function reports OK and the version string.
         """
-        monkeypatch.setattr(verify.sys, "platform", "win32")
+        monkeypatch.setattr(verify.sys, "platform", "darwin")
         _fake_import(monkeypatch)
 
         verify.check_pyarrow_coexists()

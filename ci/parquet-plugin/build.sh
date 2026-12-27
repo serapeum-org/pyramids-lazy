@@ -356,6 +356,35 @@ for syslib in libatomic.so.1; do
         echo "  staged $syslib (non-base system dep)"
     fi
 done
+# Give the vendored Arrow libraries PRIVATE sonames so none keeps pyarrow's own (serapeum-org/
+# pyramids-lazy#137, the Linux counterpart of #125/#126). pyarrow and the driver both ship
+# libarrow.so.2600 (and libparquet, libarrow_acero, libarrow_compute, libarrow_dataset); the dynamic
+# loader reuses whichever soname is already loaded, so GDAL's resident (symbol-subset) copy can break a
+# later `import pyarrow`. Rename each staged Arrow .so to libpyramids_lazy_<soname>, set its soname, then
+# rewrite the matching DT_NEEDED on the plugin and on every staged lib. libatomic is a system library
+# pyarrow does not ship, so it is left alone. Done before the name-agnostic rpath/strip loops below.
+arrow_renames=()
+for so in "$STAGE"/libarrow*.so* "$STAGE"/libparquet*.so*; do
+    [ -f "$so" ] || continue
+    base="$(basename "$so")"                        # libarrow.so.2600
+    new="libpyramids_lazy_${base#lib}"              # libpyramids_lazy_arrow.so.2600
+    mv "$so" "$STAGE/$new"
+    patchelf --set-soname "$new" "$STAGE/$new" || die "patchelf --set-soname failed on $new"
+    arrow_renames+=("$base=$new")
+    echo "  renamed $base -> $new"
+done
+[ "${#arrow_renames[@]}" -gt 0 ] || die "no staged Arrow libraries to rename (expected libarrow*/libparquet*)"
+# arrow_needed_rewrites (lib.sh) collapses patchelf's newline-delimited --print-needed to a
+# space-bounded set and returns only the old=new pairs actually present on this object, so
+# --replace-needed runs exactly where the soname appears.
+for so in "$STAGE"/*.so*; do
+    [ -f "$so" ] || continue
+    while IFS= read -r pair; do
+        [ -n "$pair" ] || continue
+        patchelf --replace-needed "${pair%%=*}" "${pair#*=}" "$so" \
+            || die "patchelf --replace-needed ${pair%%=*} on $(basename "$so")"
+    done < <(patchelf --print-needed "$so" | arrow_needed_rewrites "${arrow_renames[@]}")
+done
 # Host resolution (#100): the plugin must name no specific libgdal. It was compiled and linked
 # against core's exact vendored libgdal, so its symbols resolved at build time with no ABI gamble,
 # but that left a DT_NEEDED on the auditwheel-mangled soname (libgdal-<hash>.so.*) and would have

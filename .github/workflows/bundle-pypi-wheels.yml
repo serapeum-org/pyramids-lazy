@@ -514,6 +514,11 @@ jobs:
           micromamba create -y -n verify -c conda-forge python=3.12 "pyramids>=0.90.0" geopandas
           micromamba activate verify
           pip install "$(ls wheelhouse/*.whl)" --no-deps --only-binary=:all:
+          # PyPI pyarrow (not conda-forge's): #137 is hit with the PyPI wheel, whose self-vendored
+          # libarrow.2600.dylib shares an @rpath install name with the bundled driver's. verify.py's
+          # assertion 5 then checks `import pyarrow` still works after the driver loads -- the
+          # regression oracle for the macOS name clash.
+          pip install pyarrow --only-binary=:all:
           python - <<'PY'
           import pathlib
           import pyramids
@@ -606,6 +611,11 @@ jobs:
           micromamba create -y -n verify -c conda-forge python=3.12 "pyramids>=0.90.0" geopandas
           micromamba activate verify
           pip install "$(ls wheelhouse/*.whl)" --no-deps --only-binary=:all:
+          # PyPI pyarrow (not conda-forge's): #137 is hit with the PyPI wheel, whose self-vendored
+          # libarrow.so.2600 shares a soname with the bundled driver's. verify.py's assertion 5 then
+          # checks `import pyarrow` still works after the driver loads -- the regression oracle for the
+          # Linux name clash.
+          pip install pyarrow --only-binary=:all:
           python - <<'PY'
           import pathlib
           import pyramids
