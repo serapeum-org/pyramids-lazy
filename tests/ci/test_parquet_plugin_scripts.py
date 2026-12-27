@@ -1892,6 +1892,51 @@ class TestHostResolvedLibgdal:
         assert "verify.py --via-entry-point" in linux_leg
 
 
+class TestBundledArrowPrivateNames:
+    """The bundled Arrow libraries must not keep pyarrow's own install name / soname (#137).
+
+    pyarrow and the driver both ship `libarrow.2600` (and `libparquet`, `libarrow_acero`, ...); whichever
+    loads first wins, so GDAL's resident copy breaks a later `import pyarrow`. The build gives them private
+    `libpyramids_lazy_` names, as #126 did on Windows. The rename runs only in a full Bundle PyPI Wheels
+    build, so it is pinned here as static assertions on the build scripts.
+    """
+
+    @staticmethod
+    def _text(script: str) -> str:
+        """Return a build script's source text."""
+        return (CI_DIR / script).read_text(encoding="utf-8")
+
+    def test_macos_renames_arrow_dylibs_to_private_names(self):
+        """build-macos.sh copies each real Arrow dylib under a libpyramids_lazy_ name and rewrites ids.
+
+        Test scenario:
+            The plain same-name `cp -a` is gone; the script reads each install name with `otool -D`,
+            copies to `libpyramids_lazy_<name>`, sets `-id @rpath/libpyramids_lazy_...`, and rewrites
+            references with `-change`.
+        """
+        text = self._text("build-macos.sh")
+        assert 'cp -a "${arrow_libs[@]}" "$PKG_PLUGINS/"' not in text, (
+            "the plain same-name copy must be replaced by the private-name rename"
+        )
+        assert "libpyramids_lazy_" in text, "the bundled dylibs must get private names"
+        assert "otool -D" in text, "the old install name is read with otool -D"
+        assert 'install_name_tool -id "@rpath/$new"' in text, "each copy's install id is rewritten"
+        assert "-change" in text, "inter-library + plugin references are rewritten"
+
+    def test_macos_rpath_and_resign_loops_match_the_private_names(self):
+        """The @loader_path-rpath and re-sign loops glob libpyramids_lazy_*.dylib, not libarrow*.
+
+        Test scenario:
+            After renaming, the original `libarrow*`/`libparquet*` destination globs would miss every
+            vendored file, leaving them unsigned (arm64 dyld refuses that) and without an rpath. Pin the
+            new glob and the absence of the old destination globs.
+        """
+        text = self._text("build-macos.sh")
+        assert '"$PKG_PLUGINS"/libpyramids_lazy_*.dylib' in text
+        assert '"$PKG_PLUGINS"/libarrow*.dylib' not in text
+        assert '"$PKG_PLUGINS"/libparquet*.dylib' not in text
+
+
 class TestVerifyCli:
     """The verifier's own flow, with the runtime half stubbed.
 

@@ -173,18 +173,36 @@ shopt -s nullglob
 arrow_libs=("$ARROW_PREFIX"/lib/libarrow*.dylib "$ARROW_PREFIX"/lib/libparquet*.dylib)
 shopt -u nullglob
 [ "${#arrow_libs[@]}" -gt 0 ] || die "no Arrow dylibs in $ARROW_PREFIX/lib to vendor"
-# -a preserves Arrow's versioned-file + symlink layout, so both @rpath/libX.NN.dylib (the
-# install_name) and @rpath/libX.NN.N.N.dylib (what the plugin linked) resolve with no duplication.
-cp -a "${arrow_libs[@]}" "$PKG_PLUGINS/"
-# Arrow's dylibs declare their install_name as @rpath/libXXX and link each other the same way;
-# an @loader_path rpath on every real Mach-O object makes @rpath resolve to this directory.
-# install_name_tool must act on a real file, never a symlink.
-for obj in "$PKG_PLUGINS/$PLUGIN_NAME" "$PKG_PLUGINS"/libarrow*.dylib "$PKG_PLUGINS"/libparquet*.dylib; do
+# Give the bundled Arrow dylibs PRIVATE names so none keeps pyarrow's own install name. pyarrow and the
+# driver both ship @rpath/libarrow.2600.dylib (and libparquet, libarrow_acero, libarrow_compute,
+# libarrow_dataset); macOS reuses whichever dylib of that install name is already loaded, so once GDAL's
+# driver scan has loaded the plugin's symbol-subset copy, a later `import pyarrow` binds to it and fails
+# on a missing symbol (serapeum-org/pyramids-lazy#137, the macOS counterpart of #125/#126). Copy each
+# REAL dylib (never a symlink) under a libpyramids_lazy_ name, rewrite its install id, and collect an
+# old->new -change for every library so the plugin and the renamed libs reference the private names. One
+# real file per library is enough: the plugin links the .NN.dylib install name, which is what we rename.
+changes=()
+vendored=0
+for src in "${arrow_libs[@]}"; do
+    [ -L "$src" ] && continue
+    old="$(otool -D "$src" | tail -1)"                              # e.g. @rpath/libarrow.2600.dylib
+    new="libpyramids_lazy_$(basename "$old" | sed 's/^lib//')"      # libpyramids_lazy_arrow.2600.dylib
+    cp "$src" "$PKG_PLUGINS/$new"
+    install_name_tool -id "@rpath/$new" "$PKG_PLUGINS/$new"
+    changes+=(-change "$old" "@rpath/$new")
+    vendored=$((vendored + 1))
+done
+[ "$vendored" -gt 0 ] || die "no real Arrow dylibs vendored from $ARROW_PREFIX/lib (symlinks only?)"
+# Apply every old->private -change to the plugin and to each renamed lib, then add an @loader_path rpath
+# so @rpath resolves to this directory. install_name_tool must act on a real file, never a symlink.
+for obj in "$PKG_PLUGINS/$PLUGIN_NAME" "$PKG_PLUGINS"/libpyramids_lazy_*.dylib; do
     { [ -f "$obj" ] && [ ! -L "$obj" ]; } || continue
+    install_name_tool "${changes[@]}" "$obj" 2>/dev/null \
+        || die "install_name_tool could not rewrite Arrow references on $(basename "$obj")"
     install_name_tool -add_rpath "@loader_path" "$obj" 2>/dev/null \
         || echo "  (@loader_path rpath already present on $(basename "$obj"))"
 done
-echo "  vendored ${#arrow_libs[@]} Arrow dylib entries beside the plugin; @rpath -> @loader_path"
+echo "  vendored $vendored Arrow dylibs beside the plugin under libpyramids_lazy_ names; @rpath -> @loader_path"
 # Core's libgdal is NOT recorded as a dependency at all. A GDAL plugin is dlopen'd BY libgdal
 # into a process where it is already resident, so step 4's -undefined dynamic_lookup resolves the
 # GDAL symbols from that host at load time and the driver carries no libgdal load command. This
@@ -206,7 +224,7 @@ echo "staged $PLUGIN_NAME; libgdal resolved from the host process (no load comma
 # unsigned/invalidly-signed dylib with "code signature ... not valid". delocate re-signs objects
 # it rewrites, but it leaves these already-in-wheel libs alone, so re-sign them here. Ad-hoc
 # ("-" identity) is enough for a loadable, non-distributed CI artefact.
-for obj in "$PKG_PLUGINS/$PLUGIN_NAME" "$PKG_PLUGINS"/libarrow*.dylib "$PKG_PLUGINS"/libparquet*.dylib; do
+for obj in "$PKG_PLUGINS/$PLUGIN_NAME" "$PKG_PLUGINS"/libpyramids_lazy_*.dylib; do
     { [ -f "$obj" ] && [ ! -L "$obj" ]; } || continue
     codesign --force --sign - "$obj" 2>/dev/null || die "codesign (ad-hoc) failed on $(basename "$obj")"
 done
