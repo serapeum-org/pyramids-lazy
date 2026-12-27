@@ -1936,6 +1936,21 @@ class TestBundledArrowPrivateNames:
         assert '"$PKG_PLUGINS"/libarrow*.dylib' not in text
         assert '"$PKG_PLUGINS"/libparquet*.dylib' not in text
 
+    def test_linux_renames_arrow_sos_to_private_sonames(self):
+        """build.sh renames each staged Arrow .so to a libpyramids_lazy_ soname and rewrites DT_NEEDED.
+
+        Test scenario:
+            After staging the DT_NEEDED closure, the script renames the staged `libarrow*`/`libparquet*`
+            files to `libpyramids_lazy_<soname>`, runs `patchelf --set-soname` on each, and
+            `--replace-needed` on the plugin and every staged lib. libatomic (a system lib pyarrow does
+            not ship) is left alone.
+        """
+        text = self._text("build.sh")
+        assert "libpyramids_lazy_" in text, "the staged Arrow libs must get private sonames"
+        assert "patchelf --set-soname" in text, "each renamed .so gets its soname set"
+        assert "patchelf --replace-needed" in text, "DT_NEEDED on the plugin + staged libs is rewritten"
+        assert 'for so in "$STAGE"/libarrow*.so* "$STAGE"/libparquet*.so*' in text
+
 
 class TestVerifyCli:
     """The verifier's own flow, with the runtime half stubbed.
