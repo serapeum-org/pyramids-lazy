@@ -94,3 +94,26 @@ is_vendorable_dep() {
             ;;
     esac
 }
+
+# Of the given `old=new` Arrow rename pairs (on argv), print the ones whose `old` is an actual
+# DT_NEEDED entry of a staged object, reading that object's `patchelf --print-needed` output on stdin.
+#
+# The needs arrive one soname per line (patchelf's format), possibly with a trailing CR. They are
+# collapsed to a single space-separated, space-bounded set before the membership test: a space-bounded
+# glob applied to the raw newline-delimited list matches only a sole or boundary entry, never an
+# interior one, so every real .so (which also needs libc/libstdc++/sibling Arrow libs) would silently
+# skip its rewrite and keep a DT_NEEDED on the renamed-away soname (serapeum-org/pyramids-lazy#137).
+# Printing only the present pairs lets the caller run `patchelf --replace-needed` exactly where it
+# applies, instead of unconditionally relying on patchelf no-op'ing an absent entry.
+arrow_needed_rewrites() {
+    local needs pair old
+    needs=" $(tr -d '\r' | tr '\n' ' ') "
+    for pair in "$@"; do
+        old="${pair%%=*}"
+        case "$needs" in
+            *" $old "*)
+                printf '%s\n' "$pair"
+                ;;
+        esac
+    done
+}

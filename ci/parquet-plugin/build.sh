@@ -374,17 +374,16 @@ for so in "$STAGE"/libarrow*.so* "$STAGE"/libparquet*.so*; do
     echo "  renamed $base -> $new"
 done
 [ "${#arrow_renames[@]}" -gt 0 ] || die "no staged Arrow libraries to rename (expected libarrow*/libparquet*)"
+# arrow_needed_rewrites (lib.sh) collapses patchelf's newline-delimited --print-needed to a
+# space-bounded set and returns only the old=new pairs actually present on this object, so
+# --replace-needed runs exactly where the soname appears.
 for so in "$STAGE"/*.so*; do
     [ -f "$so" ] || continue
-    needs="$(patchelf --print-needed "$so" | tr -d '\r')"
-    for rn in "${arrow_renames[@]}"; do
-        old="${rn%%=*}"
-        new="${rn#*=}"
-        case " $needs " in
-            *" $old "*) patchelf --replace-needed "$old" "$new" "$so" \
-                || die "patchelf --replace-needed $old on $(basename "$so")" ;;
-        esac
-    done
+    while IFS= read -r pair; do
+        [ -n "$pair" ] || continue
+        patchelf --replace-needed "${pair%%=*}" "${pair#*=}" "$so" \
+            || die "patchelf --replace-needed ${pair%%=*} on $(basename "$so")"
+    done < <(patchelf --print-needed "$so" | arrow_needed_rewrites "${arrow_renames[@]}")
 done
 # Host resolution (#100): the plugin must name no specific libgdal. It was compiled and linked
 # against core's exact vendored libgdal, so its symbols resolved at build time with no ABI gamble,
