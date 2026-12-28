@@ -35,6 +35,7 @@ callers without `dask` installed get a clear
 
 from __future__ import annotations
 
+import traceback
 from typing import Any
 
 import numpy as np
@@ -92,13 +93,11 @@ def _resolve_lock(lock: Any, path: str | None = None) -> Any:
 
     * `None` → :func:`pyramids.base._locks.default_lock`, **keyed by `path`** when one is given
       (a :class:`SerializableLock` sharing one process-local mutex per path in single-process mode,
-      a `dask.distributed.Lock` when a distributed client is running). Keying by the file path is
-      what makes independent lazy arrays over the **same** file serialise their GDAL multidim reads
-      onto one lock: GDAL/HDF5 is not thread-safe, so two `CachingFileManager`s opening the same
-      store concurrently from dask worker threads (e.g. an unpack graph and a chunked read of the
-      same file) otherwise race in `OpenMDArray` and crash the interpreter with a native segfault
-      (serapeum-org/pyramids-lazy#126's CI surfaced this). Different files still get different locks,
-      so reads across files stay parallel. With no `path`, a fresh independent lock is returned.
+      a `dask.distributed.Lock` when a distributed client is running). Independent lazy arrays over
+      the same variable of one file read through one cached GDAL dataset, which is not thread-safe,
+      so they have to share a lock. Different files get different locks, so reads across files stay
+      parallel. With no `path`, a fresh independent lock is returned. Sharing the lock is not
+      enough by itself: :func:`_read_mdarray_chunk` must also free its GDAL objects under it.
     * `False` → :class:`pyramids.base._locks.DummyLock` (no-op).
     * anything else → returned unchanged (assumed to be a lock-protocol object).
 
@@ -454,6 +453,40 @@ def _normalize_chunks_dict(
     return tuple(resolved)
 
 
+def _read_mdarray_block(
+    ds: Any,
+    path: str | None,
+    variable_name: str,
+    starts: list[int],
+    counts: list[int],
+) -> np.typing.NDArray:
+    """Read one block of an MDArray from an open dataset.
+
+    A function of its own so that the `Group` and `MDArray` it opens are destroyed when it returns,
+    while :func:`_read_mdarray_chunk` still holds the lock.
+
+    Args:
+        ds: The open multidimensional `gdal.Dataset`.
+        path: The store path, named in the error message.
+        variable_name: Name of the MDArray, group-qualified for a variable in a sub-group.
+        starts: Per-axis start indices.
+        counts: Per-axis counts.
+
+    Returns:
+        np.ndarray: The block as GDAL returns it.
+
+    Raises:
+        ValueError: If the variable is not in the store.
+    """
+    rg = ds.GetRootGroup()
+    # Same resolver as the metadata probe, so both agree on which names
+    # exist in a grouped store.
+    md_arr = open_mdarray(rg, variable_name)
+    if md_arr is None:
+        raise ValueError(f"Variable {variable_name!r} not found in {path!r}.")
+    return md_arr.ReadAsArray(array_start_idx=list(starts), count=list(counts))
+
+
 def _read_mdarray_chunk(
     manager: CachingFileManager,
     variable_name: str,
@@ -465,16 +498,19 @@ def _read_mdarray_chunk(
     """Read one block of an MDArray through a :class:`CachingFileManager`.
 
     Mirrors the shape of the eager chunk read at
-    `netcdf.py:_read_variable` lines 954–956::
+    `netcdf.py:_read_variable` lines 954–956,
+    `md_arr.ReadAsArray(array_start_idx=starts, count=counts)`.
 
-        md_arr.ReadAsArray(array_start_idx=starts, count=counts)
+    Every chunk reads through one cached dataset, so the GDAL objects opened from it have to be
+    destroyed before the lock is released. Destroying them later, while another thread is using the
+    dataset, can crash the interpreter (serapeum-org/pyramids-lazy#132).
 
     Args:
         manager: Manager yielding a fresh / cached MDIM
             `gdal.Dataset` when entered via
             :meth:`CachingFileManager.acquire_context`.
         variable_name: Name of the MDArray, group-qualified
-            (``"flight_03/CO"``) for a variable in a sub-group.
+            (`"flight_03/CO"`) for a variable in a sub-group.
         starts: Per-axis start indices.
         counts: Per-axis counts (shape of the returned block).
         expected_dtype: Dtype to cast the block to if the driver
@@ -491,18 +527,12 @@ def _read_mdarray_chunk(
         cloud_config_from_env(gdal_env, path=manager.path),
         manager.acquire_context() as ds,
     ):
-        rg = ds.GetRootGroup()
-        # Same resolver as the metadata probe, so both agree on which names
-        # exist in a grouped store.
-        md_arr = open_mdarray(rg, variable_name)
-        if md_arr is None:
-            raise ValueError(
-                f"Variable {variable_name!r} not found in {manager.path!r}."
-            )
-        block = md_arr.ReadAsArray(
-            array_start_idx=list(starts),
-            count=list(counts),
-        )
+        try:
+            block = _read_mdarray_block(ds, manager.path, variable_name, starts, counts)
+        except Exception as exc:
+            # The traceback's frames still reference the GDAL objects; drop them under the lock.
+            traceback.clear_frames(exc.__traceback__)
+            raise
     arr = np.asarray(block)
     if arr.dtype != expected_dtype:
         arr = arr.astype(expected_dtype, copy=False)
