@@ -1,3 +1,9 @@
+## 0.7.5 (2026-12-28)
+
+### Fix
+
+- **netcdf**: free GDAL objects before a lazy chunk read releases its lock (#145)
+
 ## 0.7.4 (2026-12-27)
 
 ### Fix
