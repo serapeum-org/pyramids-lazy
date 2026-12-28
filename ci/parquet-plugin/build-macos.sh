@@ -100,7 +100,7 @@ esac
 
 step "3. minimal Arrow $ARROW_VERSION"
 curl_retry -o arrow.tar.gz \
-    "https://downloads.apache.org/arrow/arrow-${ARROW_VERSION}/apache-arrow-${ARROW_VERSION}.tar.gz" \
+    "https://archive.apache.org/dist/arrow/arrow-${ARROW_VERSION}/apache-arrow-${ARROW_VERSION}.tar.gz" \
     || die "Arrow source download failed"
 tar -xzf arrow.tar.gz
 ARROW_SRC="$WORK/apache-arrow-${ARROW_VERSION}/cpp"
