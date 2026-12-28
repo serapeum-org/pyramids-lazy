@@ -1957,19 +1957,34 @@ class TestBundledArrowPrivateNames:
         )
         assert 'for so in "$STAGE"/libarrow*.so* "$STAGE"/libparquet*.so*' in text
 
-    def test_every_conda_verify_leg_installs_pypi_pyarrow(self):
-        """All three conda verify legs install PyPI pyarrow so the coexistence check is exercised.
+    def test_macos_and_linux_conda_legs_pin_pyarrow_to_the_plugin_arrow_major(self):
+        """The macOS and Linux conda legs pin pyarrow to the plugin's Arrow MAJOR, read from the build.
 
         Test scenario:
-            check_pyarrow_coexists skips when pyarrow is absent. The macOS/Linux clash (#137) is only
-            caught if the conda legs install the PyPI pyarrow wheel (the one that self-vendors Arrow),
-            as the Windows leg already did for #125 -- so all three legs must pip-install it.
+            check_pyarrow_coexists only sees the #137 clash when pyarrow's Arrow library name matches
+            the bundled driver's -- and on macOS/Linux that name carries the Arrow major
+            (libarrow.2600 vs libarrow.2700). An unpinned pyarrow drifts past the plugin's Arrow (26)
+            to the newest major (27), so the oracle goes blind (#140). Each leg must read ARROW_VERSION
+            from its own build script and pin `pyarrow==<major>.*`, so the two cannot drift.
         """
         workflow = (
             CI_DIR.parents[1] / ".github" / "workflows" / "bundle-pypi-wheels.yml"
         ).read_text(encoding="utf-8")
-        assert workflow.count("pip install pyarrow --only-binary=:all:") == 3, (
-            "each of the macOS, Windows and Linux conda verify legs must install PyPI pyarrow"
+        pinned = 'pip install "pyarrow==${arrow%%.*}.*" --only-binary=:all:'
+        assert workflow.count(pinned) == 2, (
+            "the macOS and Linux conda legs must pin pyarrow to the plugin's Arrow major"
+        )
+        # Each reads the major from its own build script, so changing ARROW_VERSION needs no second edit.
+        assert "build-macos.sh)" in workflow, (
+            "the macOS leg must read ARROW_VERSION from build-macos.sh"
+        )
+        assert (
+            "s/^ARROW_VERSION=" in workflow
+            and "ci/parquet-plugin/build.sh)" in workflow
+        ), "the Linux leg must read ARROW_VERSION from build.sh"
+        # Windows is unaffected (arrow.dll carries no version), so it keeps the plain install.
+        assert workflow.count("pip install pyarrow --only-binary=:all:") == 1, (
+            "only the Windows conda leg keeps the unpinned pyarrow install"
         )
 
 
