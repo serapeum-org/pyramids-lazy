@@ -522,6 +522,11 @@ def _read_mdarray_chunk(
 
     Returns:
         np.ndarray: The block data, shape `tuple(counts)`.
+
+    Raises:
+        ValueError: If the variable is not in the store.
+        RuntimeError: If GDAL cannot read the block. Either error arrives with the local variables
+            of its traceback's inner frames cleared, because they reference the GDAL objects.
     """
     with (
         cloud_config_from_env(gdal_env, path=manager.path),
