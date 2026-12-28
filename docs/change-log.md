@@ -1,3 +1,9 @@
+## 0.7.4 (2026-12-27)
+
+### Fix
+
+- **parquet-plugin**: give the bundled Arrow libraries private names on macOS and Linux (#138)
+
 ## 0.7.3 (2026-12-26)
 
 ### Fix
