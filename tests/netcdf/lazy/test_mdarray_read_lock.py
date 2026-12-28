@@ -149,7 +149,7 @@ class TestGdalObjectsAreFreedUnderTheLock:
 
         def tracking_open(group, name):
             md_arr = real_open(group, name)
-            for obj in (group, md_arr):
+            for obj in filter(None, (group, md_arr)):
                 weakref.finalize(obj, lambda: freed.append(lock.held))
             return md_arr
 
@@ -169,17 +169,27 @@ class TestGdalObjectsAreFreedUnderTheLock:
             f"{freed_under_lock.count(False)} of {len(freed_under_lock)} objects outlived the lock"
         )
 
-    def test_a_read_that_raises(self, lock, freed_under_lock) -> None:
-        """A failed read frees them too, even while the caller still holds the exception."""
+    @pytest.mark.parametrize(
+        ("name", "start", "error", "message", "opened"),
+        [
+            ("z", 999, RuntimeError, "arrayStartIdx", 2),
+            ("missing", 0, ValueError, "'missing' not found", 1),
+        ],
+        ids=["read-fails", "variable-not-found"],
+    )
+    def test_a_read_that_raises(
+        self, lock, freed_under_lock, name, start, error, message, opened
+    ) -> None:
+        """A failed read frees what it opened, even while the caller still holds the exception."""
         manager = CachingFileManager(
             gdal_mdarray_open, NC_PACKED, "read_only", {}, lock=lock
         )
         try:
-            with pytest.raises(RuntimeError, match="arrayStartIdx") as excinfo:
+            with pytest.raises(error, match=message) as excinfo:
                 _read_mdarray_chunk(
-                    manager, "z", [999, 0], [1, 21], np.dtype("float64")
+                    manager, name, [start, 0], [1, 21], np.dtype("float64")
                 )
-            assert freed_under_lock == [True, True], (
+            assert freed_under_lock == [True] * opened, (
                 f"the traceback of {excinfo.value!r} kept GDAL objects alive past the lock"
             )
         finally:
