@@ -521,9 +521,9 @@ jobs:
           # check goes blind (serapeum-org/pyramids-lazy#140). Read ARROW_VERSION from build-macos.sh so
           # the two cannot drift; verify.py's assertion 5 then checks `import pyarrow` after the driver
           # loads -- the regression oracle for the macOS name clash.
-          # shellcheck disable=SC2016 -- the ${...} default is matched literally by sed, not
-          # expanded by the shell; double-quoting it would make bash substitute it and break the regex.
-          arrow="$(sed -n 's/^ARROW_VERSION="${ARROW_VERSION:-\([0-9.]*\)}"$/\1/p' ci/parquet-plugin/build-macos.sh)"
+          # Read the plugin's Arrow version from the build script (match the :-default; no shell
+          # expansion, so no SC2016) and pin pyarrow to its major -- serapeum-org/pyramids-lazy#140.
+          arrow="$(sed -n 's/^ARROW_VERSION=.*:-\([0-9.]*\)}.*/\1/p' ci/parquet-plugin/build-macos.sh)"
           test -n "$arrow" || { echo "could not read ARROW_VERSION from build-macos.sh"; exit 1; }
           pip install "pyarrow==${arrow%%.*}.*" --only-binary=:all:
           python - <<'PY'
@@ -625,9 +625,9 @@ jobs:
           # goes blind (serapeum-org/pyramids-lazy#140). Read ARROW_VERSION from build.sh so the two
           # cannot drift; verify.py's assertion 5 then checks `import pyarrow` after the driver loads --
           # the regression oracle for the Linux name clash.
-          # shellcheck disable=SC2016 -- the ${...} default is matched literally by sed, not
-          # expanded by the shell; double-quoting it would make bash substitute it and break the regex.
-          arrow="$(sed -n 's/^ARROW_VERSION="${ARROW_VERSION:-\([0-9.]*\)}"$/\1/p' ci/parquet-plugin/build.sh)"
+          # Read the plugin's Arrow version from the build script (match the :-default; no shell
+          # expansion, so no SC2016) and pin pyarrow to its major -- serapeum-org/pyramids-lazy#140.
+          arrow="$(sed -n 's/^ARROW_VERSION=.*:-\([0-9.]*\)}.*/\1/p' ci/parquet-plugin/build.sh)"
           test -n "$arrow" || { echo "could not read ARROW_VERSION from build.sh"; exit 1; }
           pip install "pyarrow==${arrow%%.*}.*" --only-binary=:all:
           python - <<'PY'
