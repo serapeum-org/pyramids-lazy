@@ -1707,6 +1707,24 @@ class TestSourceDownloadRetry:
             f"{script} keeps the now-redundant --retry-connrefused"
         )
 
+    @pytest.mark.parametrize("script", _SCRIPTS)
+    def test_arrow_source_comes_from_the_apache_archive(self, script):
+        """Every build fetches the Arrow source from archive.apache.org, which keeps old releases.
+
+        Test scenario:
+            downloads.apache.org serves only current releases, so the pinned ARROW_VERSION 404s once
+            a newer Arrow ships (serapeum-org/pyramids-lazy#142). archive.apache.org/dist keeps every
+            release and is byte-identical, so the pinned sha256 still applies. Pin the archive host and
+            the absence of the downloads host so a revert fails here.
+        """
+        text = self._text(script)
+        assert "https://archive.apache.org/dist/arrow/" in text, (
+            f"{script} must fetch the Arrow source from archive.apache.org/dist"
+        )
+        assert "downloads.apache.org/arrow/" not in text, (
+            f"{script} still uses downloads.apache.org, which 404s once the release is archived"
+        )
+
 
 class TestSourceFetchRetries:
     """`fetch_cpl_config.py` retries a transient conda-forge fetch rather than dying on one.

@@ -119,7 +119,7 @@ if ($LASTEXITCODE -ne 0) { throw "could not pin cmake 3.27.9" }
 $cmakeBin = & $py -c "import cmake, os; print(os.path.join(os.path.dirname(cmake.__file__), 'data', 'bin'))"
 $env:PATH = "$cmakeBin;$env:PATH"
 Write-Host "using cmake: $(& cmake --version | Select-Object -First 1)"
-$arrowUrl = "https://downloads.apache.org/arrow/arrow-$ArrowVersion/apache-arrow-$ArrowVersion.tar.gz"
+$arrowUrl = "https://archive.apache.org/dist/arrow/arrow-$ArrowVersion/apache-arrow-$ArrowVersion.tar.gz"
 Invoke-CurlRetry -ErrorMessage "Arrow source download failed" -CurlArgs @("-o", "arrow.tar.gz", $arrowUrl)
 tar -xzf arrow.tar.gz
 $arrowSrc = "$Work/apache-arrow-$ArrowVersion/cpp"

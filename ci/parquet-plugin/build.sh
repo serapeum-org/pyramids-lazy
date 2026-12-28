@@ -223,10 +223,12 @@ cp "$GDAL_SRC/LICENSE.TXT" "$LICENSE_DIR/GDAL-LICENSE.txt" \
     || die "GDAL LICENSE.TXT missing from the source tarball"
 
 step "3. minimal Arrow $ARROW_VERSION (only what the driver links)"
-# downloads.apache.org, not the GitHub archive tarball: GitHub generates archives on the
-# fly and they are not byte-stable, so they cannot be pinned by digest at all.
+# archive.apache.org/dist, not downloads.apache.org (which drops non-current releases, so the pinned
+# ARROW_VERSION 404s once a newer Arrow ships -- serapeum-org/pyramids-lazy#142), and not the GitHub
+# archive tarball (generated on the fly, not byte-stable, so it cannot be pinned by digest). The
+# archive copy is byte-identical, so verify_sha256 below still applies.
 curl_retry -o arrow.tar.gz \
-    "https://downloads.apache.org/arrow/arrow-${ARROW_VERSION}/apache-arrow-${ARROW_VERSION}.tar.gz" \
+    "https://archive.apache.org/dist/arrow/arrow-${ARROW_VERSION}/apache-arrow-${ARROW_VERSION}.tar.gz" \
     || die "Arrow source download failed"
 verify_sha256 "arrow-${ARROW_VERSION}" arrow.tar.gz
 tar -xzf arrow.tar.gz
