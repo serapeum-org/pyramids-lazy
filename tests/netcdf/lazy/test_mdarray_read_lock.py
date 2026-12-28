@@ -61,7 +61,7 @@ class TestResolveLock:
         )
 
     def test_no_path_returns_a_fresh_independent_lock(self) -> None:
-        """Without a path the pre-fix behaviour holds: each call is an independent lock."""
+        """Without a path, each call returns an independent lock."""
         assert _resolve_lock(None).lock is not _resolve_lock(None).lock, (
             "no-path locks must be fresh"
         )

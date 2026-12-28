@@ -477,6 +477,7 @@ def _read_mdarray_block(
 
     Raises:
         ValueError: If the variable is not in the store.
+        RuntimeError: If GDAL cannot read the block.
     """
     rg = ds.GetRootGroup()
     # Same resolver as the metadata probe, so both agree on which names
