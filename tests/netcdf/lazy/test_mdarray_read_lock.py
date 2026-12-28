@@ -36,7 +36,7 @@ class TestResolveLock:
     """`_resolve_lock` turns the `lock` kwarg plus the store path into a concrete lock object."""
 
     def test_same_path_shares_one_underlying_mutex(self) -> None:
-        """Two default locks for the same path share a mutex, so concurrent opens serialise (#126)."""
+        """Two default locks for the same path share a mutex, so reads of one file take turns."""
         a = _resolve_lock(None, "store/a.nc")
         b = _resolve_lock(None, "store/a.nc")
         assert a.lock is b.lock, (
@@ -83,10 +83,11 @@ class TestResolveLock:
 class TestBuildLazyArrayUsesPathKeyedLock:
     """`build_lazy_array` must hand the `CachingFileManager` a lock keyed by the file path.
 
-    Guards the call site `_resolve_lock(lock, path)`: reverting it to `_resolve_lock(lock)` would hand
-    the manager a fresh, unkeyed lock — re-opening the #126 segfault — yet leave the `TestResolveLock`
-    cases (which call `_resolve_lock` directly) green. This test fails on that revert. The file-opening
-    shape probe and the manager are stubbed, so it needs no GDAL/h5py and runs on every OS.
+    Guards the call site `_resolve_lock(lock, path)`. Reverting it to `_resolve_lock(lock)` would give each
+    manager its own lock, and two lazy arrays over one variable would then read one cached dataset under
+    different locks. The `TestResolveLock` cases call `_resolve_lock` directly, so they would stay green;
+    this test fails on that revert. The file-opening shape probe and the manager are stubbed, so it needs no
+    GDAL/h5py and runs on every OS.
     """
 
     def test_manager_receives_a_lock_keyed_by_path(self, monkeypatch) -> None:
