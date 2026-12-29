@@ -1981,8 +1981,11 @@ class TestBundledArrowPrivateNames:
             "the gate must cover every staged object: on 0.7.4/0.7.5 the symbol came from the "
             "bundled dylib, not from the module"
         )
-        assert "grep -q '_RegisterOGRParquet$'" in text, (
+        assert "*_RegisterOGRParquet*)" in text, (
             "the build must fail if the export list hid the entry point GDAL registers"
+        )
+        assert "| grep -q" not in text, (
+            "a match must not be able to read as no match under pipefail (build.sh:413-418)"
         )
 
     def test_linux_renames_arrow_sos_to_private_sonames(self):

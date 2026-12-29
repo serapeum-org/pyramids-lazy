@@ -207,9 +207,17 @@ registry with pyarrow and every local read or write would fail (#147)"
     fi
 done
 # The export list hides everything, so assert the one symbol GDAL looks up survived it: without
-# _RegisterOGRParquet the plugin loads and registers no driver at all.
-nm -gU "$PKG_PLUGINS/$PLUGIN_NAME" | grep -q '_RegisterOGRParquet$' \
-    || die "the staged driver does not export _RegisterOGRParquet; GDAL would register no driver"
+# _RegisterOGRParquet the plugin loads and registers no driver at all. Captured and matched with
+# `case` rather than piped into `grep -q`, for the reason build.sh:413-418 records about the same
+# construct: grep exits on its first match, SIGPIPEs the writer, and under `pipefail` the pipeline
+# reports failure -- so a match can read as no match. nm's output is one line here, which makes the
+# pipe correct by accident rather than by construction. One capture is also one nm call, not two.
+driver_exports="$(nm -gU "$PKG_PLUGINS/$PLUGIN_NAME")" \
+    || die "nm could not read the staged driver's symbol table"
+case "$driver_exports" in
+    *_RegisterOGRParquet*) ;;
+    *) die "the staged driver does not export _RegisterOGRParquet; GDAL would register no driver" ;;
+esac
 echo "  exports             : _RegisterOGRParquet present, no FileSystemFactoryRegistry (#147)"
 # Core's libgdal is NOT recorded as a dependency at all. A GDAL plugin is dlopen'd BY libgdal
 # into a process where it is already resident, so step 4's -undefined dynamic_lookup resolves the
