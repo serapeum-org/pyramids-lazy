@@ -1950,6 +1950,9 @@ class TestBundledArrowPrivateNames:
         assert 'install_name_tool -id "@rpath/$new"' not in text, (
             "there is no bundled dylib left to re-id"
         )
+        assert "shared_arrow=(" in text and "Arrow built shared libraries" in text, (
+            "the build must fail if Arrow produced dylibs despite the flags, rather than ship them"
+        )
 
     def test_macos_exports_only_the_driver_entry_point_and_gates_both_halves(self):
         """The module exports only `_RegisterOGRParquet`, and nm gates prove it in the build.
@@ -1965,8 +1968,18 @@ class TestBundledArrowPrivateNames:
             "every symbol but the driver entry point must be private-extern"
         )
         assert "nm -gU" in text, "the gates read the staged driver's exported symbols"
-        assert "FileSystemFactoryRegistry" in text, (
-            "the build must fail if the registry symbol is still exported (#147)"
+        # Match text that exists ONLY inside the gate. A bare "FileSystemFactoryRegistry" is also
+        # in the step-4 comment and the success echo, so the whole gate could be deleted with this
+        # test green.
+        assert "staged-exports.txt" in text, (
+            "the registry gate must capture the symbol table it greps"
+        )
+        assert "exports Arrow's FileSystemFactoryRegistry" in text, (
+            "the build must fail if a staged object still exports the registry symbol (#147)"
+        )
+        assert '"$PKG_PLUGINS"/*.dylib' in text, (
+            "the gate must cover every staged object: on 0.7.4/0.7.5 the symbol came from the "
+            "bundled dylib, not from the module"
         )
         assert "grep -q '_RegisterOGRParquet$'" in text, (
             "the build must fail if the export list hid the entry point GDAL registers"
