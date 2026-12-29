@@ -176,9 +176,9 @@ class TestCheckPyarrowLocalFiles:
         """Either probe call raising the registry ArrowKeyError fails the assertion, naming #147.
 
         Test scenario:
-            The probe makes two calls: `LocalFileSystem()` directly, which is #147's repro script,
-            and the Parquet round-trip, which reaches `LocalFileSystem` at `pyarrow/fs.py:160`
-            where the reported traceback ends. Both must be fatal and both must cite the issue.
+            The probe makes two calls: `LocalFileSystem()` directly, which is #147's repro script
+            and what both of the traceback's branches end in, and the Parquet round-trip, which
+            walks the `pyarrow/fs.py:160` path. Both must be fatal and both must cite the issue.
         """
         exc = RuntimeError(ARROW_KEY_ERROR)
         _fake_pyarrow(

@@ -798,12 +798,17 @@ def check_pyarrow_local_files() -> None:
     (serapeum-org/pyramids-lazy#147; upstream apache/arrow#44696).
 
     Both shapes the issue reports are exercised: `LocalFileSystem()` on its own, which is the repro
-    script #147 ships, and a real Parquet round-trip. The reported traceback ends at
+    script #147 ships, and a real Parquet round-trip. The reported traceback reaches that
+    constructor on two different lines, and this probe covers what they share rather than both
+    frames. On pyarrow 26.0.1, `pyarrow.parquet.write_table` / `read_table`,
+    `pyarrow.dataset.dataset(path)` and `GeoDataFrame.to_parquet` all build their filesystem at
     `pyarrow/fs.py:160`, `LocalFileSystem(use_mmap=memory_map)` in `_resolve_filesystem_and_path`,
-    and on pyarrow 26.0.1 that one line is where `pyarrow.parquet.write_table` / `read_table`,
-    `pyarrow.dataset.dataset` and `GeoDataFrame.to_parquet` all build their filesystem.
-    `pyarrow/fs.py:121` (`_ensure_filesystem`) is a different branch, reached only when the caller
-    hands in an fsspec `LocalFileSystem`, so it is not on this path.
+    which the round-trip walks end to end. `pyarrow/fs.py:121` (`_ensure_filesystem`) is the fsspec
+    branch, reached when the caller hands in an fsspec `LocalFileSystem` -- which is what dask's
+    `ArrowDatasetEngine` does (`filesystem=_wrapped_fs(fs)`), so it accounts for 4 of the 6
+    `LocalFileSystem` frames in the macOS run this was filed from, against 2 for `:160`. Both
+    branches end in the same constructor, so calling it directly is what makes the probe cover
+    them; it does not reproduce the dask frame itself.
 
     Raises:
         SystemExit: With pyarrow installed, if constructing `LocalFileSystem` or round-tripping a
