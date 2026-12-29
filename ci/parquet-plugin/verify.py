@@ -749,9 +749,10 @@ def check_pyarrow_coexists() -> None:
       soname, so `import pyarrow` itself fails with a missing-symbol `ImportError` (e.g. `OpaqueType`)
       (serapeum-org/pyramids-lazy#137).
 
-    Giving the bundled libraries private names (`libpyramids_lazy_*`) removes the clash on every
-    platform; this is that fix's regression oracle. Where pyarrow is not installed (the pip-layout verify
-    leg) there is nothing to clash with, so it is skipped. The caller runs this only after
+    Giving the bundled libraries private names (`libpyramids_lazy_*`) removes the clash on Windows and
+    Linux, and macOS has shipped no bundled Arrow library at all since #147 linked Arrow statically into
+    the driver; this is that fix's regression oracle. Where pyarrow is not installed (the pip-layout
+    verify leg) there is nothing to clash with, so it is skipped. The caller runs this only after
     :func:`check_driver`, so the driver's Arrow libraries are already resident -- importing pyarrow first
     is the known workaround and would mask the bug.
 
@@ -779,11 +780,12 @@ def check_pyarrow_local_files() -> None:
     """Assertion 7: `pyarrow` can still open a local file once the driver's Arrow is resident.
 
     Arrow keeps its filesystem factories in ONE registry per process -- a function-local static in
-    `FileSystemFactoryRegistry::GetInstance()` (`cpp/src/arrow/filesystem/filesystem.cc:712` in Arrow
-    26.0.1, unchanged in 27.0.0 and on `main`). The compiler emits that static as a WEAK external
-    symbol, `__ZZN5arrow2fs25FileSystemFactoryRegistry11GetInstanceEvE8registry`, and dyld coalesces
-    weak definitions process-wide, so on macOS two Arrow copies share one registry whatever their
-    libraries are named. The copy that loads second then re-registers the built-in `file` scheme;
+    `FileSystemFactoryRegistry::GetInstance()` (`cpp/src/arrow/filesystem/filesystem.cc:712-715` in Arrow
+    26.0.1 -- the class, `GetInstance()`, then `static FileSystemFactoryRegistry registry;` on 715; the
+    same four lines sit at 706-709 in 27.0.0 and on `main`). The compiler emits that static as a WEAK
+    external symbol, `__ZZN5arrow2fs25FileSystemFactoryRegistry11GetInstanceEvE8registry`, and dyld
+    coalesces weak definitions process-wide, so on macOS two Arrow copies share one registry whatever
+    their libraries are named. The copy that loads second then re-registers the built-in `file` scheme;
     Arrow stores that error in the shared entry (`RegisterFactory(..., defer_error=true)`) and it
     surfaces on first use, not at import:
 
@@ -795,9 +797,13 @@ def check_pyarrow_local_files() -> None:
     name. `import pyarrow` keeps working, so :func:`check_pyarrow_coexists` stays green through it
     (serapeum-org/pyramids-lazy#147; upstream apache/arrow#44696).
 
-    Both call sites from the reported traceback are exercised: `LocalFileSystem()` on its own, which
-    `pyarrow.dataset.dataset` reaches via `pyarrow/fs.py:121`, and a real Parquet round-trip, which
-    is the `pyarrow/fs.py:160` path `GeoDataFrame.to_parquet` takes.
+    Both shapes the issue reports are exercised: `LocalFileSystem()` on its own, which is the repro
+    script #147 ships, and a real Parquet round-trip. The reported traceback ends at
+    `pyarrow/fs.py:160`, `LocalFileSystem(use_mmap=memory_map)` in `_resolve_filesystem_and_path`,
+    and on pyarrow 26.0.1 that one line is where `pyarrow.parquet.write_table` / `read_table`,
+    `pyarrow.dataset.dataset` and `GeoDataFrame.to_parquet` all build their filesystem.
+    `pyarrow/fs.py:121` (`_ensure_filesystem`) is a different branch, reached only when the caller
+    hands in an fsspec `LocalFileSystem`, so it is not on this path.
 
     Raises:
         SystemExit: With pyarrow installed, if constructing `LocalFileSystem` or round-tripping a

@@ -8,8 +8,8 @@ libraries are named. Assertion 5 (`check_pyarrow_coexists`) stays green through 
 imports, so assertion 7 opens a file.
 
 The real failure needs two Arrow copies in one macOS process and is reproducible only in the macOS
-verify legs. These tests stub the import machinery and pyarrow's two call sites, so they assert the
-branch each state takes -- exactly as `test_parquet_windows_125.py` does for #125.
+verify legs. These tests stub the import machinery and the two pyarrow calls the probe makes, so
+they assert the branch each state takes -- exactly as `test_parquet_windows_125.py` does for #125.
 
 The scripts live under `ci/parquet-plugin/`, which is not an importable package (its directory name
 has a hyphen), so they are loaded from their paths.
@@ -150,7 +150,9 @@ class TestCheckPyarrowLocalFiles:
 
         verify.check_pyarrow_local_files()
 
-        assert seen["fs"] == 1, "LocalFileSystem() is the pyarrow/fs.py:121 call site"
+        assert seen["fs"] == 1, (
+            "LocalFileSystem() is the call #147's repro script makes directly"
+        )
         assert seen["written"] is not None, "the probe must write a real Parquet file"
         assert seen["read"] == seen["written"], "it must read back the file it wrote"
 
@@ -171,12 +173,12 @@ class TestCheckPyarrowLocalFiles:
     def test_arrow_key_error_at_either_call_site_exits_citing_147(
         self, monkeypatch, site
     ) -> None:
-        """Either call site raising the registry ArrowKeyError fails the assertion, naming #147.
+        """Either probe call raising the registry ArrowKeyError fails the assertion, naming #147.
 
         Test scenario:
-            The reported traceback reaches `LocalFileSystem` from two places --
-            `pyarrow/fs.py:121` (dataset reads) and `pyarrow/fs.py:160` (the
-            `GeoDataFrame.to_parquet` write). Both must be fatal and both must cite the issue.
+            The probe makes two calls: `LocalFileSystem()` directly, which is #147's repro script,
+            and the Parquet round-trip, which reaches `LocalFileSystem` at `pyarrow/fs.py:160`
+            where the reported traceback ends. Both must be fatal and both must cite the issue.
         """
         exc = RuntimeError(ARROW_KEY_ERROR)
         _fake_pyarrow(
