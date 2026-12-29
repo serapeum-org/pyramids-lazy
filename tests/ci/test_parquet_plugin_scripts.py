@@ -1984,8 +1984,17 @@ class TestBundledArrowPrivateNames:
         assert "*_RegisterOGRParquet*)" in text, (
             "the build must fail if the export list hid the entry point GDAL registers"
         )
-        assert "| grep -q" not in text, (
-            "a match must not be able to read as no match under pipefail (build.sh:413-418)"
+        # Checked as a construct, not as a literal string anywhere in the file: a bare
+        # `"| grep -q" not in text` is tripped by any comment that mentions the pipeline, and misses
+        # `grep --quiet` / `grep -qm1`. Pin what matters -- no nm read is piped into a grep at all.
+        piped = [
+            line.strip()
+            for line in text.splitlines()
+            if "nm -gU" in line and "| grep" in line
+        ]
+        assert not piped, (
+            "a match must not be able to read as no match under pipefail "
+            f"(build.sh:413-418), but nm is piped into grep: {piped}"
         )
 
     def test_linux_renames_arrow_sos_to_private_sonames(self):
