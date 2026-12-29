@@ -212,10 +212,11 @@ done
 # `case` rather than piped into `grep -q`, for the reason build.sh:413-418 records about the same
 # construct: grep exits on its first match, SIGPIPEs the writer, and under `pipefail` the pipeline
 # reports failure -- so a match can read as no match. nm's output is one line here, which makes the
-# pipe correct by accident rather than by construction. The driver is deliberately also the loop's
-# first element above, so its table is read twice: that keeps the gate naming the driver explicitly
-# even if neither glob matches, which is worth one more nm of one object in a build that compiles
-# Arrow from source.
+# pipe correct by accident rather than by construction. The driver's table is read three times in
+# all -- the loop names it explicitly AND its *.so glob re-matches it, then this gate reads it once
+# more. That is deliberate: naming the driver outright is what keeps the registry gate checking it
+# if neither glob matches (nullglob is off, so an unmatched glob is skipped by the [ -f ] guard),
+# and three nm runs on one object cost nothing in a build that compiles Arrow from source.
 driver_exports="$(nm -gU "$PKG_PLUGINS/$PLUGIN_NAME")" \
     || die "nm could not read the staged driver's symbol table"
 case "$driver_exports" in
