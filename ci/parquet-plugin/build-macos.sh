@@ -2,9 +2,10 @@
 # macOS driver compile for cibuildwheel `before-all`. The Mach-O analogue of build.sh.
 #
 # STATUS: first draft, CI-iterated. build.sh (ELF/gcc/patchelf) is proven on manylinux; this
-# ports the same five steps to macOS (clang, .dylib, install_name_tool, delocate does the final
-# vendoring). It has NOT run yet -- treat every step as a hypothesis the macOS job will confirm
-# or correct. Known differences from Linux already accounted for: auditwheel->delocate (run by
+# ports the same five steps to macOS (clang, .dylib). Unlike build.sh it vendors NO Arrow library:
+# Arrow is linked statically into the module and every symbol but the driver entry point is hidden,
+# so the two Arrow copies cannot share Arrow's weak filesystem-factory registry (#147).
+# Known differences from Linux already accounted for: auditwheel->delocate (run by
 # cibuildwheel's repair, not here), cpl_config.h from conda's osx-64/osx-arm64 libgdal-core, and
 # the soname is an install_name, not a DT_SONAME hash.
 #
@@ -98,7 +99,17 @@ esac
 "$PY" "$SCRIPT_DIR/fetch_cpl_config.py" "$GDAL_VERSION" "$CONDA_SUBDIR" "$GEN_INCLUDE" \
     || die "could not obtain cpl_config.h for $CONDA_SUBDIR"
 
-step "3. minimal Arrow $ARROW_VERSION"
+step "3. minimal Arrow $ARROW_VERSION, STATIC so its registry symbol stays private (#147)"
+# Arrow is built static and linked INTO the plugin, instead of shipped as dylibs beside it.
+# Arrow keeps its filesystem factories in a function-local static, GetInstance()::registry,
+# which the compiler emits as a WEAK external symbol. dyld coalesces weak definitions across the
+# whole process, so a SHARED bundled libarrow shares that one registry with pyarrow's own
+# libarrow -- even under the private libpyramids_lazy_ name #138 gave it, because the clash is on
+# a symbol name Arrow chooses, not on a file name. The copy that loads second re-registers the
+# built-in `file` scheme and every later local read or write dies with "Attempted to register
+# factory for scheme 'file' but that scheme is already registered" (#147, apache/arrow#44696).
+# Static + an export list (step 4) keeps the symbol out of the export table, where dyld cannot
+# see it. GDAL's driver supports this directly via ARROW_USE_STATIC_LIBRARIES.
 curl_retry -o arrow.tar.gz \
     "https://archive.apache.org/dist/arrow/arrow-${ARROW_VERSION}/apache-arrow-${ARROW_VERSION}.tar.gz" \
     || die "Arrow source download failed"
@@ -107,7 +118,7 @@ ARROW_SRC="$WORK/apache-arrow-${ARROW_VERSION}/cpp"
 ARROW_PREFIX="$WORK/arrow-prefix"
 mkdir -p "$ARROW_SRC/build" && cd "$ARROW_SRC/build"
 cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$ARROW_PREFIX" \
-    -DARROW_DEPENDENCY_SOURCE=BUNDLED -DARROW_BUILD_SHARED=ON -DARROW_BUILD_STATIC=OFF \
+    -DARROW_DEPENDENCY_SOURCE=BUNDLED -DARROW_BUILD_SHARED=OFF -DARROW_BUILD_STATIC=ON \
     -DARROW_PARQUET=ON -DARROW_DATASET=ON -DARROW_COMPUTE=ON -DARROW_ACERO=ON \
     -DARROW_CSV=OFF -DARROW_JSON=OFF -DARROW_FILESYSTEM=ON \
     -DARROW_WITH_LZ4=ON -DARROW_WITH_SNAPPY=ON -DARROW_WITH_ZLIB=ON -DARROW_WITH_ZSTD=ON \
@@ -130,6 +141,12 @@ mkdir -p "$PLUGIN_BUILD" && cd "$PLUGIN_BUILD"
 #      records NO libgdal load command. (dynamic_lookup alone is NOT enough: CMake still links
 #      GDAL::GDAL's IMPORTED_LOCATION and the symbols bind two-level -- the 2026-12 CI iteration
 #      proved the `.dylibs` hop survived.)
+# A third thing happens here, for #147: -exported_symbol,_RegisterOGRParquet makes every other
+# symbol private-extern, so the static Arrow linked in by ARROW_USE_STATIC_LIBRARIES=ON keeps its
+# weak FileSystemFactoryRegistry symbol out of the export trie and dyld cannot coalesce it with
+# pyarrow's. _RegisterOGRParquet (the leading underscore is Mach-O's) is the ONLY symbol GDAL
+# needs: it is what the 0.7.5 wheel's driver exports besides inlined Arrow template bodies. The
+# step-5 nm gates are the ground truth for both halves -- entry point present, registry absent.
 # The inject reads GEN_INCLUDE / CORE_GDAL / GDAL_VERSION from the environment; CORE_GDAL only
 # satisfies find_package's variable check and is never linked. The step-5 otool gate is the ground
 # truth: a surviving libgdal load command fails the build rather than shipping (#97).
@@ -137,12 +154,12 @@ export GEN_INCLUDE CORE_GDAL GDAL_VERSION
 cmake "$GDAL_SRC/ogr/ogrsf_frmts/parquet" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$ARROW_PREFIX" \
     -DCMAKE_PROJECT_ogr_Parquet_INCLUDE="$SCRIPT_DIR/macos-host-gdal.cmake" \
-    -DCMAKE_MODULE_LINKER_FLAGS="-Wl,-undefined,dynamic_lookup" \
+    -DCMAKE_MODULE_LINKER_FLAGS="-Wl,-undefined,dynamic_lookup -Wl,-exported_symbol,_RegisterOGRParquet" \
     -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-undefined,dynamic_lookup" \
     -DGDAL_INCLUDE_DIR="$GEN_INCLUDE" -DGDAL_LIBRARY="$CORE_GDAL" \
     -DArrow_DIR="$ARROW_PREFIX/lib/cmake/Arrow" -DParquet_DIR="$ARROW_PREFIX/lib/cmake/Parquet" \
     -DArrowDataset_DIR="$ARROW_PREFIX/lib/cmake/ArrowDataset" \
-    -DGDAL_USE_ARROWDATASET=ON \
+    -DGDAL_USE_ARROWDATASET=ON -DARROW_USE_STATIC_LIBRARIES=ON \
     > "$WORK/plugin-cmake.log" 2>&1 || { tail -50 "$WORK/plugin-cmake.log"; die "plugin configure"; }
 cmake --build . -j"$(sysctl -n hw.ncpu)" > "$WORK/plugin-build.log" 2>&1 \
     || { grep -nE "error:" "$WORK/plugin-build.log" | head; die "plugin build"; }
@@ -153,56 +170,47 @@ if [ -z "$PLUGIN_DYLIB" ]; then
     die "ogr_Parquet.{so,dylib} was not produced"
 fi
 
-step "5. stage the plugin + self-vendor its Arrow dylibs (the Mach-O analogue of build.sh)"
+step "5. stage the plugin (Arrow is linked in; nothing is vendored beside it)"
 mkdir -p "$PKG_PLUGINS"
 cp "$PLUGIN_DYLIB" "$PKG_PLUGINS/"
 PLUGIN_NAME="$(basename "$PLUGIN_DYLIB")"
 cp "$GDAL_SRC/LICENSE.TXT" "$PKG_PLUGINS/GDAL-LICENSE.txt"
 cp "$WORK/apache-arrow-${ARROW_VERSION}/LICENSE.txt" "$PKG_PLUGINS/Arrow-LICENSE.txt"
 cp "$WORK/apache-arrow-${ARROW_VERSION}/NOTICE.txt" "$PKG_PLUGINS/Arrow-NOTICE.txt"
-# Self-vendor the Arrow dylibs beside the plugin, exactly as build.sh does on Linux with $ORIGIN.
-# The reason we do NOT leave this to delocate: the forced py3-none build stages the plugin into
-# the wheel under pyramids_lazy-*.data/purelib/pyramids_lazy/gdalplugins/, which is a DEEPER path
-# than the installed site-packages/pyramids_lazy/gdalplugins/. delocate vendors Arrow into
-# <wheel>/pyramids_lazy.dylibs and burns a load path computed from that deeper wheel-archive
-# position (@loader_path/../../../../pyramids_lazy.dylibs/...), so at runtime it resolves one
-# level too high and dlopen fails with "Library not loaded". Copying the libs beside the plugin
-# and resolving @rpath through an @loader_path rpath is immune to where the wheel unpacks --
-# the same property $ORIGIN gives the Linux build.
+# No Arrow dylibs are copied, renamed (#137/#138) or rpath-rewritten any more: step 3 builds Arrow
+# static and step 4 links it into the MODULE, so the wheel ships one object. That removes the #137
+# install-name clash by construction AND the #147 weak-symbol clash the renaming could not reach.
+# Gate it: a shared Arrow dylib in the prefix means step 3's ARROW_BUILD_SHARED=OFF did not take,
+# and shipping it would put the weak registry symbol back in the export table.
 shopt -s nullglob
-arrow_libs=("$ARROW_PREFIX"/lib/libarrow*.dylib "$ARROW_PREFIX"/lib/libparquet*.dylib)
+shared_arrow=("$ARROW_PREFIX"/lib/libarrow*.dylib "$ARROW_PREFIX"/lib/libparquet*.dylib)
 shopt -u nullglob
-[ "${#arrow_libs[@]}" -gt 0 ] || die "no Arrow dylibs in $ARROW_PREFIX/lib to vendor"
-# Give the bundled Arrow dylibs PRIVATE names so none keeps pyarrow's own install name. pyarrow and the
-# driver both ship @rpath/libarrow.2600.dylib (and libparquet, libarrow_acero, libarrow_compute,
-# libarrow_dataset); macOS reuses whichever dylib of that install name is already loaded, so once GDAL's
-# driver scan has loaded the plugin's symbol-subset copy, a later `import pyarrow` binds to it and fails
-# on a missing symbol (serapeum-org/pyramids-lazy#137, the macOS counterpart of #125/#126). Copy each
-# REAL dylib (never a symlink) under a libpyramids_lazy_ name, rewrite its install id, and collect an
-# old->new -change for every library so the plugin and the renamed libs reference the private names. One
-# real file per library is enough: the plugin links the .NN.dylib install name, which is what we rename.
-changes=()
-vendored=0
-for src in "${arrow_libs[@]}"; do
-    [ -L "$src" ] && continue
-    old="$(otool -D "$src" | tail -1)"                              # e.g. @rpath/libarrow.2600.dylib
-    new="libpyramids_lazy_$(basename "$old" | sed 's/^lib//')"      # libpyramids_lazy_arrow.2600.dylib
-    cp "$src" "$PKG_PLUGINS/$new"
-    install_name_tool -id "@rpath/$new" "$PKG_PLUGINS/$new"
-    changes+=(-change "$old" "@rpath/$new")
-    vendored=$((vendored + 1))
-done
-[ "$vendored" -gt 0 ] || die "no real Arrow dylibs vendored from $ARROW_PREFIX/lib (symlinks only?)"
-# Apply every old->private -change to the plugin and to each renamed lib, then add an @loader_path rpath
-# so @rpath resolves to this directory. install_name_tool must act on a real file, never a symlink.
-for obj in "$PKG_PLUGINS/$PLUGIN_NAME" "$PKG_PLUGINS"/libpyramids_lazy_*.dylib; do
+if [ "${#shared_arrow[@]}" -gt 0 ]; then
+    printf '  shared Arrow dylib: %s\n' "${shared_arrow[@]}" >&2
+    die "Arrow built shared libraries; step 3 must build it static only, or the weak \
+registry symbol coalesces with pyarrow's own (#147)"
+fi
+# Ground-truth gates for #147, read from the staged objects' own symbol tables. nm -gU lists
+# external DEFINED symbols only; -exported_symbol makes everything else private-extern, and dyld
+# cannot coalesce a symbol that is not exported -- that is the whole mechanism this fix removes.
+# Every staged object is checked, not just the driver: on 0.7.4/0.7.5 the registry symbol was
+# exported by the bundled libpyramids_lazy_arrow dylib rather than by the module itself.
+for obj in "$PKG_PLUGINS/$PLUGIN_NAME" "$PKG_PLUGINS"/*.dylib "$PKG_PLUGINS"/*.so; do
     { [ -f "$obj" ] && [ ! -L "$obj" ]; } || continue
-    install_name_tool "${changes[@]}" "$obj" 2>/dev/null \
-        || die "install_name_tool could not rewrite Arrow references on $(basename "$obj")"
-    install_name_tool -add_rpath "@loader_path" "$obj" 2>/dev/null \
-        || echo "  (@loader_path rpath already present on $(basename "$obj"))"
+    nm -gU "$obj" > "$WORK/staged-exports.txt" \
+        || die "nm could not read the symbol table of $(basename "$obj")"
+    registry="$(grep 'FileSystemFactoryRegistry' "$WORK/staged-exports.txt" || true)"
+    if [ -n "$registry" ]; then
+        printf '  %s exports: %s\n' "$(basename "$obj")" "$registry" >&2
+        die "$(basename "$obj") exports Arrow's FileSystemFactoryRegistry; dyld would share one \
+registry with pyarrow and every local read or write would fail (#147)"
+    fi
 done
-echo "  vendored $vendored Arrow dylibs beside the plugin under libpyramids_lazy_ names; @rpath -> @loader_path"
+# The export list hides everything, so assert the one symbol GDAL looks up survived it: without
+# _RegisterOGRParquet the plugin loads and registers no driver at all.
+nm -gU "$PKG_PLUGINS/$PLUGIN_NAME" | grep -q '_RegisterOGRParquet$' \
+    || die "the staged driver does not export _RegisterOGRParquet; GDAL would register no driver"
+echo "  exports             : _RegisterOGRParquet present, no FileSystemFactoryRegistry (#147)"
 # Core's libgdal is NOT recorded as a dependency at all. A GDAL plugin is dlopen'd BY libgdal
 # into a process where it is already resident, so step 4's -undefined dynamic_lookup resolves the
 # GDAL symbols from that host at load time and the driver carries no libgdal load command. This
@@ -214,18 +222,18 @@ echo "  vendored $vendored Arrow dylibs beside the plugin under libpyramids_lazy
 # Ground-truth gate: the staged driver must show no libgdal load command. If one survived the
 # link, dynamic_lookup did not keep the library off the MODULE's load commands and the step-4
 # configuration has to stop linking libgdal into it (e.g. drop -DGDAL_LIBRARY from the link).
+echo "  load commands       :"
+otool -L "$PKG_PLUGINS/$PLUGIN_NAME" | awk 'NR > 1 {print "    " $1}'
 GDAL_LOADS="$(otool -L "$PKG_PLUGINS/$PLUGIN_NAME" | awk 'NR > 1 {print $1}' | grep -i 'libgdal' || true)"
 if [ -n "$GDAL_LOADS" ]; then
     printf '  libgdal load command: %s\n' "$GDAL_LOADS" >&2
     die "the plugin still records a libgdal load command; it must resolve libgdal from the host (see #97)"
 fi
 echo "staged $PLUGIN_NAME; libgdal resolved from the host process (no load command)"
-# install_name_tool invalidates the ad-hoc code signature, and the arm64 loader (dyld) refuses an
-# unsigned/invalidly-signed dylib with "code signature ... not valid". delocate re-signs objects
-# it rewrites, but it leaves these already-in-wheel libs alone, so re-sign them here. Ad-hoc
-# ("-" identity) is enough for a loadable, non-distributed CI artefact.
-for obj in "$PKG_PLUGINS/$PLUGIN_NAME" "$PKG_PLUGINS"/libpyramids_lazy_*.dylib; do
-    { [ -f "$obj" ] && [ ! -L "$obj" ]; } || continue
-    codesign --force --sign - "$obj" 2>/dev/null || die "codesign (ad-hoc) failed on $(basename "$obj")"
-done
-echo "  re-signed the plugin + vendored dylibs (ad-hoc)"
+# Re-sign ad-hoc. Nothing rewrites the module now that there are no install_name_tool passes, but
+# the arm64 loader refuses an invalidly-signed dylib outright, so re-signing the one staged object
+# is cheap insurance against anything the wheel build does to it. Ad-hoc ("-" identity) is enough
+# for a loadable, non-distributed CI artefact.
+codesign --force --sign - "$PKG_PLUGINS/$PLUGIN_NAME" \
+    || die "codesign (ad-hoc) failed on $PLUGIN_NAME"
+echo "  re-signed the staged driver (ad-hoc)"

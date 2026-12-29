@@ -1914,9 +1914,13 @@ class TestBundledArrowPrivateNames:
     """The bundled Arrow libraries must not keep pyarrow's own install name / soname (#137).
 
     pyarrow and the driver both ship `libarrow.2600` (and `libparquet`, `libarrow_acero`, ...); whichever
-    loads first wins, so GDAL's resident copy breaks a later `import pyarrow`. The build gives them private
-    `libpyramids_lazy_` names, as #126 did on Windows. The rename runs only in a full Bundle PyPI Wheels
-    build, so it is pinned here as static assertions on the build scripts.
+    loads first wins, so GDAL's resident copy breaks a later `import pyarrow`. On Linux and Windows the
+    build gives them private `libpyramids_lazy_` / mangled names (#126, #138). macOS went further and
+    ships NO bundled Arrow library at all: renaming could not stop the two copies sharing Arrow's weak
+    `FileSystemFactoryRegistry` symbol, which dyld coalesces by symbol name whatever the file is called,
+    so Arrow is linked statically into the module and every symbol but the driver entry point is hidden
+    (#147). Both shapes run only in a full Bundle PyPI Wheels build, so they are pinned here as static
+    assertions on the build scripts.
     """
 
     @staticmethod
@@ -1924,37 +1928,49 @@ class TestBundledArrowPrivateNames:
         """Return a build script's source text."""
         return (CI_DIR / script).read_text(encoding="utf-8")
 
-    def test_macos_renames_arrow_dylibs_to_private_names(self):
-        """build-macos.sh copies each real Arrow dylib under a libpyramids_lazy_ name and rewrites ids.
+    def test_macos_links_arrow_statically_and_ships_no_arrow_dylib(self):
+        """build-macos.sh builds Arrow static and no longer vendors or renames any Arrow dylib.
 
         Test scenario:
-            The plain same-name `cp -a` is gone; the script reads each install name with `otool -D`,
-            copies to `libpyramids_lazy_<name>`, sets `-id @rpath/libpyramids_lazy_...`, and rewrites
-            references with `-change`.
+            A SHARED bundled libarrow exports Arrow's weak `FileSystemFactoryRegistry` symbol, which
+            dyld coalesces with pyarrow's own copy process-wide -- the private `libpyramids_lazy_`
+            name cannot prevent that (#147). Pin the static build, the static link, and the absence
+            of the dylib-vendoring machinery the rename needed.
         """
         text = self._text("build-macos.sh")
-        assert 'cp -a "${arrow_libs[@]}" "$PKG_PLUGINS/"' not in text, (
-            "the plain same-name copy must be replaced by the private-name rename"
+        assert "-DARROW_BUILD_SHARED=OFF -DARROW_BUILD_STATIC=ON" in text, (
+            "Arrow must be built static so its registry symbol is not in a shipped dylib"
         )
-        assert "libpyramids_lazy_" in text, "the bundled dylibs must get private names"
-        assert "otool -D" in text, "the old install name is read with otool -D"
-        assert 'install_name_tool -id "@rpath/$new"' in text, (
-            "each copy's install id is rewritten"
+        assert "-DARROW_BUILD_SHARED=ON" not in text, (
+            "a shared bundled Arrow puts the weak registry symbol back (#147)"
         )
-        assert "-change" in text, "inter-library + plugin references are rewritten"
+        assert "-DARROW_USE_STATIC_LIBRARIES=ON" in text, (
+            "GDAL's driver links Arrow::arrow_static only when this option is on"
+        )
+        assert 'install_name_tool -id "@rpath/$new"' not in text, (
+            "there is no bundled dylib left to re-id"
+        )
 
-    def test_macos_rpath_and_resign_loops_match_the_private_names(self):
-        """The @loader_path-rpath and re-sign loops glob libpyramids_lazy_*.dylib, not libarrow*.
+    def test_macos_exports_only_the_driver_entry_point_and_gates_both_halves(self):
+        """The module exports only `_RegisterOGRParquet`, and nm gates prove it in the build.
 
         Test scenario:
-            After renaming, the original `libarrow*`/`libparquet*` destination globs would miss every
-            vendored file, leaving them unsigned (arm64 dyld refuses that) and without an rpath. Pin the
-            new glob and the absence of the old destination globs.
+            Hiding every other symbol is what keeps the statically linked Arrow registry out of the
+            export trie, where dyld can no longer coalesce it (#147). The export list could also
+            silently hide the entry point GDAL needs, so the build asserts both directions from the
+            staged driver's own symbol table.
         """
         text = self._text("build-macos.sh")
-        assert '"$PKG_PLUGINS"/libpyramids_lazy_*.dylib' in text
-        assert '"$PKG_PLUGINS"/libarrow*.dylib' not in text
-        assert '"$PKG_PLUGINS"/libparquet*.dylib' not in text
+        assert "-Wl,-exported_symbol,_RegisterOGRParquet" in text, (
+            "every symbol but the driver entry point must be private-extern"
+        )
+        assert "nm -gU" in text, "the gates read the staged driver's exported symbols"
+        assert "FileSystemFactoryRegistry" in text, (
+            "the build must fail if the registry symbol is still exported (#147)"
+        )
+        assert "grep -q '_RegisterOGRParquet$'" in text, (
+            "the build must fail if the export list hid the entry point GDAL registers"
+        )
 
     def test_linux_renames_arrow_sos_to_private_sonames(self):
         """build.sh renames each staged Arrow .so to a libpyramids_lazy_ soname and rewrites DT_NEEDED.
