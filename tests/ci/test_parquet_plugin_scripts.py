@@ -2011,11 +2011,13 @@ class TestBundledArrowPrivateNames:
         """The macOS and Linux conda legs pin pyarrow to the plugin's Arrow MAJOR, read from the build.
 
         Test scenario:
-            check_pyarrow_coexists only sees the #137 clash when pyarrow's Arrow library name matches
-            the bundled driver's -- and on macOS/Linux that name carries the Arrow major
+            On Linux, `check_pyarrow_coexists` only sees the #137 clash when pyarrow's Arrow library
+            name matches the bundled driver's, and that soname carries the Arrow major
             (libarrow.2600 vs libarrow.2700). An unpinned pyarrow drifts past the plugin's Arrow (26)
-            to the newest major (27), so the oracle goes blind (#140). Each leg must read ARROW_VERSION
-            from its own build script and pin `pyarrow==<major>.*`, so the two cannot drift.
+            to the newest major (27), so the oracle goes blind (#140). macOS links Arrow in statically
+            (#147) and so has no such name to match, but keeps the pin for parity and determinism.
+            Each leg must read ARROW_VERSION from its own build script and pin `pyarrow==<major>.*`,
+            so the two cannot drift.
         """
         workflow = (
             CI_DIR.parents[1] / ".github" / "workflows" / "bundle-pypi-wheels.yml"

@@ -14,8 +14,9 @@ Seven assertions, run against an environment where `pyramids-core` and the fresh
 3. GDAL registers the Parquet driver once the plugin directory is on `GDAL_DRIVER_PATH`;
 4. a real `.parquet` round-trips through core's own GDAL and reaches a `GeoDataFrame`;
 5. `pyarrow` still imports after the driver has loaded -- the bundled Arrow libraries must not
-   shadow pyarrow's own by DLL leaf name (Windows, serapeum-org/pyramids-lazy#125) or by shared
-   install name / soname (macOS and Linux, serapeum-org/pyramids-lazy#137);
+   shadow pyarrow's own by DLL leaf name (Windows, serapeum-org/pyramids-lazy#125) or by soname
+   (Linux, serapeum-org/pyramids-lazy#137). macOS ships no bundled Arrow library at all since
+   #147, so there is nothing there for this one to clash with;
 6. on Windows, the driver loads in a fresh process that imports `pyramids` but never
    `pyramids_lazy` -- the mangled Arrow DLLs must sit beside `ogr_Parquet.dll` so core can load
    the plugin without `win_dll`'s `%PATH%` setup running (serapeum-org/pyramids-lazy#134).

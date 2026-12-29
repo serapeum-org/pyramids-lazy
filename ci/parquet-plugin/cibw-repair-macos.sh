@@ -16,4 +16,4 @@ dest_dir="$2"
 archs="${3:-}"  # the target arch cibuildwheel would hand delocate; informational here
 mkdir -p "$dest_dir"
 cp "$wheel" "$dest_dir/"
-echo "placed $(basename "$wheel") in $dest_dir (self-vendored in before-all; archs=$archs)"
+echo "placed $(basename "$wheel") in $dest_dir (Arrow linked in statically; archs=$archs)"
