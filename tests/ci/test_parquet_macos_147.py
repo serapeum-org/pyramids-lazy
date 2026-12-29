@@ -1,17 +1,17 @@
-"""Tests for the #147 addition: ``verify.check_pyarrow_local_files``.
+"""Tests for the #147 addition: `verify.check_pyarrow_local_files`.
 
-serapeum-org/pyramids-lazy#147 is the macOS failure where ``import pyarrow`` succeeds but every
-local Parquet read or write afterwards raises ``ArrowKeyError: Attempted to register factory for
-scheme 'file' but that scheme is already registered.`` -- the bundled Arrow and pyarrow's own share
-Arrow's weak ``FileSystemFactoryRegistry`` symbol, which dyld coalesces process-wide whatever the
-libraries are named. Assertion 5 (``check_pyarrow_coexists``) stays green through it because it only
+serapeum-org/pyramids-lazy#147 is the macOS failure where `import pyarrow` succeeds but every
+local Parquet read or write afterwards raises `ArrowKeyError: Attempted to register factory for
+scheme 'file' but that scheme is already registered.` -- the bundled Arrow and pyarrow's own share
+Arrow's weak `FileSystemFactoryRegistry` symbol, which dyld coalesces process-wide whatever the
+libraries are named. Assertion 5 (`check_pyarrow_coexists`) stays green through it because it only
 imports, so assertion 7 opens a file.
 
 The real failure needs two Arrow copies in one macOS process and is reproducible only in the macOS
 verify legs. These tests stub the import machinery and pyarrow's two call sites, so they assert the
-branch each state takes -- exactly as ``test_parquet_windows_125.py`` does for #125.
+branch each state takes -- exactly as `test_parquet_windows_125.py` does for #125.
 
-The scripts live under ``ci/parquet-plugin/``, which is not an importable package (its directory name
+The scripts live under `ci/parquet-plugin/`, which is not an importable package (its directory name
 has a hyphen), so they are loaded from their paths.
 """
 
@@ -40,7 +40,7 @@ def _load(name: str) -> ModuleType:
     """Import one of the ci scripts from its path under a prefixed, non-shadowing key.
 
     Args:
-        name: File name, e.g. ``"verify.py"``.
+        name: File name, e.g. `"verify.py"`.
 
     Returns:
         The loaded module.
@@ -75,13 +75,13 @@ def _fake_pyarrow(
 
     Args:
         monkeypatch: pytest fixture.
-        missing: Raise ``ModuleNotFoundError`` for every ``pyarrow`` import.
-        fs_exc: Raised by ``pyarrow.fs.LocalFileSystem()`` when given.
-        write_exc: Raised by ``pyarrow.parquet.write_table`` when given.
+        missing: Raise `ModuleNotFoundError` for every `pyarrow` import.
+        fs_exc: Raised by `pyarrow.fs.LocalFileSystem()` when given.
+        write_exc: Raised by `pyarrow.parquet.write_table` when given.
 
     Returns:
-        dict: Records what the probe did -- ``written`` is the path it wrote, ``read`` the path it
-        read back, ``fs`` the number of ``LocalFileSystem()`` constructions.
+        dict: Records what the probe did -- `written` is the path it wrote, `read` the path it
+        read back, `fs` the number of `LocalFileSystem()` constructions.
     """
     seen: dict = {"written": None, "read": None, "fs": 0}
 
@@ -144,7 +144,7 @@ class TestCheckPyarrowLocalFiles:
 
         Test scenario:
             Assertion 5 never touches the filesystem, which is why it cannot see #147. This pins
-            that assertion 7 does: one ``LocalFileSystem()`` plus a written file that is read back.
+            that assertion 7 does: one `LocalFileSystem()` plus a written file that is read back.
         """
         seen = _fake_pyarrow(monkeypatch)
 
@@ -158,7 +158,7 @@ class TestCheckPyarrowLocalFiles:
         """With no pyarrow there is no second Arrow copy, so the assertion is skipped.
 
         Test scenario:
-            ``import pyarrow`` raises ``ModuleNotFoundError`` (the pip-layout verify leg); the
+            `import pyarrow` raises `ModuleNotFoundError` (the pip-layout verify leg); the
             function must skip rather than fail.
         """
         _fake_pyarrow(monkeypatch, missing=True)
@@ -174,9 +174,9 @@ class TestCheckPyarrowLocalFiles:
         """Either call site raising the registry ArrowKeyError fails the assertion, naming #147.
 
         Test scenario:
-            The reported traceback reaches ``LocalFileSystem`` from two places --
-            ``pyarrow/fs.py:121`` (dataset reads) and ``pyarrow/fs.py:160`` (the
-            ``GeoDataFrame.to_parquet`` write). Both must be fatal and both must cite the issue.
+            The reported traceback reaches `LocalFileSystem` from two places --
+            `pyarrow/fs.py:121` (dataset reads) and `pyarrow/fs.py:160` (the
+            `GeoDataFrame.to_parquet` write). Both must be fatal and both must cite the issue.
         """
         exc = RuntimeError(ARROW_KEY_ERROR)
         _fake_pyarrow(
@@ -195,10 +195,10 @@ class TestCheckPyarrowLocalFiles:
         )
 
     def test_main_runs_the_assertion(self) -> None:
-        """``main`` calls the new assertion, so a passing verify leg has actually run it.
+        """`main` calls the new assertion, so a passing verify leg has actually run it.
 
         Test scenario:
-            Defining the function without wiring it into ``main`` would leave every verify leg
+            Defining the function without wiring it into `main` would leave every verify leg
             green and the bug unguarded, which is the #147 state before this change.
         """
         body = inspect.getsource(verify.main)
