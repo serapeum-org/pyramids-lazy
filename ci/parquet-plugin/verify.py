@@ -1,6 +1,6 @@
 """Prove a built plugin wheel actually works, not merely that it built.
 
-Six assertions, run against an environment where `pyramids-core` and the freshly built
+Seven assertions, run against an environment where `pyramids-core` and the freshly built
 `pyramids-lazy-parquet` are both installed:
 
 1. the plugin resolves libgdal from the host process -- read per platform. On **macOS** the driver
@@ -19,6 +19,10 @@ Six assertions, run against an environment where `pyramids-core` and the freshly
 6. on Windows, the driver loads in a fresh process that imports `pyramids` but never
    `pyramids_lazy` -- the mangled Arrow DLLs must sit beside `ogr_Parquet.dll` so core can load
    the plugin without `win_dll`'s `%PATH%` setup running (serapeum-org/pyramids-lazy#134).
+7. `pyarrow` can still OPEN a local file once the driver's Arrow is resident. Assertion 5 only
+   proves `import pyarrow` works; a second Arrow copy that takes over Arrow's process-wide
+   filesystem-factory registry breaks every local read and write afterwards
+   (serapeum-org/pyramids-lazy#147).
 
 Assertion 4 goes through `osgeo.ogr` and `pyramids.feature._ogr.datasource_to_gdf`, NOT
 through `FeatureCollection.iter_features` / `read_file`. That is not a shortcut -- those
@@ -771,6 +775,57 @@ def check_pyarrow_coexists() -> None:
     print(f"  pyarrow coexistence : OK (pyarrow {pyarrow.__version__})")
 
 
+def check_pyarrow_local_files() -> None:
+    """Assertion 7: `pyarrow` can still open a local file once the driver's Arrow is resident.
+
+    Arrow keeps its filesystem factories in ONE registry per process -- a function-local static in
+    `FileSystemFactoryRegistry::GetInstance()` (`cpp/src/arrow/filesystem/filesystem.cc:712` in Arrow
+    26.0.1, unchanged in 27.0.0 and on `main`). The compiler emits that static as a WEAK external
+    symbol, `__ZZN5arrow2fs25FileSystemFactoryRegistry11GetInstanceEvE8registry`, and dyld coalesces
+    weak definitions process-wide, so on macOS two Arrow copies share one registry whatever their
+    libraries are named. The copy that loads second then re-registers the built-in `file` scheme;
+    Arrow stores that error in the shared entry (`RegisterFactory(..., defer_error=true)`) and it
+    surfaces on first use, not at import:
+
+        pyarrow.lib.ArrowKeyError: Attempted to register factory for scheme 'file' but that scheme
+        is already registered.
+
+    This is a DIFFERENT failure from the #125/#137 name clash, and the private library names from
+    #138 cannot prevent it, because the colliding symbol is one Arrow chooses rather than a file
+    name. `import pyarrow` keeps working, so :func:`check_pyarrow_coexists` stays green through it
+    (serapeum-org/pyramids-lazy#147; upstream apache/arrow#44696).
+
+    Both call sites from the reported traceback are exercised: `LocalFileSystem()` on its own, which
+    `pyarrow.dataset.dataset` reaches via `pyarrow/fs.py:121`, and a real Parquet round-trip, which
+    is the `pyarrow/fs.py:160` path `GeoDataFrame.to_parquet` takes.
+
+    Raises:
+        SystemExit: With pyarrow installed, if constructing `LocalFileSystem` or round-tripping a
+            local Parquet file fails -- the #147 regression.
+    """
+    try:
+        import pyarrow  # noqa: PLC0415 - optional; only the conda verify legs install it
+        import pyarrow.fs  # noqa: PLC0415 - where the shared-registry collision surfaces
+        import pyarrow.parquet  # noqa: PLC0415 - the write path GeoDataFrame.to_parquet uses
+    except ModuleNotFoundError:
+        print("  pyarrow local files : skipped (pyarrow not installed)")
+        return
+
+    try:
+        pyarrow.fs.LocalFileSystem()
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "probe.parquet"
+            pyarrow.parquet.write_table(pyarrow.table({"n": [1, 2, 3]}), target)
+            rows = pyarrow.parquet.read_table(target).num_rows
+    except Exception as exc:
+        raise SystemExit(
+            "pyarrow cannot open a local file after the driver loaded -- the bundled Arrow and "
+            "pyarrow's own are sharing Arrow's weak FileSystemFactoryRegistry symbol "
+            f"(serapeum-org/pyramids-lazy#147): {type(exc).__name__}: {exc}"
+        ) from exc
+    print(f"  pyarrow local files : OK ({rows} rows round-tripped through pyarrow)")
+
+
 #: Body of the subprocess assertion 6 runs: import pyramids (NEVER pyramids_lazy), register the driver
 #: from GDAL_DRIVER_PATH, and round-trip a tiny Parquet through it. `%`-formatting and double quotes keep
 #: it free of f-strings / braces so it survives being passed to ``python -c``.
@@ -867,7 +922,7 @@ def main(argv: list[str]) -> int:
             -- both before any assertion runs. Otherwise the diagnosis raised by whichever
             assertion failed first: discovery, then :func:`check_link`, then
             :func:`check_core_only_load`, then :func:`check_driver`, then
-            :func:`check_pyarrow_coexists`.
+            :func:`check_pyarrow_coexists`, then :func:`check_pyarrow_local_files`.
     """
     parser = argparse.ArgumentParser(description=_SUMMARY)
     parser.add_argument(
@@ -887,6 +942,8 @@ def main(argv: list[str]) -> int:
     check_driver(plugins, args.via_entry_point)
     print("--- pyarrow coexistence ---")
     check_pyarrow_coexists()
+    print("--- pyarrow local files ---")
+    check_pyarrow_local_files()
     print(f"\nALL CHECKS PASSED ({resolution})")
     return 0
 
