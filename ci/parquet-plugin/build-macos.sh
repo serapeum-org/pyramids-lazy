@@ -5,9 +5,10 @@
 # ports the same five steps to macOS (clang, .dylib). Unlike build.sh it vendors NO Arrow library:
 # Arrow is linked statically into the module and every symbol but the driver entry point is hidden,
 # so the two Arrow copies cannot share Arrow's weak filesystem-factory registry (#147).
-# Known differences from Linux already accounted for: auditwheel->delocate (run by
-# cibuildwheel's repair, not here), cpl_config.h from conda's osx-64/osx-arm64 libgdal-core, and
-# the soname is an install_name, not a DT_SONAME hash.
+# Known differences from Linux already accounted for: NEITHER auditwheel nor delocate runs in this
+# pipeline -- cibw-repair-macos.sh only places the wheel, as cibw-retag.sh does on Linux -- plus
+# cpl_config.h comes from conda's osx-64/osx-arm64 libgdal-core, and the soname is an install_name,
+# not a DT_SONAME hash.
 #
 # Reads the same env as build.sh: CORE_VERSION, PLAT (a macosx_* tag), PYTAG, OUTPUT, plus
 # ARROW_VERSION. Stages the plugin into src/pyramids_lazy/gdalplugins/ for the wheel build.
@@ -211,7 +212,10 @@ done
 # `case` rather than piped into `grep -q`, for the reason build.sh:413-418 records about the same
 # construct: grep exits on its first match, SIGPIPEs the writer, and under `pipefail` the pipeline
 # reports failure -- so a match can read as no match. nm's output is one line here, which makes the
-# pipe correct by accident rather than by construction. One capture is also one nm call, not two.
+# pipe correct by accident rather than by construction. The driver is deliberately also the loop's
+# first element above, so its table is read twice: that keeps the gate naming the driver explicitly
+# even if neither glob matches, which is worth one more nm of one object in a build that compiles
+# Arrow from source.
 driver_exports="$(nm -gU "$PKG_PLUGINS/$PLUGIN_NAME")" \
     || die "nm could not read the staged driver's symbol table"
 case "$driver_exports" in
@@ -224,8 +228,9 @@ echo "  exports             : _RegisterOGRParquet present, no FileSystemFactoryR
 # GDAL symbols from that host at load time and the driver carries no libgdal load command. This
 # is what lets ONE binary load in both layouts; the old approach rewrote the dependency to
 # @loader_path/../../<core dylib dir>/libgdal, a hop into pyramids-core's private .dylibs that
-# exists only in a pip platform wheel and fails in any conda/pixi core (#97). delocate leaves the
-# (absent) libgdal alone via --exclude libgdal / --ignore-missing-dependencies at repair time.
+# exists only in a pip platform wheel and fails in any conda/pixi core (#97). Nothing re-vendors the
+# wheel afterwards, so there is no repair-time flag involved: the contract is the link, and the gate
+# below is what enforces it.
 #
 # Ground-truth gate: the staged driver must show no libgdal load command. If one survived the
 # link, dynamic_lookup did not keep the library off the MODULE's load commands and the step-4
