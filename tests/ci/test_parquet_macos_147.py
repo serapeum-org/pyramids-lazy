@@ -205,3 +205,22 @@ class TestCheckPyarrowLocalFiles:
         assert "check_pyarrow_local_files()" in body, (
             "main must run assertion 7, not merely define it"
         )
+
+    def test_the_assertion_runs_after_the_driver_loaded(self) -> None:
+        """`main` probes local files only once `check_driver` has made the driver's Arrow resident.
+
+        Test scenario:
+            #147 needs TWO Arrow copies in one process to reproduce -- pyarrow's own and the one
+            `check_driver` pulls in by registering the plugin. Called before it, the probe would open
+            a file with only pyarrow loaded, pass on every leg, and leave the bug unguarded: the same
+            silent-green outcome `test_main_runs_the_assertion` rules out for a missing call. Where
+            the call sits is therefore part of the assertion, not a detail of `main`'s layout.
+        """
+        body = inspect.getsource(verify.main)
+        driver = body.index("check_driver(")
+        local_files = body.index("check_pyarrow_local_files()")
+
+        assert driver < local_files, (
+            "main must call check_pyarrow_local_files() after check_driver(), or the probe runs "
+            "before the driver's Arrow is resident and cannot see #147"
+        )
