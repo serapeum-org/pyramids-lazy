@@ -1997,6 +1997,39 @@ class TestBundledArrowPrivateNames:
             f"(build.sh:413-418), but nm is piped into grep: {piped}"
         )
 
+    def test_macos_prefetches_boost_with_retry_and_falls_back_quietly(self):
+        """build-macos.sh pre-fetches Arrow's bundled Boost with curl_retry, and never dies doing it.
+
+        Test scenario:
+            Arrow resolves bundled Boost from a single github.com release asset with no mirror and
+            no retry, so one dropped connection fails the whole macOS build -- it did on
+            `macos arm64` in run 52538789819. The script pre-fetches it through the same
+            `curl_retry` loop the Arrow and GDAL sources use, verifies the sha256 Arrow publishes
+            beside the version, and passes the local file via `ARROW_BOOST_URL`. Every failure path
+            must fall through to Arrow's own download rather than abort, which is why both
+            `versions.txt` reads carry `|| true`: under `set -euo pipefail` a failing command
+            substitution exits the script.
+        """
+        text = self._text("build-macos.sh")
+        assert "ARROW_BOOST_URL" in text, (
+            "Arrow's documented override is how the local file is used"
+        )
+        assert "curl_retry -o \"$boost_tar\"" in text, (
+            "the pre-fetch must go through the retry loop, not a bare curl"
+        )
+        assert (
+            "ARROW_BOOST_BUILD_SHA256_CHECKSUM" in text and "shasum -a 256 -c -" in text
+        ), "the downloaded tarball must be checked against the sha256 Arrow publishes"
+        block = text.split("boost_versions=")[1].split("mkdir -p \"$ARROW_SRC/build\"")[
+            0
+        ]
+        assert "die " not in block, (
+            "a failed pre-fetch must leave Arrow to download as before, never abort the build"
+        )
+        assert block.count("|| true") == 2, (
+            "both versions.txt reads need `|| true`, or a moved file aborts under `set -e`"
+        )
+
     def test_linux_renames_arrow_sos_to_private_sonames(self):
         """build.sh renames each staged Arrow .so to a libpyramids_lazy_ soname and rewrites DT_NEEDED.
 

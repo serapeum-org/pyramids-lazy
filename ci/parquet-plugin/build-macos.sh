@@ -117,6 +117,41 @@ curl_retry -o arrow.tar.gz \
 tar -xzf arrow.tar.gz
 ARROW_SRC="$WORK/apache-arrow-${ARROW_VERSION}/cpp"
 ARROW_PREFIX="$WORK/arrow-prefix"
+# Arrow fetches bundled Boost from ONE github.com release asset with no mirror and no retry:
+# ThirdpartyToolchain.cmake:611 sets BOOST_SOURCE_URL to a single URL, where brotli and friends get
+# a THIRDPARTY_MIRROR_URL fallback as well. One dropped connection there fails the whole build --
+# it did on `macos arm64` in run 52538789819, "Closing connection 0" mid-GET, after the job had
+# already waited an hour for a runner. Pre-fetch it with curl_retry (the loop the Arrow and GDAL
+# sources already use, #67), check the sha256 Arrow itself publishes next to the version, and hand
+# the local file to Arrow through its documented ARROW_BOOST_URL override (:608-609).
+#
+# Best-effort BY DESIGN: on any failure here ARROW_BOOST_URL stays unset and Arrow downloads
+# exactly as it does today, so this can remove a failure mode but never add one. Both values are
+# read from the Arrow tarball just extracted, so they cannot drift from the Arrow being built.
+# The `|| true` on both reads is load-bearing: under `set -euo pipefail` a failing command
+# substitution aborts the script, so without it a moved versions.txt would hard-fail the build
+# instead of falling through -- the opposite of best-effort. Verified: exit 2 without, 0 with.
+boost_versions="$ARROW_SRC/thirdparty/versions.txt"
+boost_ver="$(sed -n 's/^ARROW_BOOST_BUILD_VERSION=//p' "$boost_versions" 2>/dev/null | head -1 || true)"
+boost_sha="$(sed -n 's/^ARROW_BOOST_BUILD_SHA256_CHECKSUM=//p' "$boost_versions" 2>/dev/null | head -1 || true)"
+if [ -n "$boost_ver" ] && [ -n "$boost_sha" ]; then
+    boost_tar="$WORK/boost-${boost_ver}-cmake.tar.gz"
+    if curl_retry -o "$boost_tar" \
+        "https://github.com/boostorg/boost/releases/download/boost-${boost_ver}/boost-${boost_ver}-cmake.tar.gz"
+    then
+        if printf '%s  %s\n' "$boost_sha" "$boost_tar" | shasum -a 256 -c - > /dev/null 2>&1; then
+            export ARROW_BOOST_URL="$boost_tar"
+            echo "  pre-fetched boost $boost_ver, sha256 verified; Arrow will use the local copy"
+        else
+            rm -f "$boost_tar"
+            echo "  boost sha256 mismatch; leaving Arrow to fetch it itself" >&2
+        fi
+    else
+        echo "  boost pre-fetch failed; leaving Arrow to fetch it itself" >&2
+    fi
+else
+    echo "  no boost version/sha256 in $boost_versions; leaving Arrow to fetch it itself" >&2
+fi
 mkdir -p "$ARROW_SRC/build" && cd "$ARROW_SRC/build"
 cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$ARROW_PREFIX" \
     -DARROW_DEPENDENCY_SOURCE=BUNDLED -DARROW_BUILD_SHARED=OFF -DARROW_BUILD_STATIC=ON \
