@@ -1,3 +1,9 @@
+## 0.7.6 (2026-12-30)
+
+### Fix
+
+- **parquet-plugin**: link Arrow statically into the macOS driver (#148)
+
 ## 0.7.5 (2026-12-28)
 
 ### Fix
