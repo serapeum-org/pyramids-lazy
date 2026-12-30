@@ -56,7 +56,8 @@ on:
       #   order there is load-bearing too, so both files are tracked. Break either and the wheel
       #   installs and then fails to load the driver; `verify windows AMD64` is the only check
       #   that catches it, and it is one of the legs that went red on main in run 44936415149.
-      #   Linux and macOS bake the directory into the plugin via rpath, so they would not notice.
+      #   Linux bakes the directory into the plugin via rpath and macOS has no bundled Arrow to
+      #   find at all (it is linked in statically, #147), so neither would notice.
       #
       # Cost, measured rather than assumed: 19 of the 40 commits before this change touched
       # pyproject.toml and 7 touched __init__.py, so roughly half of human PRs now pay a 15-job
@@ -514,13 +515,15 @@ jobs:
           micromamba create -y -n verify -c conda-forge python=3.12 "pyramids>=0.90.0" geopandas
           micromamba activate verify
           pip install "$(ls wheelhouse/*.whl)" --no-deps --only-binary=:all:
-          # PyPI pyarrow (not conda-forge's), pinned to the plugin's Arrow MAJOR: #137 is hit with the
-          # PyPI wheel, whose self-vendored libarrow.<major>00.dylib shares an @rpath install name with
-          # the bundled driver's. That name carries the Arrow major, so the oracle only sees a clash when
-          # pyarrow's major matches the plugin's -- an unpinned pyarrow drifts to the newest major and the
-          # check goes blind (serapeum-org/pyramids-lazy#140). Read ARROW_VERSION from build-macos.sh so
-          # the two cannot drift; verify.py's assertion 5 then checks `import pyarrow` after the driver
-          # loads -- the regression oracle for the macOS name clash.
+          # PyPI pyarrow (not conda-forge's), pinned to the plugin's Arrow MAJOR. The macOS wheel no
+          # longer carries an Arrow dylib -- it is linked into the driver statically (#147) -- so the
+          # install-name clash #137 described cannot happen here any more and assertion 5 has nothing
+          # macOS-specific left to catch. The pin stays for parity with the Linux leg, where the
+          # soname clash IS still real, and to keep this leg's pyarrow deterministic; it neither
+          # helps nor blinds assertion 7, whose colliding symbol
+          # (__ZZN5arrow2fs25FileSystemFactoryRegistry11GetInstanceEvE8registry) carries no version.
+          # Assertion 7 is what this leg now proves on macOS: pyarrow can still OPEN a local file
+          # once the driver is loaded.
           # Read the plugin's Arrow version from the build script (match the :-default; no shell
           # expansion, so no SC2016) and pin pyarrow to its major -- serapeum-org/pyramids-lazy#140.
           arrow="$(sed -n 's/^ARROW_VERSION=.*:-\([0-9.]*\)}.*/\1/p' ci/parquet-plugin/build-macos.sh)"

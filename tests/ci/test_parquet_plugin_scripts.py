@@ -1914,9 +1914,13 @@ class TestBundledArrowPrivateNames:
     """The bundled Arrow libraries must not keep pyarrow's own install name / soname (#137).
 
     pyarrow and the driver both ship `libarrow.2600` (and `libparquet`, `libarrow_acero`, ...); whichever
-    loads first wins, so GDAL's resident copy breaks a later `import pyarrow`. The build gives them private
-    `libpyramids_lazy_` names, as #126 did on Windows. The rename runs only in a full Bundle PyPI Wheels
-    build, so it is pinned here as static assertions on the build scripts.
+    loads first wins, so GDAL's resident copy breaks a later `import pyarrow`. On Linux and Windows the
+    build gives them private `libpyramids_lazy_` / mangled names (#126, #138). macOS went further and
+    ships NO bundled Arrow library at all: renaming could not stop the two copies sharing Arrow's weak
+    `FileSystemFactoryRegistry` symbol, which dyld coalesces by symbol name whatever the file is called,
+    so Arrow is linked statically into the module and every symbol but the driver entry point is hidden
+    (#147). Both shapes run only in a full Bundle PyPI Wheels build, so they are pinned here as static
+    assertions on the build scripts.
     """
 
     @staticmethod
@@ -1924,37 +1928,107 @@ class TestBundledArrowPrivateNames:
         """Return a build script's source text."""
         return (CI_DIR / script).read_text(encoding="utf-8")
 
-    def test_macos_renames_arrow_dylibs_to_private_names(self):
-        """build-macos.sh copies each real Arrow dylib under a libpyramids_lazy_ name and rewrites ids.
+    def test_macos_links_arrow_statically_and_ships_no_arrow_dylib(self):
+        """build-macos.sh builds Arrow static and no longer vendors or renames any Arrow dylib.
 
         Test scenario:
-            The plain same-name `cp -a` is gone; the script reads each install name with `otool -D`,
-            copies to `libpyramids_lazy_<name>`, sets `-id @rpath/libpyramids_lazy_...`, and rewrites
-            references with `-change`.
+            A SHARED bundled libarrow exports Arrow's weak `FileSystemFactoryRegistry` symbol, which
+            dyld coalesces with pyarrow's own copy process-wide -- the private `libpyramids_lazy_`
+            name cannot prevent that (#147). Pin the static build, the static link, and the absence
+            of the dylib-vendoring machinery the rename needed.
         """
         text = self._text("build-macos.sh")
-        assert 'cp -a "${arrow_libs[@]}" "$PKG_PLUGINS/"' not in text, (
-            "the plain same-name copy must be replaced by the private-name rename"
+        assert "-DARROW_BUILD_SHARED=OFF -DARROW_BUILD_STATIC=ON" in text, (
+            "Arrow must be built static so its registry symbol is not in a shipped dylib"
         )
-        assert "libpyramids_lazy_" in text, "the bundled dylibs must get private names"
-        assert "otool -D" in text, "the old install name is read with otool -D"
-        assert 'install_name_tool -id "@rpath/$new"' in text, (
-            "each copy's install id is rewritten"
+        assert "-DARROW_BUILD_SHARED=ON" not in text, (
+            "a shared bundled Arrow puts the weak registry symbol back (#147)"
         )
-        assert "-change" in text, "inter-library + plugin references are rewritten"
+        assert "-DARROW_USE_STATIC_LIBRARIES=ON" in text, (
+            "GDAL's driver links Arrow::arrow_static only when this option is on"
+        )
+        assert 'install_name_tool -id "@rpath/$new"' not in text, (
+            "there is no bundled dylib left to re-id"
+        )
+        assert "shared_arrow=(" in text and "Arrow built shared libraries" in text, (
+            "the build must fail if Arrow produced dylibs despite the flags, rather than ship them"
+        )
 
-    def test_macos_rpath_and_resign_loops_match_the_private_names(self):
-        """The @loader_path-rpath and re-sign loops glob libpyramids_lazy_*.dylib, not libarrow*.
+    def test_macos_exports_only_the_driver_entry_point_and_gates_both_halves(self):
+        """The module exports only `_RegisterOGRParquet`, and nm gates prove it in the build.
 
         Test scenario:
-            After renaming, the original `libarrow*`/`libparquet*` destination globs would miss every
-            vendored file, leaving them unsigned (arm64 dyld refuses that) and without an rpath. Pin the
-            new glob and the absence of the old destination globs.
+            Hiding every other symbol is what keeps the statically linked Arrow registry out of the
+            export trie, where dyld can no longer coalesce it (#147). The export list could also
+            silently hide the entry point GDAL needs, so the build asserts both directions from the
+            staged driver's own symbol table.
         """
         text = self._text("build-macos.sh")
-        assert '"$PKG_PLUGINS"/libpyramids_lazy_*.dylib' in text
-        assert '"$PKG_PLUGINS"/libarrow*.dylib' not in text
-        assert '"$PKG_PLUGINS"/libparquet*.dylib' not in text
+        assert "-Wl,-exported_symbol,_RegisterOGRParquet" in text, (
+            "every symbol but the driver entry point must be private-extern"
+        )
+        assert "nm -gU" in text, "the gates read the staged driver's exported symbols"
+        # Match text that exists ONLY inside the gate. A bare "FileSystemFactoryRegistry" is also
+        # in the step-4 comment and the success echo, so the whole gate could be deleted with this
+        # test green.
+        assert "staged-exports.txt" in text, (
+            "the registry gate must capture the symbol table it greps"
+        )
+        assert "exports Arrow's FileSystemFactoryRegistry" in text, (
+            "the build must fail if a staged object still exports the registry symbol (#147)"
+        )
+        assert '"$PKG_PLUGINS"/*.dylib' in text, (
+            "the gate must cover every staged object: on 0.7.4/0.7.5 the symbol came from the "
+            "bundled dylib, not from the module"
+        )
+        assert "*_RegisterOGRParquet*)" in text, (
+            "the build must fail if the export list hid the entry point GDAL registers"
+        )
+        # Checked as a construct, not as a literal string anywhere in the file: a bare
+        # `"| grep -q" not in text` is tripped by any comment that mentions the pipeline, and misses
+        # `grep --quiet` / `grep -qm1`. Pin what matters -- no nm read is piped into a grep at all.
+        piped = [
+            line.strip()
+            for line in text.splitlines()
+            if "nm -gU" in line and "| grep" in line
+        ]
+        assert not piped, (
+            "a match must not be able to read as no match under pipefail "
+            f"(build.sh:413-418), but nm is piped into grep: {piped}"
+        )
+
+    def test_macos_prefetches_boost_with_retry_and_falls_back_quietly(self):
+        """build-macos.sh pre-fetches Arrow's bundled Boost with curl_retry, and never dies doing it.
+
+        Test scenario:
+            Arrow resolves bundled Boost from a single github.com release asset with no mirror and
+            no retry, so one dropped connection fails the whole macOS build -- it did on
+            `macos arm64` in run 52538789819. The script pre-fetches it through the same
+            `curl_retry` loop the Arrow and GDAL sources use, verifies the sha256 Arrow publishes
+            beside the version, and passes the local file via `ARROW_BOOST_URL`. Every failure path
+            must fall through to Arrow's own download rather than abort, which is why both
+            `versions.txt` reads carry `|| true`: under `set -euo pipefail` a failing command
+            substitution exits the script.
+        """
+        text = self._text("build-macos.sh")
+        assert "ARROW_BOOST_URL" in text, (
+            "Arrow's documented override is how the local file is used"
+        )
+        assert "curl_retry -o \"$boost_tar\"" in text, (
+            "the pre-fetch must go through the retry loop, not a bare curl"
+        )
+        assert (
+            "ARROW_BOOST_BUILD_SHA256_CHECKSUM" in text and "shasum -a 256 -c -" in text
+        ), "the downloaded tarball must be checked against the sha256 Arrow publishes"
+        block = text.split("boost_versions=")[1].split("mkdir -p \"$ARROW_SRC/build\"")[
+            0
+        ]
+        assert "die " not in block, (
+            "a failed pre-fetch must leave Arrow to download as before, never abort the build"
+        )
+        assert block.count("|| true") == 2, (
+            "both versions.txt reads need `|| true`, or a moved file aborts under `set -e`"
+        )
 
     def test_linux_renames_arrow_sos_to_private_sonames(self):
         """build.sh renames each staged Arrow .so to a libpyramids_lazy_ soname and rewrites DT_NEEDED.
@@ -1979,11 +2053,13 @@ class TestBundledArrowPrivateNames:
         """The macOS and Linux conda legs pin pyarrow to the plugin's Arrow MAJOR, read from the build.
 
         Test scenario:
-            check_pyarrow_coexists only sees the #137 clash when pyarrow's Arrow library name matches
-            the bundled driver's -- and on macOS/Linux that name carries the Arrow major
+            On Linux, `check_pyarrow_coexists` only sees the #137 clash when pyarrow's Arrow library
+            name matches the bundled driver's, and that soname carries the Arrow major
             (libarrow.2600 vs libarrow.2700). An unpinned pyarrow drifts past the plugin's Arrow (26)
-            to the newest major (27), so the oracle goes blind (#140). Each leg must read ARROW_VERSION
-            from its own build script and pin `pyarrow==<major>.*`, so the two cannot drift.
+            to the newest major (27), so the oracle goes blind (#140). macOS links Arrow in statically
+            (#147) and so has no such name to match, but keeps the pin for parity and determinism.
+            Each leg must read ARROW_VERSION from its own build script and pin `pyarrow==<major>.*`,
+            so the two cannot drift.
         """
         workflow = (
             CI_DIR.parents[1] / ".github" / "workflows" / "bundle-pypi-wheels.yml"

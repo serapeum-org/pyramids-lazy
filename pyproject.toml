@@ -194,12 +194,12 @@ repair-wheel-command = [
 
 
 [tool.cibuildwheel.macos]
-# build-macos.sh compiles ogr_Parquet.so + a minimal Arrow against the libgdal in core's macOS
-# wheel and SELF-VENDORS the Arrow dylibs beside the plugin (@loader_path rpath), the Mach-O
-# analogue of build.sh's $ORIGIN staging; core's libgdal stays external (loaded from the installed
-# pyramids-core). So repair does NOT run delocate -- like the Linux retag, it just places the
-# wheel: delocate would re-vendor the already-staged Arrow dylibs with a wheel-archive-relative
-# path that misses once installed, and setup.py already forces the macosx_11_0_<arch> tag.
+# build-macos.sh compiles ogr_Parquet.so against the libgdal in core's macOS wheel and links a
+# minimal Arrow into it STATICALLY, exporting only the driver entry point, so the two Arrow copies
+# cannot share Arrow's weak filesystem-factory registry (#147); core's libgdal stays external
+# (loaded from the installed pyramids-core). The wheel therefore carries no bundled dependency to
+# vendor, so repair does NOT run delocate -- like the Linux retag, it just places the wheel, and
+# setup.py already forces the macosx_11_0_<arch> tag.
 before-all = ["bash ci/parquet-plugin/build-macos.sh"]
 repair-wheel-command = [
     "bash ci/parquet-plugin/cibw-repair-macos.sh {wheel} {dest_dir} {delocate_archs}",
