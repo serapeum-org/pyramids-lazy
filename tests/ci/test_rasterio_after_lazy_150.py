@@ -118,7 +118,9 @@ class TestCheckRasterioAfterLazy:
 
         Test scenario:
             The import order inside the child is the whole point of the check: `rasterio` loaded
-            first is the known workaround and would pass against the unfixed package too. The
+            first is the known workaround and would pass against the unfixed package too. The child
+            must also call `rasterio.shutil.copy`, because `import rasterio` does not load that
+            compiled module, and a check without it passed while the call crashed. The
             northing differs from the issue's literal in its last two digits and must still pass.
         """
         _on_linux(monkeypatch, rasterio_installed=True)
@@ -129,6 +131,7 @@ class TestCheckRasterioAfterLazy:
         executable, flag, script = commands[0]
         assert (executable, flag) == (sys.executable, "-c")
         assert script.index("import pyramids_lazy") < script.index("import rasterio")
+        assert "rasterio.shutil.copy(opened, target" in script
         assert "OK (exit 0" in capsys.readouterr().out
 
     @pytest.mark.parametrize(

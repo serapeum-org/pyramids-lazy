@@ -929,12 +929,31 @@ def check_core_only_load(plugins: Path) -> None:
 
 
 #: Body of the subprocess assertion 8 runs: `rasterio` is first loaded AFTER `pyramids_lazy`, the order
-#: that used to corrupt the heap at exit, and one point is transformed so that rasterio's own PROJ is
-#: exercised as well. The last line it prints holds the two transformed coordinates.
+#: that used to corrupt the heap at exit. It copies a GeoTIFF with `rasterio.shutil`, a compiled module
+#: that `import rasterio` does not load, because such a module bound to core's GDAL crashes inside the
+#: call. Then it transforms one point with rasterio's own PROJ. The last line it prints holds the two
+#: transformed coordinates.
 _RASTERIO_AFTER_LAZY_SCRIPT = """\
+import pathlib
+import tempfile
 import pyramids_lazy  # noqa: F401 -- first: its import promotes core's libgdal on Linux
-import rasterio  # noqa: F401
+import numpy
+import rasterio
+import rasterio.shutil
 from rasterio.warp import transform
+with tempfile.TemporaryDirectory() as scratch:
+    source = str(pathlib.Path(scratch) / "source.tif")
+    target = str(pathlib.Path(scratch) / "target.tif")
+    grid = rasterio.Affine(1, 0, 0, 0, -1, 2)
+    profile = dict(driver="GTiff", width=2, height=2, count=1, dtype="uint8")
+    with rasterio.open(source, "w", crs="EPSG:4326", transform=grid, **profile) as new:
+        new.write(numpy.full((1, 2, 2), 7, "uint8"))
+    with rasterio.open(source) as opened:
+        rasterio.shutil.copy(opened, target, driver="GTiff")
+    with rasterio.open(target) as copied:
+        total = int(copied.read().sum())
+if total != 28:
+    raise SystemExit("rasterio.shutil.copy wrote pixels summing to %d, not 28" % total)
 xs, ys = transform("EPSG:4326", "EPSG:3857", [10], [50])
 print("%r %r" % (xs[0], ys[0]))
 """
@@ -979,8 +998,9 @@ def check_rasterio_after_lazy(require: bool = False) -> None:
     a GDAL stack of its own and is first loaded after that binds to core's copies. For `rasterio`
     this ended every such process with a corrupted heap at exit (`corrupted size vs. prev_size`, or a
     segmentation fault), after it had printed correct results (serapeum-org/pyramids-lazy#150).
-    `pyramids_lazy` now imports `rasterio` itself just before promoting; this is that fix's regression
-    oracle.
+    `pyramids_lazy` now imports `rasterio` and its compiled modules itself just before promoting; this
+    is that fix's regression oracle. The program also copies an open dataset with `rasterio.shutil`:
+    `import rasterio` leaves that module out, and one bound to core's GDAL crashes inside the call.
 
     The program runs in a fresh interpreter, because the failure is in how the process ends and
     because this process has a load order of its own. It runs before :func:`check_driver`, which may
@@ -994,8 +1014,8 @@ def check_rasterio_after_lazy(require: bool = False) -> None:
 
     Raises:
         SystemExit: On Linux, if `require` is set and `rasterio` is not installed; if the child
-            does not exit with code 0 -- the #150 regression; or if it exits cleanly but does not
-            print the transformed point.
+            does not exit with code 0 -- the #150 regression, or a copy with the wrong pixels; or if
+            it exits cleanly but does not print the transformed point.
     """
     if not sys.platform.startswith("linux"):
         print("  rasterio after lazy : n/a (not Linux)")
