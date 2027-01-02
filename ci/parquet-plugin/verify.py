@@ -952,6 +952,16 @@ def _exit_description(returncode: int) -> str:
 
     Returns:
         str: `"killed by SIGSEGV"` style text for a signal, `"exit code N"` otherwise.
+
+    Examples:
+        - A signal is named, and an ordinary exit code is given as it is:
+            ```python
+            >>> _exit_description(-11)
+            'killed by SIGSEGV'
+            >>> _exit_description(1)
+            'exit code 1'
+
+            ```
     """
     if returncode < 0:
         try:
