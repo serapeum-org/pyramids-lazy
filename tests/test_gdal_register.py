@@ -8,11 +8,19 @@ the resident libgdal is promoted `RTLD_GLOBAL`. :func:`promote_and_register` cal
 plugin directory that core's #1810 containment dropped from `GDAL_DRIVER_PATH` and re-runs
 `AllRegister`. The real promotion is Linux-only, so these tests drive the orchestration with the
 primitive and GDAL mocked, and therefore run on every OS.
+
+The promotion also has an order to keep (serapeum-org/pyramids-lazy#150): `rasterio` bundles its own
+GDAL stack, and loaded after the promotion it binds to core's copies and the interpreter dies at
+exit. So `rasterio` is imported, when installed, just before promoting. The crash itself needs the
+native Linux wheel and the real `rasterio`; `ci/parquet-plugin/verify.py` reproduces it in a
+subprocess. Here a stand-in `rasterio` module pins the order and the failure handling.
 """
 
 from __future__ import annotations
 
+import logging
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -224,3 +232,149 @@ def test_a_source_install_without_a_plugin_dir_does_not_even_promote(
 
     assert promote_calls["n"] == 0
     assert calls["all_register"] == 0
+
+
+@pytest.fixture
+def _stand_in_rasterio(monkeypatch, tmp_path: Path):
+    """Yield a writer that makes `import rasterio` run a given module body.
+
+    The real `rasterio` is taken out of `sys.modules` for the test and put back afterwards, so the
+    stand-in never leaks into another test.
+
+    Returns:
+        Callable[[str], None]: Takes the source of the stand-in `rasterio` module.
+    """
+    saved = sys.modules.pop("rasterio", None)
+    site = tmp_path / "site"
+    site.mkdir()
+
+    def _write(body: str) -> None:
+        (site / "rasterio.py").write_text(body, encoding="utf-8")
+        monkeypatch.syspath_prepend(str(site))
+
+    yield _write
+    sys.modules.pop("rasterio", None)
+    if saved is not None:
+        sys.modules["rasterio"] = saved
+
+
+def _promotion_that_records_rasterio(seen: dict[str, object]):
+    """Return a fake `promote_gdal_symbols` that notes whether `rasterio` was loaded when it ran."""
+
+    def _promote() -> bool:
+        seen["rasterio_loaded"] = "rasterio" in sys.modules
+        return True
+
+    return _promote
+
+
+def test_rasterio_is_loaded_before_the_promotion_on_linux(
+    monkeypatch, _patched_lazy_support, _stand_in_rasterio, tmp_path: Path
+):
+    """`rasterio` is already loaded at the moment libgdal is promoted (#150).
+
+    Test scenario:
+        CPython loads an extension with `RTLD_NOW`, so a `rasterio` loaded before the promotion is
+        bound to its own bundled GDAL stack for good. Loaded after it, all 1,915 symbols of its
+        `libproj` bind to core's copy and the interpreter dies at exit. The fake promotion records
+        whether `rasterio` is in `sys.modules` when it runs.
+    """
+    plugin_dir = tmp_path / "gdalplugins"
+    plugin_dir.mkdir()
+    seen: dict[str, object] = {}
+    _stand_in_rasterio("LOADED = True\n")
+    monkeypatch.setattr(gdal_register.sys, "platform", "linux")
+    monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
+    _patched_lazy_support(_promotion_that_records_rasterio(seen))
+    calls = _recorded_gdal(monkeypatch)
+
+    gdal_register.promote_and_register()
+
+    assert seen["rasterio_loaded"] is True
+    assert calls["all_register"] == 1
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_rasterio_is_not_loaded_where_nothing_is_promoted(
+    monkeypatch,
+    _patched_lazy_support,
+    _stand_in_rasterio,
+    tmp_path: Path,
+    platform: str,
+):
+    """Off Linux the promotion is a no-op, so `import pyramids_lazy` must not pay for `rasterio`."""
+    plugin_dir = tmp_path / "gdalplugins"
+    plugin_dir.mkdir()
+    _stand_in_rasterio("LOADED = True\n")
+    monkeypatch.setattr(gdal_register.sys, "platform", platform)
+    monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
+    _patched_lazy_support(lambda: False)
+    _recorded_gdal(monkeypatch)
+
+    gdal_register.promote_and_register()
+
+    assert "rasterio" not in sys.modules
+
+
+def test_a_source_install_does_not_load_rasterio(
+    monkeypatch, _patched_lazy_support, _stand_in_rasterio, tmp_path: Path
+):
+    """No bundled plugin means no promotion, so there is no order to keep and nothing is loaded."""
+    _stand_in_rasterio("LOADED = True\n")
+    monkeypatch.setattr(gdal_register.sys, "platform", "linux")
+    monkeypatch.setattr(
+        gdal_register, "bundled_plugin_dir", lambda: tmp_path / "absent"
+    )
+    _patched_lazy_support(lambda: True)
+    _recorded_gdal(monkeypatch)
+
+    gdal_register.promote_and_register()
+
+    assert "rasterio" not in sys.modules
+
+
+def test_a_missing_rasterio_does_not_stop_the_promotion(
+    monkeypatch, _patched_lazy_support, tmp_path: Path
+):
+    """Without `rasterio` installed the driver registers exactly as before."""
+    plugin_dir = tmp_path / "gdalplugins"
+    plugin_dir.mkdir()
+    # `None` in `sys.modules` makes `import rasterio` raise ModuleNotFoundError, installed or not.
+    monkeypatch.setitem(sys.modules, "rasterio", None)
+    monkeypatch.setattr(gdal_register.sys, "platform", "linux")
+    monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
+    _patched_lazy_support(lambda: True)
+    monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
+    calls = _recorded_gdal(monkeypatch)
+
+    gdal_register.promote_and_register()
+
+    assert calls["all_register"] == 1
+    assert calls["set"] == str(plugin_dir)
+
+
+def test_a_rasterio_that_cannot_be_imported_costs_nothing_else(
+    monkeypatch, caplog, _patched_lazy_support, _stand_in_rasterio, tmp_path: Path
+):
+    """A broken `rasterio` install is logged and ignored, so `import pyramids_lazy` still succeeds.
+
+    Test scenario:
+        A Cython extension built against another numpy ABI raises `ValueError` on import, not
+        `ImportError`. That failure belongs to the user's own `import rasterio`; it must not reach
+        a program that only imports `pyramids_lazy`. The promotion and the registration still run.
+    """
+    plugin_dir = tmp_path / "gdalplugins"
+    plugin_dir.mkdir()
+    _stand_in_rasterio(
+        'raise ValueError("numpy.dtype size changed, may indicate binary incompatibility")\n'
+    )
+    monkeypatch.setattr(gdal_register.sys, "platform", "linux")
+    monkeypatch.setattr(gdal_register, "bundled_plugin_dir", lambda: plugin_dir)
+    _patched_lazy_support(lambda: True)
+    calls = _recorded_gdal(monkeypatch)
+    caplog.set_level(logging.DEBUG, logger=gdal_register.logger.name)
+
+    gdal_register.promote_and_register()
+
+    assert calls["all_register"] == 1
+    assert "numpy.dtype size changed" in caplog.text
