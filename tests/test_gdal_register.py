@@ -392,9 +392,10 @@ def test_missing_packages_do_not_stop_the_promotion(
     monkeypatch, _patched_lazy_support, _stand_ins, tmp_path: Path
 ):
     """With none of the packages installed the driver registers exactly as before."""
-    # `None` in `sys.modules` makes the import raise ModuleNotFoundError, installed or not.
+    # `None` in `sys.modules` makes the import raise ModuleNotFoundError, installed or not. Set directly:
+    # `_stand_ins` cleans it up, and `monkeypatch` would delete the real package that it puts back.
     for package in LOADED_FIRST:
-        monkeypatch.setitem(sys.modules, package, None)
+        sys.modules[package] = None
     plugin_dir = tmp_path / "gdalplugins"
 
     _, calls = _loaded_at_promotion(monkeypatch, _patched_lazy_support, plugin_dir)
