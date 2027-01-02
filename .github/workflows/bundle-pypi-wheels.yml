@@ -60,9 +60,9 @@ on:
       #   find at all (it is linked in statically, #147), so neither would notice.
       # - src/pyramids_lazy/_bootstrap/gdal_register.py, the Linux counterpart: it promotes core's
       #   libgdal and re-registers the driver, and it decides what is loaded before that promotion.
-      #   Get the order wrong and a process that loads rasterio afterwards ends with a corrupted
-      #   heap (serapeum-org/pyramids-lazy#150); the `verify rocky9` legs are the only check that
-      #   runs that program against the built wheel.
+      #   Get the order wrong and a process that loads rasterio, fiona or h5py afterwards crashes or
+      #   runs on the wrong library (serapeum-org/pyramids-lazy#150, #153, #154); the `verify rocky9`
+      #   legs are the only check that runs those programs against the built wheel.
       #
       # Cost, measured rather than assumed: 19 of the 40 commits before this change touched
       # pyproject.toml and 7 touched __init__.py, so roughly half of human PRs now pay a 15-job
@@ -384,13 +384,13 @@ jobs:
           set -euo pipefail
           dnf install -y python3.12 python3.12-pip >/dev/null
           python3.12 -m pip install "$(ls wheelhouse/*.whl)" --only-binary=:all:
-          # The PyPI rasterio wheel bundles a GDAL stack of its own. Loaded after pyramids_lazy it
-          # used to bind to core's copies and end the process with a corrupted heap; verify.py's
-          # assertion 8 runs that order in a subprocess (serapeum-org/pyramids-lazy#150).
-          # --require-rasterio turns a missing rasterio into a failure, so this leg cannot stop
-          # running the check unnoticed. verify-debian12 stays without rasterio on purpose.
-          python3.12 -m pip install rasterio --only-binary=:all:
-          python3.12 ci/parquet-plugin/verify.py --via-entry-point --require-rasterio
+          # The PyPI wheels of rasterio, fiona and h5py bundle libraries that core ships too. Loaded after
+          # pyramids_lazy they used to run on core's copies and crash, or warn; verify.py's assertion 8
+          # runs that order in a subprocess for each package named with --after-lazy
+          # (serapeum-org/pyramids-lazy#150, #153, #154). A named package that is not installed fails the
+          # leg. verify-debian12 stays without rasterio and fiona on purpose.
+          python3.12 -m pip install rasterio fiona --only-binary=:all:
+          python3.12 ci/parquet-plugin/verify.py --via-entry-point --after-lazy rasterio fiona h5py
 
   verify-rocky9-aarch64:
     name: verify rocky9 aarch64 (glibc)
@@ -414,13 +414,14 @@ jobs:
           set -euo pipefail
           dnf install -y python3.12 python3.12-pip >/dev/null
           python3.12 -m pip install "$(ls wheelhouse/*.whl)" --only-binary=:all:
-          # The PyPI rasterio wheel bundles a GDAL stack of its own. Loaded after pyramids_lazy it
-          # used to bind to core's copies and end the process with a corrupted heap; verify.py's
-          # assertion 8 runs that order in a subprocess (serapeum-org/pyramids-lazy#150).
-          # --require-rasterio turns a missing rasterio into a failure, so this leg cannot stop
-          # running the check unnoticed. verify-debian12 stays without rasterio on purpose.
+          # The PyPI wheels of rasterio, fiona and h5py bundle libraries that core ships too. Loaded after
+          # pyramids_lazy they used to run on core's copies and crash, or warn; verify.py's assertion 8
+          # runs that order in a subprocess for each package named with --after-lazy
+          # (serapeum-org/pyramids-lazy#150, #153, #154). A named package that is not installed fails the
+          # leg. verify-debian12 stays without rasterio and fiona on purpose.
+          # fiona has no aarch64 wheel on PyPI, so the x86_64 leg alone checks it.
           python3.12 -m pip install rasterio --only-binary=:all:
-          python3.12 ci/parquet-plugin/verify.py --via-entry-point --require-rasterio
+          python3.12 ci/parquet-plugin/verify.py --via-entry-point --after-lazy rasterio h5py
 
   verify-macos:
     name: verify macos ${{ matrix.arch }}
