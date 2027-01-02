@@ -17,8 +17,10 @@ serapeum-org/pyramids-lazy#100 (the Linux Parquet plugin loads only if core's `p
 publishes core's own libgdal, which it does from 0.91.0 on, serapeum-org/pyramids-core#1873), and
 serapeum-org/pyramids-lazy#144 (the streaming-analytics suite drives `_cube` and `_stacked_cube`, which
 core moved from `DatasetCollection` onto the `series` accessor in 0.92.0, serapeum-org/pyramids-core#2087).
-That last one is the only floor here that is a *hard* lower bound in both directions: the two helper
-placements are mutually exclusive, so the repointed tests cannot run against 0.91.0 at all. But the
+That last one is a *hard* lower bound in both directions -- the two helper placements are mutually
+exclusive, so the repointed tests cannot run against 0.91.0 at all -- and it is not alone in that: the
+0.91.0 `clip` floor is two-directional too, since the eager NetCDF cube accepts `clip` from 0.91.0 and
+refused it with `ValueError` before, which `tests/netcdf/lazy/test_lazy_cube_boundary.py` pins. But the
 invariant this guard enforces is the threadsafe + API minimum, not the latest version number.
 """
 
@@ -127,9 +129,9 @@ class TestCoreFloor:
             Lowering the floor back to `>=0.91.0` installs a core that still carries `_cube` and
             `_stacked_cube` on `DatasetCollection`, so the 13 tests in
             `tests/dataset/collection/test_lazy_analytics.py` that reach them through `dc.series`
-            raise `AttributeError`. Unlike the other floors here this one is exact in both
-            directions -- the two placements are mutually exclusive -- so a downgrade cannot be
-            papered over (serapeum-org/pyramids-lazy#144).
+            raise `AttributeError`. The two placements are mutually exclusive, so this bound is
+            exact in both directions and a downgrade cannot be papered over
+            (serapeum-org/pyramids-lazy#144).
         """
         runtime = _core_floor(_requirements()[0])
         assert runtime >= MIN_SERIES_HELPERS_CORE, (

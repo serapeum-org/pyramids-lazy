@@ -1,7 +1,10 @@
 """Lazy overview reads / to_zarr pyramid relocated from pyramids-core (#1590).
 
-A chunked read of an overview level and `to_zarr` with overview factors drive the pyramids-lazy
-backend, so these live here; the eager overview tests stay in pyramids-core.
+`to_zarr` with overview factors drives the pyramids-lazy backend, so these live here; the eager
+overview tests stay in pyramids-core. The chunked read of an overview level drove it too until
+pyramids-core 0.92.0, which refuses that read inside core -- `_require_reopenable_path` runs just
+ahead of the `require_backend_method("read_raster_array_lazy", ...)` call it guards -- so the backend
+is no longer reached. The test stays here beside the `to_zarr` cases it was relocated with.
 """
 
 from __future__ import annotations
