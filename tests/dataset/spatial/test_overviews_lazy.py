@@ -1,7 +1,10 @@
 """Lazy overview reads / to_zarr pyramid relocated from pyramids-core (#1590).
 
-A chunked read of an overview level and ``to_zarr`` with overview factors drive the pyramids-lazy
-backend, so these live here; the eager overview tests stay in pyramids-core.
+`to_zarr` with overview factors drives the pyramids-lazy backend, so these live here; the eager
+overview tests stay in pyramids-core. The chunked read of an overview level drove it too until
+pyramids-core 0.92.0, which refuses that read inside core -- `_require_reopenable_path` runs just
+ahead of the `require_backend_method("read_raster_array_lazy", ...)` call it guards -- so the backend
+is no longer reached. The test stays here beside the `to_zarr` cases it was relocated with.
 """
 
 from __future__ import annotations
@@ -127,17 +130,27 @@ class TestCreateOverviewsPathlessGuard:
 
 class TestGetOverviewDataset:
     def test_lazy_level_refuses_a_chunked_read(self, tmp_path):
-        """A chunked read of the lazy level never hands back full-resolution pixels."""
+        """A chunked read of the lazy level never hands back full-resolution pixels.
+
+        The refusal moved earlier in pyramids-core 0.92.0
+        (serapeum-org/pyramids-core#2014): an overview level is a view with no path of its own, and
+        a chunked read needs a reopenable one because it opens a second handle when the graph is
+        computed. Core now checks that at the `read_array` call and raises `ValueError`, naming the
+        `to_file()` workaround. Up to 0.91.0 the call returned a graph shaped `(32, 32)` and the
+        refusal surfaced only on `compute()`, as a bare GDAL `RuntimeError: No such file or
+        directory` -- the same outcome, diagnosed later and far less clearly.
+
+        Test scenario:
+            A 64x64 raster with `[2, 4]` overviews, whose level 0 is a 32x32 view with an empty
+            path. Asking for `chunks=16` on that view must raise at the call, because the graph
+            would have nothing to open a second handle from.
+        """
         dataset = Dataset.read_file(_overviewed_raster(tmp_path, "chunked.tif"))
         overview = None
         try:
             overview = dataset.io.get_overview_dataset(band=0, overview_index=0)
-            lazy = overview.io.read_array(band=0, chunks=16)
-            assert lazy.shape == (32, 32), (
-                f"the graph must be shaped from the level, got {lazy.shape}"
-            )
-            with pytest.raises(RuntimeError, match="No such file or directory"):
-                lazy.compute()
+            with pytest.raises(ValueError, match="they need a reopenable path"):
+                overview.io.read_array(band=0, chunks=16)
         finally:
             if overview is not None:
                 overview.close()

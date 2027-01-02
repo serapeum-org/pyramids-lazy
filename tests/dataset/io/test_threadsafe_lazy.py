@@ -1,6 +1,6 @@
 """Thread-safe lazy-read tests relocated from pyramids-core (#1590).
 
-``read_array(chunks=, threadsafe=True)`` routes to this backend's ``read_raster_array_lazy``. The
+`read_array(chunks=, thread_safe=True)` routes to this backend's `read_raster_array_lazy`. The
 eager thread-safe read tests and the MEM-rejection guard (which raises before the backend) stay in
 pyramids-core; only the dask-materialising cases live here, run against released core.
 """
@@ -32,12 +32,12 @@ def tiled_raster(tmp_path):
 
 
 class TestThreadsafeLazyReads:
-    """The dask wiring: chunks= + lock=False + threadsafe=True."""
+    """The dask wiring: `chunks=` + `lock=False` + `thread_safe=True`."""
 
     def test_lockfree_equals_locked(self, tiled_raster):
         """The lock-free per-thread-handle compute equals the locked default."""
         ds, _ = tiled_raster
-        lockfree = ds.io.read_array(band=0, chunks=64, lock=False, threadsafe=True)
+        lockfree = ds.io.read_array(band=0, chunks=64, lock=False, thread_safe=True)
         locked = ds.io.read_array(band=0, chunks=64)
         np.testing.assert_array_equal(
             lockfree.compute(),
@@ -46,17 +46,17 @@ class TestThreadsafeLazyReads:
         )
 
     def test_default_lock_is_lockfree_when_threadsafe(self, tiled_raster):
-        """threadsafe=True without an explicit lock still computes correctly.
+        """`thread_safe=True` without an explicit lock still computes correctly.
 
         Test scenario:
-            lock=None with threadsafe=True resolves to DummyLock (per-thread
+            `lock=None` with `thread_safe=True` resolves to `DummyLock` (per-thread
             handles need no chunk lock), so the parallel compute must equal
             the locked default without the caller passing lock=False.
         """
         ds, arr = tiled_raster
-        lazy = ds.io.read_array(band=0, chunks=64, threadsafe=True)
+        lazy = ds.io.read_array(band=0, chunks=64, thread_safe=True)
         np.testing.assert_array_equal(
             lazy.compute(),
             arr,
-            err_msg="threadsafe default-lock compute returned wrong pixels",
+            err_msg="thread_safe default-lock compute returned wrong pixels",
         )

@@ -1,10 +1,17 @@
 """The `DatasetCollection` lazy streaming seam: `rolling` / `diff` / `cumsum` / `cumprod` / `shift`.
 
 pyramids-core 0.85.0 gave these five along-time analytics an opt-in dask path
-(serapeum-org/pyramids-core#1733). Each one now reads `DatasetCollection._cube(lazy=...)`
-instead of the eager `_stacked_cube()`, so with this backend installed the per-pixel
-reduction kernels build a deferred, chunk-wise graph over `DatasetCollection.data` and
-collapse it only at the result boundary.
+(serapeum-org/pyramids-core#1733). Each one now reads `_ColSeries._cube(lazy=...)` instead
+of the eager `_stacked_cube()`, so with this backend installed the per-pixel reduction
+kernels build a deferred, chunk-wise graph over `DatasetCollection.data` and collapse it
+only at the result boundary.
+
+Both helpers are reached through the `series` accessor: core 0.92.0 moved its 27 time-axis
+analytics off `DatasetCollection` and onto `dc.series`, taking `_cube` and `_stacked_cube`
+with them (serapeum-org/pyramids-core#2087). The public calls this module drives --
+`dc.cumsum(lazy=True)` and the rest -- still work and forward to `dc.series`. The private
+helpers have no such forwarder, and these tests use two of them, which is why `pyproject.toml`
+floors pyramids-core at 0.92.0 (serapeum-org/pyramids-lazy#144).
 
 Core cannot exercise that path itself: its `e2e` group is deliberately smoke-only and all
 heavy lazy testing lives here, so core's own `tests/dataset/collection/test_lazy_cube.py`
@@ -27,11 +34,12 @@ import numpy as np
 import pytest
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection
+from pyramids.dataset.collection import _ColSeries
 
 pytestmark = pytest.mark.lazy
 
-#: The five members core routed through `_cube(lazy=...)`, each as a one-argument call so the
-#: tests below can drive them uniformly. `rolling` needs a window; the rest take only `lazy=`.
+#: The five members core routed through `series._cube(lazy=...)`, each as a one-argument call so
+#: the tests below can drive them uniformly. `rolling` needs a window; the rest take only `lazy=`.
 #: The per-cell-solve members (`mann_kendall`, `harmonic`, `polyfit`, `curvefit`, `rank`,
 #: `interp`, `rolling_exp`) deliberately stay eager in core -- their kernels do not
 #: dask-dispatch -- so they are not part of this seam and are not tested here.
@@ -179,8 +187,8 @@ class TestStreamsChunkWise:
     """The stack is reduced block by block, not read into one eager cube first."""
 
     def test_the_lazy_cube_is_chunked_one_block_per_timestep(self, ramp_collection):
-        """`_cube(lazy=True)` is a dask array whose time axis is one chunk per file."""
-        cube = ramp_collection._cube(lazy=True)
+        """`series._cube(lazy=True)` is a dask array whose time axis is one chunk per file."""
+        cube = ramp_collection.series._cube(lazy=True)
         assert hasattr(cube, "dask"), (
             f"the lazy cube must be a dask array, got {type(cube).__name__}"
         )
@@ -204,7 +212,7 @@ class TestStreamsChunkWise:
                 f"{name}(lazy=True) read the eager stack via _stacked_cube; it must stream"
             )
 
-        monkeypatch.setattr(DatasetCollection, "_stacked_cube", forbidden)
+        monkeypatch.setattr(_ColSeries, "_stacked_cube", forbidden)
         STREAMING_OPS[name](ramp_collection, lazy=True)
 
     def test_the_eager_path_does_use_the_stacked_cube(
@@ -216,13 +224,13 @@ class TestStreamsChunkWise:
         renamed, leaving the guard watching a method nothing calls.
         """
         seen: list[int] = []
-        original = DatasetCollection._stacked_cube
+        original = _ColSeries._stacked_cube
 
         def spy(self, *args: Any, **kwargs: Any) -> Any:
             seen.append(1)
             return original(self, *args, **kwargs)
 
-        monkeypatch.setattr(DatasetCollection, "_stacked_cube", spy)
+        monkeypatch.setattr(_ColSeries, "_stacked_cube", spy)
         ramp_collection.cumsum(lazy=False)
         assert seen, (
             "lazy=False must read the eager stack, so _stacked_cube must be called"
@@ -262,8 +270,8 @@ class TestAutoSelectsTheBackend:
         )
 
     def test_the_auto_cube_is_the_dask_cube(self, ramp_collection):
-        """`_cube()` with no argument resolves to `data`, not to the eager stack."""
-        assert hasattr(ramp_collection._cube(), "dask"), (
+        """`series._cube()` with no argument resolves to `data`, not to the eager stack."""
+        assert hasattr(ramp_collection.series._cube(), "dask"), (
             "with the backend installed the auto cube must be the dask one"
         )
 
@@ -284,5 +292,5 @@ class TestAutoSelectsTheBackend:
                 f"{name}() auto-selected the eager stack even though the backend is installed"
             )
 
-        monkeypatch.setattr(DatasetCollection, "_stacked_cube", forbidden)
+        monkeypatch.setattr(_ColSeries, "_stacked_cube", forbidden)
         STREAMING_OPS[name](ramp_collection)
