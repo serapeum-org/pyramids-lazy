@@ -11,7 +11,8 @@ primitive and GDAL mocked, and therefore run on every OS.
 
 The promotion also has an order to keep: a package whose wheel bundles libraries that core's libgdal
 publishes too has to be loaded first. Loaded afterwards, `rasterio` (serapeum-org/pyramids-lazy#150)
-ends the interpreter with a corrupted heap, and `fiona` (#153) aborts inside its own import. So each of them and all of its compiled modules are imported, when
+ends the interpreter with a corrupted heap, `fiona` (#153) aborts inside its own import, and `h5py`
+(#154) runs on core's HDF5. So each of them and all of its compiled modules are imported, when
 installed, just before promoting. The failures themselves need the native Linux wheel and the real
 packages; `ci/parquet-plugin/verify.py` reproduces them in subprocesses. Here stand-in packages pin
 the order and the failure handling.
@@ -32,7 +33,7 @@ import pyramids_lazy._bootstrap.gdal_register as gdal_register
 
 #: The packages that have to be loaded before the promotion. Spelled out, not read from the module, so
 #: that dropping one there fails a test.
-LOADED_FIRST = ("rasterio", "fiona")
+LOADED_FIRST = ("rasterio", "fiona", "h5py")
 
 
 @pytest.fixture
@@ -299,12 +300,13 @@ def _loaded_at_promotion(
 def test_the_package_is_loaded_before_the_promotion_on_linux(
     monkeypatch, _patched_lazy_support, _stand_ins, tmp_path: Path, package: str
 ):
-    """The package is already loaded at the moment libgdal is promoted (#150, #153).
+    """The package is already loaded at the moment libgdal is promoted (#150, #153, #154).
 
     Test scenario:
         CPython loads an extension with `RTLD_NOW`, so a package loaded before the promotion is bound
         to the libraries of its own wheel for good. Loaded after it, `rasterio` binds all 1,915
-        symbols of its `libproj` to core's copy, and `fiona` 5,155 symbols to core's libgdal.
+        symbols of its `libproj` to core's copy, `fiona` 5,155 symbols to core's libgdal, and `h5py`
+        3,905 to core's libhdf5.
     """
     loaded, calls = _loaded_at_promotion(
         monkeypatch, _patched_lazy_support, tmp_path / "gdalplugins"

@@ -27,8 +27,8 @@ the now-resolvable driver registers.
 in both cases this is a no-op, because macOS (#97) and Windows (#99) host-resolve plugin-side and
 need no promotion.
 
-Load order: `rasterio` and `fiona` first. The promotion publishes libgdal and every library it
-depends on, `libproj` and `libgeos` included, and from then on a library loaded into the
+Load order: `rasterio`, `fiona` and `h5py` first. The promotion publishes libgdal and every library it
+depends on, `libproj`, `libgeos` and `libhdf5` included, and from then on a library loaded into the
 process resolves its symbols against those copies before its own. A PyPI wheel that bundles the same
 libraries, and is loaded after the promotion, therefore runs on core's:
 
@@ -37,6 +37,8 @@ libraries, and is loaded after the promotion, therefore runs on core's:
   ends in a corrupted heap (`corrupted size vs. prev_size` or a segmentation fault) although every
   result before that was correct.
 - `fiona` bundles a GDAL stack too (#153) and does not survive its own import: `std::bad_alloc`.
+- `h5py` bundles HDF5 (#154) and runs on core's version instead of the one it was built for. It warns
+  that this may cause problems; no wrong result is known.
 
 CPython loads an extension module with `RTLD_NOW`, so a library loaded before the promotion is bound
 to its own copies for good and the promotion cannot re-bind it. This module therefore imports each of
@@ -68,7 +70,7 @@ logger = logging.getLogger(__name__)
 
 #: The packages to load before the promotion, because their PyPI wheels bundle libraries that it
 #: publishes from core and they misbehave on core's copies (see the module docstring).
-_LOAD_BEFORE_PROMOTION = ("rasterio", "fiona")
+_LOAD_BEFORE_PROMOTION = ("rasterio", "fiona", "h5py")
 
 
 def _load_with_compiled_modules(package: str) -> None:
@@ -114,8 +116,8 @@ def promote_and_register() -> None:
     host-managed GDAL environment, or on an older core it also returns early, so macOS/Windows and
     source installs are unaffected.
 
-    On Linux `rasterio` and `fiona` are imported with their compiled modules, when installed,
-    right before the promotion, so that each keeps the libraries of its own wheel (#150, #153).
+    On Linux `rasterio`, `fiona` and `h5py` are imported with their compiled modules, when installed,
+    right before the promotion, so that each keeps the libraries of its own wheel (#150, #153, #154).
     Nothing is imported on the other platforms or on a source install, where nothing is promoted.
 
     If GDAL cannot load the plugin, the driver path is put back and a warning is logged: only the
