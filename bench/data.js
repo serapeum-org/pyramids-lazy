@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798806650515,
+  "lastUpdate": 1798888612361,
   "repoUrl": "https://github.com/serapeum-org/pyramids-lazy",
   "entries": {
     "Benchmark": [
@@ -2698,6 +2698,77 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0007795335108441066",
             "extra": "mean: 12.793670000000137 msec\nrounds: 42"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Mostafa Farrag",
+            "username": "MAfarrag",
+            "email": "moah.farag@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "9d337a8db37d5484e03ab09e9af4ddfcf01b406e",
+          "message": "fix(deps): require pyramids-core 0.92.0 and follow its moved helpers (#151)\n\npyramids-core 0.92.0 moves the time-axis analytics of\n`DatasetCollection` to `dc.series`, and the private `_cube` and\n`_stacked_cube` helpers move with them\n(serapeum-org/pyramids-core#2087). The lazy analytics tests use both\nhelpers, so 13 of the 40 fail on 0.92.0 until they follow the move.\nThe old and new locations never exist in the same release, so the floor\nand the tests have to change together.\n\n- raise the `pyramids-core` floor from 0.91.0 to 0.92.0, and the `viz`\n  extra from 0.87.0, and relock; no other package changes version\n- point the lazy analytics tests at `dc.series`\n- guard the new floor in `tests/ci/test_core_floor.py`\n- expect a chunked read of an overview level to fail at `read_array`\n  with a `ValueError`; core no longer waits until `compute()`\n- replace the deprecated `read_array(threadsafe=)` with `thread_safe=`\n  in the tests\n- update the floor in the installation guide and workflow comments\n\nNo code in `src/` changes. `dc.cumsum(lazy=True)` and the other public\nmethods still work and forward to `dc.series`.\n\nCloses #144",
+          "timestamp": "2027-01-02T09:29:44Z",
+          "url": "https://github.com/serapeum-org/pyramids-lazy/commit/9d337a8db37d5484e03ab09e9af4ddfcf01b406e"
+        },
+        "date": 1798888611051,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_read_array_eager",
+            "value": 11292.921950859936,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000009245599645554112",
+            "extra": "mean: 88.55104147105628 usec\nrounds: 2990"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_read_array_lazy_build",
+            "value": 965.1080599105533,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00004300956238585604",
+            "extra": "mean: 1.036153402441464 msec\nrounds: 82"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_read_array_lazy_compute",
+            "value": 344.2953767852559,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00032055209436032434",
+            "extra": "mean: 2.904482800022379 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_chunk_lazy_cube",
+            "value": 196.0869300485446,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00012295729315167983",
+            "extra": "mean: 5.099778959017989 msec\nrounds: 122"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr",
+            "value": 11.239400029873455,
+            "unit": "iter/sec",
+            "range": "stddev: 0.002314835316991744",
+            "extra": "mean: 88.97272072726992 msec\nrounds: 11"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_zarr.py::test_write_dataset_to_zarr_with_overviews",
+            "value": 7.78719829765662,
+            "unit": "iter/sec",
+            "range": "stddev: 0.003553602135916017",
+            "extra": "mean: 128.41588999999232 msec\nrounds: 8"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_zarr.py::test_read_dataset_from_zarr",
+            "value": 71.2689542935766,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003651300792337397",
+            "extra": "mean: 14.031355025650054 msec\nrounds: 39"
           }
         ]
       }
