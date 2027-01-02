@@ -36,15 +36,23 @@ destroy them at exit, and the interpreter ends in a corrupted heap (`corrupted s
 or a segmentation fault) although every result before that was correct. CPython loads an extension
 module with `RTLD_NOW`, so a library loaded before the promotion is bound to its own copies for good
 and the promotion cannot re-bind it. This module therefore imports `rasterio`, when it is installed,
-just before promoting. `pyproj`, `shapely` and `pyogrio` bundle native libraries too, but need no
-such step: core imports them itself, long before this module runs.
+and every compiled module in it, just before promoting. `import rasterio` alone is not enough: it
+leaves `rasterio.shutil`, `rasterio.cache` and two others to be loaded on first use. Loaded after the
+promotion those bind to core's GDAL while the rest of `rasterio` is on its own, and
+`rasterio.shutil.copy(dataset, path)` crashes inside the call. `pyproj`, `shapely` and `pyogrio`
+bundle native libraries too, but need no such step: `import pyramids` has loaded all of their
+compiled modules before this module runs.
 """
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import logging
 import os
+import pkgutil
 import sys
+from importlib.machinery import ExtensionFileLoader
 
 from pyramids_lazy._bootstrap.win_dll import bundled_plugin_dir
 
@@ -52,19 +60,32 @@ logger = logging.getLogger(__name__)
 
 
 def _load_rasterio() -> None:
-    """Import `rasterio`, if it is installed, while core's libgdal is still private.
+    """Import `rasterio` and its compiled modules, if installed, while core's libgdal is still private.
 
-    Called just before the promotion so that `rasterio` binds to the GDAL stack its own wheel
-    bundles (see the module docstring, #150). A `rasterio` that is absent or cannot be imported
-    is not an error here: it leaves nothing to protect, and a broken install is the user's to see
-    at their own `import rasterio`, not a reason for `import pyramids_lazy` to fail. Any exception
-    is therefore logged at debug level and dropped -- `Exception` and not only `ImportError`,
-    because an extension built against another numpy ABI raises `ValueError` on import.
+    Called just before the promotion so that all of `rasterio` binds to the GDAL stack its own wheel
+    bundles (see the module docstring, #150). The compiled modules are found in the package, not
+    listed by name, so one that another `rasterio` release adds or drops needs no change here.
+
+    A `rasterio` that is absent or cannot be imported is not an error here: it leaves nothing to
+    protect, and a broken install is the user's to see at their own `import rasterio`, not a reason
+    for `import pyramids_lazy` to fail. Any exception is therefore logged at debug level and dropped
+    -- `Exception` and not only `ImportError`, because an extension built against another numpy ABI
+    raises `ValueError` on import. A compiled module that fails does not stop the others.
     """
     try:
-        import rasterio  # noqa: F401 - imported for its load order only
+        import rasterio
     except Exception as exc:
         logger.debug("rasterio was not loaded before the libgdal promotion: %s", exc)
+        return
+    for module in pkgutil.iter_modules(rasterio.__path__, "rasterio."):
+        try:
+            spec = importlib.util.find_spec(module.name)
+            if spec is not None and isinstance(spec.loader, ExtensionFileLoader):
+                importlib.import_module(module.name)
+        except Exception as exc:
+            logger.debug(
+                "%s was not loaded before the libgdal promotion: %s", module.name, exc
+            )
 
 
 def promote_and_register() -> None:
@@ -78,9 +99,9 @@ def promote_and_register() -> None:
     host-managed GDAL environment, or on an older core it also returns early, so macOS/Windows and
     source installs are unaffected.
 
-    On Linux `rasterio` is imported, when installed, right before the promotion, so that it keeps
-    its own bundled GDAL stack (#150). Nothing is imported on the other platforms or on a source
-    install, where nothing is promoted.
+    On Linux `rasterio` and its compiled modules are imported, when installed, right before the
+    promotion, so that all of it keeps its own bundled GDAL stack (#150). Nothing is imported on the
+    other platforms or on a source install, where nothing is promoted.
 
     If GDAL cannot load the plugin, the driver path is put back and a warning is logged: only the
     Parquet driver is lost.
