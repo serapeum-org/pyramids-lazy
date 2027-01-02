@@ -25,10 +25,13 @@ classifiers = [
 # No GDAL here: the plugin inherits pyramids-core's vendored GDAL (constraint C2). Declaring GDAL
 # would risk a second, ABI-mismatched libgdal on the path.
 dependencies = [
-    # 0.85.0 is the release that added the DatasetCollection lazy seam this backend's streaming
+    # 0.85.0 is the release that added the along-time lazy seam this backend's streaming
     # analytics tests drive: `_cube(lazy=...)`, the non-raising `_lazy_backend_available()` probe,
     # and the `lazy=` keyword on rolling / diff / cumsum / cumprod / shift
-    # (serapeum-org/pyramids-core#1733). The suite also needs >=0.86.0, the release that renamed
+    # (serapeum-org/pyramids-core#1733). `_cube` -- and the `_stacked_cube` it replaces on the lazy
+    # path -- sat on `DatasetCollection` until 0.92.0 moved both onto the `series` accessor; see the
+    # 0.92.0 note below, which is why the floor now starts there. The module-level
+    # `_lazy_backend_available()` did not move. The suite also needs >=0.86.0, the release that renamed
     # `Container` to `NetCDF` (and the base to `NetCDFBase`) and dropped the alias from the
     # `pyramids.netcdf.netcdf` module (#1761; the alias's eventual removal is tracked separately
     # by #1759, which is the issue core's own DeprecationWarning text cites). The tests here
@@ -57,7 +60,18 @@ dependencies = [
     # The lazy-cube boundary suite (tests/netcdf/lazy/test_lazy_cube_boundary.py) also now expects the
     # eager NetCDF cube to *accept* `clip` and return a materialised cube; core added that in 0.91.0,
     # where earlier cores refused it with `ValueError`.
-    "pyramids-core>=0.91.0",
+    #
+    # Bumped to >=0.92.0 because core moved its 27 time-axis analytics onto the `series` accessor and
+    # took their private helpers along: `_cube` and `_stacked_cube` now live on `_ColSeries`, not on
+    # `DatasetCollection` (serapeum-org/pyramids-core#2087, landed in #2089, first released in
+    # 0.92.0 -- `git tag --contains 4603168` names 0.92.0 and nothing earlier).
+    # tests/dataset/collection/test_lazy_analytics.py drives both helpers directly, so the floor and
+    # that module have to move together: 0.91.0 is the last core the old spelling ran against and
+    # 0.92.0 the first the new one does (serapeum-org/pyramids-lazy#144). The two placements are
+    # mutually exclusive, so this is a hard floor, not a preference. Nothing in `src/` touches either
+    # helper, and the public surface is unchanged -- `dc.cumsum(lazy=True)` and the rest still work
+    # exactly as before.
+    "pyramids-core>=0.92.0",
     "dask>=2024.1.0",
     "distributed>=2024.1.0",
     "zarr>=3",
@@ -150,7 +164,7 @@ interop = ["xarray>=2023.1.0"]
 # AND plot via pyramids' `.plot()` (which routes through cleopatra). Kept in its OWN group so the
 # backend itself never declares a plotting stack; mapped to the same-named `viz` pixi feature and
 # added only to the envs that execute the `notebooks` task below.
-viz = ["pyramids-core[viz]>=0.87.0"]
+viz = ["pyramids-core[viz]>=0.92.0"]
 # The MkDocs + mike documentation stack. Resolved by the `docs` pixi environment and the
 # github-pages-mkdocs workflow; mirrors pyramids-mesh. The site lives at `mkdocs.yml` + `docs/`.
 docs = [

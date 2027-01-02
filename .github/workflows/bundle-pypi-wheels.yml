@@ -117,7 +117,7 @@ on:
 # Bump together with the digest table. It is deliberately NOT kept in step with the
 # `pyramids-core` floor in pyproject.toml: this pin only has to serve a core whose GDAL is in the
 # digest table, so the two move for different reasons and may sit at different versions (the
-# floor is currently 0.91.0). The gdal_plugin_path seam this wheel registers through landed in
+# floor is currently 0.92.0, this pin 0.91.0). The gdal_plugin_path seam this wheel registers through landed in
 # 0.81.0 and is unchanged since. 0.91.0 still resolves GDAL 3.13.3 (core's ci/gdal-pin.py defaults
 # to `gdal >=3.13.3,<3.13.4`, same as 0.83.0), so PINNED_GDAL_VERSION and every `verify_sha256` key
 # in ci/parquet-plugin/build.sh (all of them keyed on the GDAL/Arrow version, never on the core
