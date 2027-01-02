@@ -40,8 +40,8 @@ and every compiled module in it, just before promoting. `import rasterio` alone 
 leaves `rasterio.shutil`, `rasterio.cache` and two others to be loaded on first use. Loaded after the
 promotion those bind to core's GDAL while the rest of `rasterio` is on its own, and
 `rasterio.shutil.copy(dataset, path)` crashes inside the call. `pyproj`, `shapely` and `pyogrio`
-bundle native libraries too, but need no such step: `import pyramids` has loaded all of their
-compiled modules before this module runs.
+bundle native libraries too, but need no such step: `import pyramids.lazy_support`, which always runs
+before the promotion, loads all of their compiled modules. A bare `import pyramids` loads none.
 """
 
 from __future__ import annotations
