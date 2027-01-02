@@ -141,9 +141,9 @@ class TestGetOverviewDataset:
         directory` -- the same outcome, diagnosed later and far less clearly.
 
         Test scenario:
-            A 64x64 raster with `[2, 4]` overviews, whose level 0 is the 32x32 view. Asking for
-            `chunks=16` on that view must be refused, or the graph would open a second handle from
-            a path that is not the level's and hand back the wrong pixels under its shape.
+            A 64x64 raster with `[2, 4]` overviews, whose level 0 is a 32x32 view with an empty
+            path. Asking for `chunks=16` on that view must raise at the call, because the graph
+            would have nothing to open a second handle from.
         """
         dataset = Dataset.read_file(_overviewed_raster(tmp_path, "chunked.tif"))
         overview = None

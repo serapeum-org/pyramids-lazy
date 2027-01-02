@@ -10,7 +10,7 @@ in the 0.83.0 and 0.87.0 wheel binaries).
 *already* threadsafe -- #53 cannot recur on any core this backend accepts. This guard pins that safety
 line: every declared floor must stay `>= 0.83.0`, so a future edit cannot drop `pyproject.toml`
 back to a non-threadsafe (and API-incompatible) core like 0.81.0. The *declared* floor is currently
-`>=0.92.0`, which comfortably satisfies the line. That floor serves three runtime requirements above the
+`>=0.92.0`, which comfortably satisfies the line. That floor serves three requirements above the
 safe line: serapeum-org/pyramids-lazy#134 (the Windows %PATH% fix landed in core 0.90.0 / #1842, and
 the lazy-cube boundary suite now expects the eager cube to accept `clip`, which core added in 0.91.0),
 serapeum-org/pyramids-lazy#100 (the Linux Parquet plugin loads only if core's `promote_gdal_symbols`

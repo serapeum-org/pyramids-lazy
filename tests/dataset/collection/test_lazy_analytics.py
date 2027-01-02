@@ -9,9 +9,9 @@ only at the result boundary.
 Both helpers are reached through the `series` accessor: core 0.92.0 moved its 27 time-axis
 analytics off `DatasetCollection` and onto `dc.series`, taking `_cube` and `_stacked_cube`
 with them (serapeum-org/pyramids-core#2087). The public calls this module drives --
-`dc.cumsum(lazy=True)` and the rest -- are unchanged by that move; what changed owner is only
-the two private helpers these tests reach past them for, which is why `pyproject.toml` floors
-pyramids-core at 0.92.0 (serapeum-org/pyramids-lazy#144).
+`dc.cumsum(lazy=True)` and the rest -- still work and forward to `dc.series`. The private
+helpers have no such forwarder, and these tests use two of them, which is why `pyproject.toml`
+floors pyramids-core at 0.92.0 (serapeum-org/pyramids-lazy#144).
 
 Core cannot exercise that path itself: its `e2e` group is deliberately smoke-only and all
 heavy lazy testing lives here, so core's own `tests/dataset/collection/test_lazy_cube.py`
