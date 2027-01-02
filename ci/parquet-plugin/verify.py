@@ -1,6 +1,6 @@
 """Prove a built plugin wheel actually works, not merely that it built.
 
-Seven assertions, run against an environment where `pyramids-core` and the freshly built
+Eight assertions, run against an environment where `pyramids-core` and the freshly built
 `pyramids-lazy-parquet` are both installed:
 
 1. the plugin resolves libgdal from the host process -- read per platform. On **macOS** the driver
@@ -24,6 +24,11 @@ Seven assertions, run against an environment where `pyramids-core` and the fresh
    proves `import pyarrow` works; a second Arrow copy that takes over Arrow's process-wide
    filesystem-factory registry breaks every local read and write afterwards
    (serapeum-org/pyramids-lazy#147).
+8. on Linux, a fresh process that loads `rasterio` AFTER `pyramids_lazy` exits cleanly.
+   `pyramids_lazy` promotes core's libgdal to the global symbol scope at import; a `rasterio` wheel
+   loaded afterwards used to bind its own bundled GDAL stack to core's copies and end the process
+   with a corrupted heap, although its results were correct (serapeum-org/pyramids-lazy#150). Run
+   where `rasterio` is installed; `--require-rasterio` turns a missing `rasterio` into a failure.
 
 Assertion 4 goes through `osgeo.ogr` and `pyramids.feature._ogr.datasource_to_gdf`, NOT
 through `FeatureCollection.iter_features` / `read_file`. That is not a shortcut -- those
@@ -47,13 +52,16 @@ it does, `--via-entry-point` exercises the real path instead.
 Usage:
     python verify.py                      # explicit GDAL_DRIVER_PATH (works against any core)
     python verify.py --via-entry-point    # rely on core's seam; needs a core that has it
+    python verify.py --require-rasterio   # Linux: fail, not skip, when rasterio is not installed
 """
 
 from __future__ import annotations
 
 import argparse
 import importlib.util
+import math
 import os
+import signal
 import struct
 import subprocess
 import sys
@@ -920,27 +928,165 @@ def check_core_only_load(plugins: Path) -> None:
     print("  core-only load      : OK (a pyramids-only process read the parquet)")
 
 
+#: Body of the subprocess assertion 8 runs: `rasterio` is first loaded AFTER `pyramids_lazy`, the order
+#: that used to corrupt the heap at exit. It copies a GeoTIFF with `rasterio.shutil`, a compiled module
+#: that `import rasterio` does not load, because such a module bound to core's GDAL crashes inside the
+#: call. Then it transforms one point with rasterio's own PROJ. The last line it prints holds the two
+#: transformed coordinates.
+_RASTERIO_AFTER_LAZY_SCRIPT = """\
+import pathlib
+import tempfile
+import pyramids_lazy  # noqa: F401 -- first: its import promotes core's libgdal on Linux
+import numpy
+import rasterio
+import rasterio.shutil
+from rasterio.warp import transform
+with tempfile.TemporaryDirectory() as scratch:
+    source = str(pathlib.Path(scratch) / "source.tif")
+    target = str(pathlib.Path(scratch) / "target.tif")
+    grid = rasterio.Affine(1, 0, 0, 0, -1, 2)
+    profile = dict(driver="GTiff", width=2, height=2, count=1, dtype="uint8")
+    with rasterio.open(source, "w", crs="EPSG:4326", transform=grid, **profile) as new:
+        new.write(numpy.full((1, 2, 2), 7, "uint8"))
+    with rasterio.open(source) as opened:
+        rasterio.shutil.copy(opened, target, driver="GTiff")
+    with rasterio.open(target) as copied:
+        total = int(copied.read().sum())
+if total != 28:
+    raise SystemExit("rasterio.shutil.copy wrote pixels summing to %d, not 28" % total)
+xs, ys = transform("EPSG:4326", "EPSG:3857", [10], [50])
+print("%r %r" % (xs[0], ys[0]))
+"""
+
+#: 10 E, 50 N in EPSG:3857, the point `_RASTERIO_AFTER_LAZY_SCRIPT` transforms. Compared with a
+#: tolerance: the last two digits of the northing differ between machines for `rasterio` on its own.
+_WEB_MERCATOR_10E_50N = (1113194.9079327357, 6446275.841017159)
+
+
+def _exit_description(returncode: int) -> str:
+    """Describe how a child process ended, naming the signal when one killed it.
+
+    Args:
+        returncode: `subprocess.CompletedProcess.returncode`; negative when a signal ended the child.
+
+    Returns:
+        str: `"killed by SIGSEGV"` style text for a signal, `"exit code N"` otherwise.
+
+    Examples:
+        - A signal is named, and an ordinary exit code is given as it is:
+            ```python
+            >>> _exit_description(-11)
+            'killed by SIGSEGV'
+            >>> _exit_description(1)
+            'exit code 1'
+
+            ```
+    """
+    if returncode < 0:
+        try:
+            return f"killed by {signal.Signals(-returncode).name}"
+        except ValueError:
+            return f"killed by signal {-returncode}"
+    return f"exit code {returncode}"
+
+
+def check_rasterio_after_lazy(require: bool = False) -> None:
+    """Assertion 8 (Linux): a process that loads `rasterio` after `pyramids_lazy` exits cleanly.
+
+    On Linux `import pyramids_lazy` promotes core's libgdal, and with it `libproj` and `libgeos`, to
+    the process-global symbol scope so that the bundled driver can resolve them. A wheel that bundles
+    a GDAL stack of its own and is first loaded after that binds to core's copies. For `rasterio`
+    this ended every such process with a corrupted heap at exit (`corrupted size vs. prev_size`, or a
+    segmentation fault), after it had printed correct results (serapeum-org/pyramids-lazy#150).
+    `pyramids_lazy` now imports `rasterio` and its compiled modules itself just before promoting; this
+    is that fix's regression oracle. The program also copies an open dataset with `rasterio.shutil`:
+    `import rasterio` leaves that module out, and one bound to core's GDAL crashes inside the call.
+
+    The program runs in a fresh interpreter, because the failure is in how the process ends and
+    because this process has a load order of its own. It runs before :func:`check_driver`, which may
+    export `GDAL_DRIVER_PATH` for this process: a child that inherited it would load the plugin during
+    `import pyramids`, before libgdal is promoted.
+
+    Args:
+        require: Treat a missing `rasterio` as a failure instead of skipping. Set by
+            `--require-rasterio` on the CI legs that install `rasterio`, so that such a leg cannot
+            stop running the check unnoticed.
+
+    Raises:
+        SystemExit: On Linux, if `require` is set and `rasterio` is not installed; if the child
+            does not exit with code 0 -- the #150 regression, or a copy with the wrong pixels; or if
+            it exits cleanly but does not print the transformed point.
+    """
+    if not sys.platform.startswith("linux"):
+        print("  rasterio after lazy : n/a (not Linux)")
+        return
+    if importlib.util.find_spec("rasterio") is None:
+        if require:
+            raise SystemExit(
+                "--require-rasterio was given, but rasterio is not installed"
+            )
+        print("  rasterio after lazy : skipped (rasterio not installed)")
+        return
+    proc = subprocess.run(
+        [sys.executable, "-c", _RASTERIO_AFTER_LAZY_SCRIPT],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        detail = proc.stderr.strip().splitlines()
+        raise SystemExit(
+            "a process that loads rasterio after pyramids_lazy did not exit cleanly "
+            f"(serapeum-org/pyramids-lazy#150): {_exit_description(proc.returncode)}"
+            + (f", {detail[-1]}" if detail else "")
+        )
+    printed = proc.stdout.strip().splitlines()
+    try:
+        easting, northing = (float(value) for value in printed[-1].split())
+    except (IndexError, ValueError) as exc:
+        raise SystemExit(
+            "the rasterio-after-pyramids_lazy process exited cleanly but printed no point "
+            f"(serapeum-org/pyramids-lazy#150): {printed[-1] if printed else 'no output'!r}"
+        ) from exc
+    expected_easting, expected_northing = _WEB_MERCATOR_10E_50N
+    if not (
+        math.isclose(easting, expected_easting, abs_tol=1e-6)
+        and math.isclose(northing, expected_northing, abs_tol=1e-6)
+    ):
+        raise SystemExit(
+            "rasterio transformed 10E 50N to the wrong point after pyramids_lazy was loaded "
+            f"(serapeum-org/pyramids-lazy#150): got ({easting!r}, {northing!r}), "
+            f"expected {_WEB_MERCATOR_10E_50N!r}"
+        )
+    print(f"  rasterio after lazy : OK (exit 0, 10E 50N -> {easting!r}, {northing!r})")
+
+
 def main(argv: list[str]) -> int:
     """Run every assertion, printing what was checked.
 
     Args:
-        argv: Process argv. ``--via-entry-point`` is the only option.
+        argv: Process argv. The options are `--via-entry-point` and `--require-rasterio`.
 
     Returns:
-        int: ``0`` when every assertion passed. There is no non-zero return.
+        int: `0` when every assertion passed. There is no non-zero return.
 
     Raises:
-        SystemExit: ``2`` from ``argparse`` for an unrecognised option, or ``0`` for ``--help``
+        SystemExit: `2` from `argparse` for an unrecognised option, or `0` for `--help`
             -- both before any assertion runs. Otherwise the diagnosis raised by whichever
             assertion failed first: discovery, then :func:`check_link`, then
-            :func:`check_core_only_load`, then :func:`check_driver`, then
-            :func:`check_pyarrow_coexists`, then :func:`check_pyarrow_local_files`.
+            :func:`check_core_only_load`, then :func:`check_rasterio_after_lazy`, then
+            :func:`check_driver`, then :func:`check_pyarrow_coexists`, then
+            :func:`check_pyarrow_local_files`.
     """
     parser = argparse.ArgumentParser(description=_SUMMARY)
     parser.add_argument(
         "--via-entry-point",
         action="store_true",
         help="rely on core's pyramids.gdal_plugin_path seam instead of setting the env var",
+    )
+    parser.add_argument(
+        "--require-rasterio",
+        action="store_true",
+        help="on Linux, fail instead of skipping the rasterio check when rasterio is not installed",
     )
     args = parser.parse_args(argv[1:])
 
@@ -950,6 +1096,8 @@ def main(argv: list[str]) -> int:
     resolution = check_link(plugins)
     print("--- core-only load ---")
     check_core_only_load(plugins)
+    print("--- rasterio after pyramids_lazy ---")
+    check_rasterio_after_lazy(args.require_rasterio)
     print("--- runtime ---")
     check_driver(plugins, args.via_entry_point)
     print("--- pyarrow coexistence ---")

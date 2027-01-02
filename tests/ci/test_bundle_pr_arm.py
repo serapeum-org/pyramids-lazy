@@ -627,6 +627,7 @@ class TestThePullRequestArmIsLive:
             "pyproject.toml",
             "src/pyramids_lazy/__init__.py",
             "src/pyramids_lazy/_bootstrap/win_dll.py",
+            "src/pyramids_lazy/_bootstrap/gdal_register.py",
             "ci/parquet-plugin/**",
             "setup.py",
             ".github/workflows/bundle-pypi-wheels.yml",
@@ -868,6 +869,7 @@ class TestThePathsFilterSelectsOnlyBuildTouchingPullRequests:
             "pyproject.toml",
             "src/pyramids_lazy/__init__.py",
             "src/pyramids_lazy/_bootstrap/win_dll.py",
+            "src/pyramids_lazy/_bootstrap/gdal_register.py",
             ".github/workflows/bundle-pypi-wheels.yml",
         ],
     )
@@ -884,8 +886,10 @@ class TestThePathsFilterSelectsOnlyBuildTouchingPullRequests:
             the driver in the wheel), `src/pyramids_lazy/__init__.py` and its
             `_bootstrap/win_dll.py` (whose Windows block prepends `gdalplugins/`, the
             delvewheel-mangled `pyramids_lazy.libs/` Arrow directory and core's lib dir to `PATH`,
-            the only thing that lets GDAL resolve the plugin's bundled Arrow and GDAL DLLs) and the
-            workflow itself.
+            the only thing that lets GDAL resolve the plugin's bundled Arrow and GDAL DLLs),
+            `_bootstrap/gdal_register.py` (the Linux counterpart: it promotes core's libgdal,
+            re-registers the driver and decides what is loaded before that promotion, which the
+            `verify rocky9` legs check with `rasterio`, #150) and the workflow itself.
         """
         assert _paths_filter_selects(path), (
             f"{path} changes the wheel but would not build it"
